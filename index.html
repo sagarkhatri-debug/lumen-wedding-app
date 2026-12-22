@@ -884,6 +884,7 @@
       };
       let db = null;
       let isSyncingCloud = false;
+      let isMigratingLocal = false;
 
       function getCloudUrl() {
         return String(CLOUD_CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
@@ -1129,6 +1130,8 @@
         const syncIcon = syncBtn ? syncBtn.querySelector('svg, i') : null;
         if (syncIcon) syncIcon.classList.add('animate-spin');
         try {
+          // First upload any device-only songs so they appear on all phones too
+          const uploadedLocal = await uploadExistingLocalTracksToCloud(true);
           const res = await loadSharedTracks();
           if (!state.currentTrackId) {
             const firstPlayable = state.tracks.find(t => t.sourceType === 'cloud' || t.sourceType === 'local' || t.sourceType === 'original');
@@ -1143,8 +1146,12 @@
           renderSideQueue();
           renderCurrentView();
           if (showFeedback) {
-            if (res.added > 0 || res.removed > 0) {
-              showToast(`Synced! ${res.added} new, ${res.removed} removed.`, 'success');
+            if (uploadedLocal > 0 || res.added > 0 || res.removed > 0) {
+              const parts = [];
+              if (uploadedLocal > 0) parts.push(`${uploadedLocal} uploaded`);
+              if (res.added > 0) parts.push(`${res.added} new`);
+              if (res.removed > 0) parts.push(`${res.removed} removed`);
+              showToast(`Synced! ${parts.join(', ')}.`, 'success');
             } else {
               showToast('Shared library is already up to date.', 'info');
             }
@@ -1160,51 +1167,66 @@
         }
       }
 
-      async function uploadExistingLocalTracksToCloud() {
+      async function uploadExistingLocalTracksToCloud(silentIfEmpty = false) {
         if (!isCloudConfigured()) {
-          showToast('Cloud storage is not configured yet.', 'error');
-          return;
+          if (!silentIfEmpty) showToast('Cloud storage is not configured yet.', 'error');
+          return 0;
         }
-        const savedTracks = await dbGetAll('userTracks');
-        const pending = savedTracks.filter(rec => !rec.cloudPath && rec.audioBlob);
-        if (pending.length === 0) {
-          showToast('No device-only songs left to upload.', 'info');
-          return;
-        }
-        let uploaded = 0;
-        for (const rec of pending) {
-          try {
-            const ext = rec.mimeType && rec.mimeType.includes('mp4') ? '.m4a'
-              : rec.mimeType && rec.mimeType.includes('wav') ? '.wav'
-              : rec.mimeType && rec.mimeType.includes('ogg') ? '.ogg'
-              : rec.mimeType && rec.mimeType.includes('flac') ? '.flac'
-              : rec.mimeType && rec.mimeType.includes('aac') ? '.aac'
-              : '.mp3';
-            const file = rec.audioBlob instanceof File
-              ? rec.audioBlob
-              : new File([rec.audioBlob], `${rec.title || rec.id}${ext}`, { type: rec.mimeType || 'audio/mpeg' });
-            const paths = await uploadSharedTrack(file, rec);
-            rec.cloudPath = paths.audioPath;
-            rec.metadataPath = paths.metadataPath;
-            await dbPut('userTracks', rec);
-            const t = getTrackById(rec.id);
-            if (t) {
-              t.sourceType = 'cloud';
-              t.cloudPath = paths.audioPath;
-              t.metadataPath = paths.metadataPath;
-            }
-            uploaded++;
-          } catch (err) {
-            console.error(`Failed to migrate "${rec.title}":`, err);
+        if (isMigratingLocal) return 0;
+        isMigratingLocal = true;
+        try {
+          const savedTracks = await dbGetAll('userTracks');
+          const pending = savedTracks.filter(rec => !rec.cloudPath && rec.audioBlob);
+          if (pending.length === 0) {
+            if (!silentIfEmpty) showToast('No device-only songs left to upload.', 'info');
+            return 0;
           }
+          showToast(`Syncing ${pending.length} device song${pending.length === 1 ? '' : 's'} to shared library...`, 'info');
+          let uploaded = 0;
+          let lastError = '';
+          for (const rec of pending) {
+            try {
+              const mt = String(rec.mimeType || '').toLowerCase();
+              const ext = (mt.includes('mp4') || mt.includes('m4a')) ? '.m4a'
+                : mt.includes('wav') ? '.wav'
+                : mt.includes('ogg') ? '.ogg'
+                : mt.includes('flac') ? '.flac'
+                : mt.includes('aac') ? '.aac'
+                : mt.includes('webm') ? '.webm'
+                : '.mp3';
+              const file = rec.audioBlob instanceof File
+                ? rec.audioBlob
+                : new File([rec.audioBlob], `${rec.title || rec.id}${ext}`, { type: rec.mimeType || 'audio/mpeg' });
+              const paths = await uploadSharedTrack(file, rec);
+              rec.cloudPath = paths.audioPath;
+              rec.metadataPath = paths.metadataPath;
+              await dbPut('userTracks', rec);
+              const t = getTrackById(rec.id);
+              if (t) {
+                t.sourceType = 'cloud';
+                t.cloudPath = paths.audioPath;
+                t.metadataPath = paths.metadataPath;
+                t.license = 'Shared Cloud Audio';
+              }
+              uploaded++;
+            } catch (err) {
+              console.error(`Failed to migrate "${rec.title}":`, err);
+              lastError = err && err.message ? err.message : String(err);
+            }
+          }
+          renderCurrentView();
+          if (uploaded === pending.length) {
+            showToast(`Uploaded ${uploaded} song${uploaded === 1 ? '' : 's'} to the shared library!`, 'success');
+          } else {
+            showToast(
+              `Uploaded ${uploaded} of ${pending.length} songs${lastError ? `: ${lastError.slice(0, 90)}` : '.'}`,
+              uploaded > 0 ? 'info' : 'error'
+            );
+          }
+          return uploaded;
+        } finally {
+          isMigratingLocal = false;
         }
-        renderCurrentView();
-        showToast(
-          uploaded === pending.length
-            ? `Uploaded ${uploaded} song${uploaded === 1 ? '' : 's'} to the shared library!`
-            : `Uploaded ${uploaded} of ${pending.length} songs to shared storage.`,
-          uploaded > 0 ? 'success' : 'error'
-        );
       }
 
       function openDB() {
@@ -3768,6 +3790,11 @@
           const splash = document.getElementById('splashScreen');
           if (splash) splash.classList.add('hidden-splash');
         }, 420);
+
+        // Automatically sync any previously device-only songs to Supabase on startup
+        if (isCloudConfigured()) {
+          uploadExistingLocalTracksToCloud(true).catch(() => {});
+        }
       }
 
       if (document.readyState === 'loading') {
