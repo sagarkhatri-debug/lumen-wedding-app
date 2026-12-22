@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v6';
+const CACHE_NAME = 'lumen-music-shell-v7';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -27,18 +27,19 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first for HTML/navigation so Netlify updates reach every phone immediately;
+// Network-first for HTML/navigation and manifest so Netlify updates reach every phone immediately;
 // never cache cross-origin audio/API requests (e.g., Supabase Storage).
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
-  const isHtmlRequest = event.request.mode === 'navigate' ||
+  const isFreshRequest = event.request.mode === 'navigate' ||
     reqUrl.pathname.endsWith('/') ||
-    reqUrl.pathname.endsWith('.html');
+    reqUrl.pathname.endsWith('.html') ||
+    reqUrl.pathname.endsWith('.webmanifest');
 
-  if (isHtmlRequest) {
+  if (isFreshRequest) {
     event.respondWith(
       fetch(event.request).then((resp) => {
         if (resp && resp.status === 200 && resp.type === 'basic') {

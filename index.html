@@ -2219,6 +2219,15 @@
         const ua = navigator.userAgent || '';
         const isIOS = /iPhone|iPad|iPod/i.test(ua);
         const isInApp = /FBAN|FBAV|Instagram|WhatsApp|Line|Snapchat|Twitter|WebView/i.test(ua);
+        const isIframe = (() => { try { return window.self !== window.top; } catch { return true; } })();
+        const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+        let swActive = false;
+        try {
+          if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration();
+            swActive = Boolean(reg && (reg.active || reg.installing || reg.waiting));
+          }
+        } catch {}
 
         openModal(`
           <div class="flex items-center justify-between mb-5">
@@ -2232,7 +2241,11 @@
             </div>
             <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
-          ${isInApp ? `
+          ${isIframe ? `
+            <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 mb-4">
+              <strong>Open the direct website link:</strong> Preview/embedded windows block direct app installation. Open the full URL directly in Chrome/Edge, then tap <strong>Install App</strong>.
+            </div>
+          ` : isInApp ? `
             <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 mb-4">
               <strong>Open in Chrome / Safari first:</strong> In-app browsers (WhatsApp/Instagram) block direct app installation. Tap <strong>⋮ → Open in Chrome</strong>, then tap <strong>Install App</strong> for the real 1-tap install popup!
             </div>
@@ -2244,7 +2257,12 @@
           ` : `
             <div class="p-3.5 rounded-2xl surface-elevated text-xs text-slate-300 space-y-2 mb-4">
               <div class="font-semibold text-violet-400">Direct Install Not Ready Yet</div>
-              <p class="text-slate-400">Your browser hasn’t triggered the automatic install prompt yet (this happens if you already installed it, dismissed the prompt recently, or just updated the page). Refresh the page once in <strong>Chrome / Edge / Samsung Internet</strong> and tap <strong>Install App</strong> again.</p>
+              <p class="text-slate-400">In <strong>Chrome / Edge</strong>, this usually happens when: you are in <strong>Incognito</strong> mode, you already dismissed the prompt before, or the app is already installed. Open the direct HTTPS link in a normal tab (not Incognito) — or click the <strong>Install</strong> icon inside the browser address bar.</p>
+              <div class="pt-1.5 border-t border-white/10 text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-1">
+                <span>HTTPS: <strong class="${isSecure ? 'text-emerald-400' : 'text-rose-400'}">${isSecure ? 'OK' : 'No'}</strong></span>
+                <span>SW: <strong class="${swActive ? 'text-emerald-400' : 'text-amber-400'}">${swActive ? 'Ready' : 'Loading'}</strong></span>
+                <span>Prompt: <strong class="text-amber-400">Waiting</strong></span>
+              </div>
             </div>
           `}
           <div class="flex justify-end gap-2">
