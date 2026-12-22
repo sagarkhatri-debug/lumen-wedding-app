@@ -876,12 +876,10 @@
       const DB_NAME = 'LumenMusicDB';
       const DB_VERSION = 1;
       const CLOUD_CONFIG = {
-        // Paste your Supabase project details below so ALL phones share the same songs:
-        // Example supabaseUrl: 'https://your-project-ref.supabase.co'
-        // Example anonKey: 'sb_publishable_...' or legacy anon JWT 'eyJ...'
-        // NEVER put a service_role or sb_secret_ key here!
-        supabaseUrl: '',
-        anonKey: '',
+        // Supabase project details so ALL phones share the same songs:
+        // (Only the public publishable key is used here — NEVER a secret/service_role key.)
+        supabaseUrl: 'https://ssuezdysbddvlbbjgxqb.supabase.co',
+        anonKey: 'sb_publishable_0HhfB5AEiCG1MuGvO6FLtQ_3ftmFq7S',
         bucket: 'lumen-songs'
       };
       let db = null;
