@@ -97,6 +97,39 @@
     ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: rgba(139, 92, 246, 0.45); }
 
+    /* Center column vertical slider (desktop/laptop) */
+    @media (min-width: 1024px) {
+      .center-slider {
+        scrollbar-width: thin;
+        scrollbar-color: #8B5CF6 rgba(255, 255, 255, 0.06);
+        scrollbar-gutter: stable;
+      }
+      .center-slider::-webkit-scrollbar {
+        width: 8px;
+      }
+      .center-slider::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 999px;
+        margin: 12px 0 100px 0;
+      }
+      .center-slider::-webkit-scrollbar-thumb {
+        background: linear-gradient(180deg, #8B5CF6 0%, #3B82F6 55%, #06B6D4 100%);
+        border-radius: 999px;
+        border: 2px solid transparent;
+        background-clip: padding-box;
+      }
+      .center-slider::-webkit-scrollbar-thumb:hover {
+        background: linear-gradient(180deg, #A78BFA 0%, #60A5FA 55%, #22D3EE 100%);
+        background-clip: padding-box;
+      }
+      html:not(.dark) .center-slider {
+        scrollbar-color: #7C3AED rgba(15, 23, 42, 0.08);
+      }
+      html:not(.dark) .center-slider::-webkit-scrollbar-track {
+        background: rgba(15, 23, 42, 0.06);
+      }
+    }
+
     .surface-card {
       background-color: var(--bg-card);
       border: 1px solid var(--border-subtle);
@@ -296,11 +329,11 @@
   <input type="file" id="attachSingleAudioInput" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" class="hidden" />
   <input type="file" id="playlistCoverInput" accept="image/*" class="hidden" />
 
-  <!-- Main App Shell -->
-  <div class="flex min-h-screen w-full relative">
+  <!-- Main App Shell (sidebars locked on desktop/laptop; center pane scrolls independently) -->
+  <div class="flex min-h-screen lg:h-screen lg:overflow-hidden w-full relative">
 
-    <!-- Desktop Sidebar -->
-    <aside class="hidden lg:flex lg:flex-col lg:w-64 xl:w-68 shrink-0 surface-secondary border-r sticky top-0 h-screen z-30">
+    <!-- Desktop Sidebar (position locked) -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-64 xl:w-68 shrink-0 surface-secondary border-r sticky top-0 h-screen overflow-hidden z-30">
       <!-- Brand Header -->
       <div class="px-5 pt-6 pb-4 flex items-center gap-3">
         <div class="w-10 h-10 rounded-[14px] bg-gradient-to-br from-violet-600 via-blue-500 to-cyan-400 p-[1.5px] shadow-lg shadow-violet-600/25 shrink-0">
@@ -371,10 +404,10 @@
     </aside>
 
     <!-- Center Content Column -->
-    <div class="flex-1 flex flex-col min-w-0 pb-56 lg:pb-28">
+    <div class="flex-1 flex flex-col min-w-0 lg:h-screen lg:overflow-hidden">
 
       <!-- Top Sticky Header (2-row on mobile, 1-row on tablet & laptop) -->
-      <header class="sticky top-0 z-20 glass-bar border-b px-3.5 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-2.5 sm:gap-3 w-full">
+      <header class="sticky lg:static top-0 shrink-0 z-20 glass-bar border-b px-3.5 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-2.5 sm:gap-3 w-full">
         <!-- Mobile & Tablet Brand -->
         <div class="order-1 flex items-center gap-2 lg:hidden shrink-0">
           <div class="w-8 h-8 rounded-[11px] bg-gradient-to-br from-violet-600 via-blue-500 to-cyan-400 p-[1.5px] shrink-0">
@@ -435,31 +468,34 @@
         </div>
       </header>
 
-      <!-- Mobile & Tablet Category Pill Bar -->
-      <div class="lg:hidden px-3.5 sm:px-6 pt-3 pb-1 flex items-center gap-2 overflow-x-auto no-scrollbar">
-        <button data-nav="home" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Home</button>
-        <button data-nav="songs" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">All Songs</button>
-        <button data-nav="albums" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Albums</button>
-        <button data-nav="artists" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Artists</button>
-        <button data-nav="playlists" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Playlists</button>
-        <button data-nav="favorites" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Favorites</button>
-        <button data-nav="recent" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Recent</button>
-        <button data-nav="mostplayed" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Most Played</button>
-      </div>
+      <!-- Independently Scrollable Center Area (with visible slider on laptop/desktop) -->
+      <div id="mainScrollArea" class="flex-1 min-h-0 lg:overflow-y-auto center-slider pb-56 lg:pb-28">
+        <!-- Mobile & Tablet Category Pill Bar -->
+        <div class="lg:hidden px-3.5 sm:px-6 pt-3 pb-1 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <button data-nav="home" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Home</button>
+          <button data-nav="songs" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">All Songs</button>
+          <button data-nav="albums" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Albums</button>
+          <button data-nav="artists" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Artists</button>
+          <button data-nav="playlists" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Playlists</button>
+          <button data-nav="favorites" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Favorites</button>
+          <button data-nav="recent" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Recent</button>
+          <button data-nav="mostplayed" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Most Played</button>
+        </div>
 
-      <!-- Dynamic Main View Container -->
-      <main id="mainContent" class="flex-1 px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-8 max-w-6xl w-full mx-auto overflow-x-hidden"></main>
+        <!-- Dynamic Main View Container -->
+        <main id="mainContent" class="px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-8 max-w-6xl w-full mx-auto overflow-x-hidden"></main>
+      </div>
     </div>
 
-    <!-- Desktop Right Now Playing & Queue Side Panel -->
-    <aside id="desktopRightPanel" class="hidden xl:flex xl:flex-col w-80 shrink-0 surface-secondary border-l sticky top-0 h-screen z-20 p-5 overflow-y-auto">
-      <div class="flex items-center justify-between mb-4">
+    <!-- Desktop Right Now Playing & Queue Side Panel (position locked) -->
+    <aside id="desktopRightPanel" class="hidden xl:flex xl:flex-col w-80 shrink-0 surface-secondary border-l sticky top-0 h-screen overflow-hidden z-20 p-5 pb-16">
+      <div class="flex items-center justify-between mb-4 shrink-0">
         <h2 class="text-xs font-bold uppercase tracking-widest text-slate-400">Now Playing</h2>
         <span id="sidePanelSleepBadge" class="hidden text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300"></span>
       </div>
 
       <!-- Side Panel Artwork -->
-      <div class="relative rounded-[24px] overflow-hidden aspect-square mb-4 shadow-2xl border border-white/10 group cursor-pointer" id="sidePanelArtClick">
+      <div class="relative rounded-[24px] overflow-hidden aspect-square mb-4 shadow-2xl border border-white/10 group cursor-pointer shrink-0" id="sidePanelArtClick">
         <img id="sidePanelArt" src="" alt="Album artwork" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
         <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
           <span class="text-xs font-medium text-white flex items-center gap-1.5"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> Expand Full Player</span>
@@ -467,7 +503,7 @@
       </div>
 
       <!-- Side Panel Track Info -->
-      <div class="flex items-start justify-between gap-2 mb-3">
+      <div class="flex items-start justify-between gap-2 mb-3 shrink-0">
         <div class="min-w-0">
           <div id="sidePanelTitle" class="font-bold text-base truncate">Select a Track</div>
           <div id="sidePanelArtist" class="text-xs text-slate-400 truncate mt-0.5">Lumen Music Library</div>
@@ -478,16 +514,16 @@
       </div>
 
       <!-- Compact Live Visualizer -->
-      <div class="rounded-2xl surface-elevated p-2.5 mb-5">
+      <div class="rounded-2xl surface-elevated p-2.5 mb-5 shrink-0">
         <canvas id="sideVisualizerCanvas" width="260" height="44" class="w-full h-11 rounded-xl block"></canvas>
       </div>
 
       <!-- Up Next Queue -->
-      <div class="flex items-center justify-between mb-2.5">
+      <div class="flex items-center justify-between mb-2.5 shrink-0">
         <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Up Next Queue</h3>
         <span id="sideQueueCount" class="text-[11px] text-slate-500">0 tracks</span>
       </div>
-      <div id="sideQueueList" class="space-y-1.5 flex-1 overflow-y-auto pr-1"></div>
+      <div id="sideQueueList" class="space-y-1.5 flex-1 min-h-0 overflow-y-auto pr-1"></div>
     </aside>
   </div>
 
@@ -3578,6 +3614,8 @@
           if (navBtn) {
             state.currentView = navBtn.dataset.nav;
             renderCurrentView();
+            const scrollArea = document.getElementById('mainScrollArea');
+            if (scrollArea) scrollArea.scrollTo({ top: 0, behavior: 'smooth' });
             window.scrollTo({ top: 0, behavior: 'smooth' });
             return;
           }
