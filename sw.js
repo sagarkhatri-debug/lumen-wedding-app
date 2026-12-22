@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v7';
+const CACHE_NAME = 'lumen-music-shell-v8';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -27,8 +27,9 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first for HTML/navigation and manifest so Netlify updates reach every phone immediately;
-// never cache cross-origin audio/API requests (e.g., Supabase Storage).
+// Network-first with a 3.5s timeout for HTML/navigation/manifest so slow mobile
+// networks still open immediately from cache while refreshing in the background.
+// Never cache cross-origin audio/API requests (e.g., Supabase Storage).
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
@@ -41,13 +42,32 @@ self.addEventListener('fetch', (event) => {
 
   if (isFreshRequest) {
     event.respondWith(
-      fetch(event.request).then((resp) => {
-        if (resp && resp.status === 200 && resp.type === 'basic') {
-          const clone = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return resp;
-      }).catch(() => caches.match(event.request).then((c) => c || caches.match('./index.html')))
+      new Promise((resolve) => {
+        let settled = false;
+        const finish = (resp) => {
+          if (settled) return;
+          settled = true;
+          resolve(resp);
+        };
+
+        const timer = setTimeout(() => {
+          caches.match(event.request).then((cached) => {
+            if (cached) finish(cached);
+          });
+        }, 3500);
+
+        fetch(event.request).then((resp) => {
+          clearTimeout(timer);
+          if (resp && resp.status === 200 && resp.type === 'basic') {
+            const clone = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          finish(resp);
+        }).catch(() => {
+          clearTimeout(timer);
+          caches.match(event.request).then((c) => finish(c || caches.match('./index.html')));
+        });
+      })
     );
     return;
   }

@@ -1634,12 +1634,8 @@
           }
         }
 
-        try {
-          await loadSharedTracks();
-        } catch (error) {
-          console.error('Shared music library could not be loaded.', error);
-          showToast('Could not load shared songs. Check cloud storage settings and connection.', 'error');
-        }
+        // Do not block initial app open / splash screen on remote cloud requests.
+        // Shared songs sync immediately in the background inside boot().
 
         if (prefs) {
           if (Array.isArray(prefs.favorites)) state.favorites = new Set(prefs.favorites.filter(id => !id.startsWith('orig-') && !id.startsWith('cat-')));
@@ -3864,9 +3860,20 @@
       // 18. INITIALIZATION
       // =========================================================================
       async function boot() {
+        const hideSplash = () => {
+          const splash = document.getElementById('splashScreen');
+          if (splash) splash.classList.add('hidden-splash');
+        };
+        // Safety fallback: never leave the splash screen stuck on slow mobile networks
+        const splashGuard = setTimeout(hideSplash, 1200);
+
         setupPWA();
         bindEvents();
-        await loadPersistentData();
+        try {
+          await loadPersistentData();
+        } catch (err) {
+          console.error('Startup data load failed:', err);
+        }
         const syncBtn = document.getElementById('syncCloudBtn');
         if (syncBtn && isCloudConfigured()) {
           syncBtn.classList.remove('hidden');
@@ -3878,14 +3885,12 @@
         startVisualizerLoop();
         if (window.lucide) lucide.createIcons();
 
-        setTimeout(() => {
-          const splash = document.getElementById('splashScreen');
-          if (splash) splash.classList.add('hidden-splash');
-        }, 420);
+        clearTimeout(splashGuard);
+        setTimeout(hideSplash, 260);
 
-        // Automatically sync any previously device-only songs to Supabase on startup
+        // Sync shared cloud library & any device-only songs in the background
         if (isCloudConfigured()) {
-          uploadExistingLocalTracksToCloud(true).catch(() => {});
+          syncSharedLibrary(false).catch(() => {});
         }
       }
 
@@ -3899,15 +3904,21 @@
 
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
       let swRefreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (swRefreshing) return;
+        if (!hadController || swRefreshing) return;
         swRefreshing = true;
+        try {
+          if (sessionStorage.getItem('lumen_sw_reloaded') === '1') return;
+          sessionStorage.setItem('lumen_sw_reloaded', '1');
+        } catch {}
         window.location.reload();
       });
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
           .then((reg) => {
+            try { sessionStorage.removeItem('lumen_sw_reloaded'); } catch {}
             reg.update().catch(() => {});
             document.addEventListener('visibilitychange', () => {
               if (document.visibilityState === 'visible') reg.update().catch(() => {});
