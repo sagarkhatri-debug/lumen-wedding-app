@@ -8,7 +8,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LUMEN MUSIC" />
   <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <title>LUMEN MUSIC</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -2139,49 +2141,36 @@
         showToast(`Sleep timer set for ${minutes} minutes`, 'success');
       }
 
+      // Capture beforeinstallprompt immediately so we never miss Chrome's native install event
+      let earlyDeferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        earlyDeferredPrompt = e;
+        if (typeof state !== 'undefined') {
+          state.deferredPrompt = e;
+          if (typeof updateInstallButtonState === 'function') updateInstallButtonState();
+        }
+      });
+
       function setupPWA() {
-        // Inject dynamic Web App Manifest for standalone installability
-        try {
-          const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7C3AED"/><stop offset="55%" stop-color="#3B82F6"/><stop offset="100%" stop-color="#06B6D4"/></linearGradient></defs><rect width="512" height="512" rx="120" fill="#07080C"/><rect x="40" y="40" width="432" height="432" rx="96" fill="none" stroke="url(#g)" stroke-width="18"/><rect x="136" y="210" width="38" height="110" rx="19" fill="#A78BFA"/><rect x="202" y="130" width="38" height="240" rx="19" fill="#60A5FA"/><rect x="268" y="175" width="38" height="165" rx="19" fill="#22D3EE"/><rect x="334" y="230" width="38" height="90" rx="19" fill="#C084FC"/></svg>`;
-          const iconUrl = 'data:image/svg+xml;base64,' + btoa(iconSvg);
-          const manifest = {
-            name: 'LUMEN MUSIC — Premium Audio Player',
-            short_name: 'LUMEN MUSIC',
-            description: 'Luxurious, modern offline-ready music player with IndexedDB local library.',
-            start_url: '.',
-            display: 'standalone',
-            background_color: '#07080C',
-            theme_color: '#07080C',
-            orientation: 'portrait-primary',
-            icons: [
-              { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
-              { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
-            ]
-          };
-          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-          const link = document.createElement('link');
-          link.rel = 'manifest';
-          link.href = URL.createObjectURL(blob);
-          document.head.appendChild(link);
-        } catch {}
+        // Use the static HTTPS ./manifest.webmanifest (with real PNG icons & rich install screenshots).
+        // Do NOT inject a blob: manifest — that breaks Chrome's native beforeinstallprompt dialog.
+        if (earlyDeferredPrompt) {
+          state.deferredPrompt = earlyDeferredPrompt;
+        }
 
         // Detect standalone installed mode
         if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
           state.isInstalled = true;
-          updateInstallButtonState();
         }
-
-        window.addEventListener('beforeinstallprompt', (e) => {
-          e.preventDefault();
-          state.deferredPrompt = e;
-          updateInstallButtonState();
-        });
+        updateInstallButtonState();
 
         window.addEventListener('appinstalled', () => {
+          earlyDeferredPrompt = null;
           state.deferredPrompt = null;
           state.isInstalled = true;
           updateInstallButtonState();
-          showToast('LUMEN MUSIC installed successfully!', 'success');
+          showToast('LUMEN MUSIC installed! Check your home screen / desktop.', 'success');
         });
       }
 
@@ -2190,60 +2179,75 @@
         const lbl = document.getElementById('installBtnLabel');
         if (!btn || !lbl) return;
         if (state.isInstalled) {
-          lbl.textContent = 'Installed';
-          btn.classList.add('opacity-70');
+          btn.classList.add('hidden');
+          btn.classList.remove('flex');
         } else {
+          btn.classList.remove('hidden');
+          btn.classList.add('flex');
           lbl.textContent = 'Install App';
-          btn.classList.remove('opacity-70');
+          btn.classList.toggle('border-cyan-500/50', Boolean(state.deferredPrompt));
+          btn.classList.toggle('shadow-md', Boolean(state.deferredPrompt));
+          btn.classList.toggle('shadow-cyan-500/15', Boolean(state.deferredPrompt));
         }
       }
 
       async function handleInstallClick() {
         if (state.isInstalled) {
-          showToast('LUMEN MUSIC is already running as an installed app.', 'info');
+          showToast('LUMEN MUSIC is already installed as an app.', 'info');
           return;
         }
-        if (state.deferredPrompt) {
-          state.deferredPrompt.prompt();
-          const choice = await state.deferredPrompt.userChoice;
-          if (choice.outcome === 'accepted') {
-            showToast('Installing LUMEN MUSIC...', 'success');
-          } else {
-            showToast('Installation cancelled.', 'info');
+        const promptEvent = state.deferredPrompt || earlyDeferredPrompt;
+        if (promptEvent) {
+          try {
+            promptEvent.prompt();
+            const choice = await promptEvent.userChoice;
+            if (choice.outcome === 'accepted') {
+              showToast('Installing LUMEN MUSIC to your device...', 'success');
+            } else {
+              showToast('Install cancelled. You can tap Install App anytime.', 'info');
+            }
+          } catch {
+            showToast('Could not open install dialog. Please try again.', 'error');
           }
+          earlyDeferredPrompt = null;
           state.deferredPrompt = null;
+          updateInstallButtonState();
           return;
         }
-        // Honest manual instructions modal when browser doesn't fire beforeinstallprompt
+
+        // Honest Play-Store-style card only when the browser itself does not support 1-tap prompt (e.g. iOS Safari or in-app browser)
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPhone|iPad|iPod/i.test(ua);
+        const isInApp = /FBAN|FBAV|Instagram|WhatsApp|Line|Snapchat|Twitter|WebView/i.test(ua);
+
         openModal(`
-          <div class="flex items-center justify-between mb-4">
-            <div class="flex items-center gap-3">
-              <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-violet-600 to-cyan-500 flex items-center justify-center text-white shadow-lg">
-                <i data-lucide="smartphone" class="w-5 h-5"></i>
-              </div>
+          <div class="flex items-center justify-between mb-5">
+            <div class="flex items-center gap-3.5">
+              <img src="./icons/icon-192.png" alt="LUMEN MUSIC" class="w-14 h-14 rounded-2xl shadow-xl border border-white/10 shrink-0" />
               <div>
-                <h3 class="text-lg font-bold">Install LUMEN MUSIC</h3>
-                <p class="text-xs text-slate-400">Standalone App Experience</p>
+                <h3 class="text-lg font-bold leading-tight">LUMEN MUSIC</h3>
+                <p class="text-xs text-cyan-400 font-medium">Shared Cloud Audio Player</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Free • No Ads • Fast App</p>
               </div>
             </div>
-            <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+            <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
-          <p class="text-sm text-slate-400 mb-4">Your current browser environment does not expose the automatic install prompt. You can install LUMEN MUSIC directly to your home screen or desktop:</p>
-          <div class="space-y-3 text-sm">
-            <div class="p-3.5 rounded-2xl surface-elevated">
-              <div class="font-semibold text-violet-400 mb-1">Android (Chrome / Samsung Internet)</div>
-              <p class="text-xs text-slate-400">Open the browser menu (<span class="font-semibold text-[var(--text-primary)]">⋮</span> or <span class="font-semibold text-[var(--text-primary)]">☰</span>) and tap <span class="font-semibold text-[var(--text-primary)]">Add to Home screen</span> or <span class="font-semibold text-[var(--text-primary)]">Install app</span>.</p>
+          ${isInApp ? `
+            <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 mb-4">
+              <strong>Open in Chrome / Safari first:</strong> In-app browsers (WhatsApp/Instagram) block direct app installation. Tap <strong>⋮ → Open in Chrome</strong>, then tap <strong>Install App</strong> for the real 1-tap install popup!
             </div>
-            <div class="p-3.5 rounded-2xl surface-elevated">
-              <div class="font-semibold text-cyan-400 mb-1">iPhone / iPad (Safari)</div>
-              <p class="text-xs text-slate-400">Tap the <span class="font-semibold text-[var(--text-primary)]">Share</span> icon at the bottom of Safari, scroll down, and tap <span class="font-semibold text-[var(--text-primary)]">Add to Home Screen</span>.</p>
+          ` : isIOS ? `
+            <div class="p-3.5 rounded-2xl surface-elevated text-xs text-slate-300 space-y-1.5 mb-4">
+              <div class="font-semibold text-cyan-400">iPhone / iPad (Safari)</div>
+              <p class="text-slate-400">Apple does not allow automatic install popups on Safari. Tap the <strong>Share</strong> button below and choose <strong>Add to Home Screen</strong> — the LUMEN icon will appear right on your home screen.</p>
             </div>
-            <div class="p-3.5 rounded-2xl surface-elevated">
-              <div class="font-semibold text-blue-400 mb-1">Desktop (Chrome / Edge)</div>
-              <p class="text-xs text-slate-400">When hosted on HTTPS or localhost, click the <span class="font-semibold text-[var(--text-primary)]">Install</span> icon on the right side of the address bar.</p>
+          ` : `
+            <div class="p-3.5 rounded-2xl surface-elevated text-xs text-slate-300 space-y-2 mb-4">
+              <div class="font-semibold text-violet-400">Direct Install Not Ready Yet</div>
+              <p class="text-slate-400">Your browser hasn’t triggered the automatic install prompt yet (this happens if you already installed it, dismissed the prompt recently, or just updated the page). Refresh the page once in <strong>Chrome / Edge / Samsung Internet</strong> and tap <strong>Install App</strong> again.</p>
             </div>
-          </div>
-          <div class="mt-5 flex justify-end">
+          `}
+          <div class="flex justify-end gap-2">
             <button data-close-modal class="lumen-btn-primary px-5 py-2.5 rounded-full text-sm font-semibold cursor-pointer">Got It</button>
           </div>
         `);

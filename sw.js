@@ -1,8 +1,12 @@
-const CACHE_NAME = 'lumen-music-shell-v5';
+const CACHE_NAME = 'lumen-music-shell-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png',
   './icons/icon-192.svg',
   './icons/icon-512.svg'
 ];
