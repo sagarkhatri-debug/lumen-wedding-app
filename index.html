@@ -371,7 +371,7 @@
     </aside>
 
     <!-- Center Content Column -->
-    <div class="flex-1 flex flex-col min-w-0 pb-40 lg:pb-28">
+    <div class="flex-1 flex flex-col min-w-0 pb-56 lg:pb-28">
 
       <!-- Top Sticky Header (2-row on mobile, 1-row on tablet & laptop) -->
       <header class="sticky top-0 z-20 glass-bar border-b px-3.5 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-2.5 sm:gap-3 w-full">
@@ -492,7 +492,7 @@
   </div>
 
   <!-- Persistent Bottom Mini-Player -->
-  <div id="miniPlayer" class="fixed bottom-[calc(68px+env(safe-area-inset-bottom,0px))] lg:bottom-4 left-2.5 right-2.5 sm:left-4 sm:right-4 lg:left-[272px] xl:right-[336px] z-40 transition-all duration-300">
+  <div id="miniPlayer" class="fixed bottom-[calc(128px+env(safe-area-inset-bottom,0px))] lg:bottom-4 left-2.5 right-2.5 sm:left-4 sm:right-4 lg:left-[272px] xl:right-[336px] z-40 transition-all duration-300">
     <div class="max-w-5xl mx-auto glass-bar border rounded-[22px] shadow-2xl shadow-black/40 overflow-hidden">
       <!-- Thin Progress Indicator -->
       <div class="w-full h-1 bg-white/10 cursor-pointer" id="miniProgressTrack">
@@ -535,8 +535,8 @@
     </div>
   </div>
 
-  <!-- Mobile Bottom Navigation -->
-  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-bar border-t px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] flex items-center justify-around" aria-label="Mobile navigation">
+  <!-- Mobile Bottom Navigation (extra bottom clearance so the floating Netlify badge never hides buttons) -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-bar border-t px-2 pt-2.5 pb-[calc(60px+env(safe-area-inset-bottom,0px))] flex items-center justify-around" aria-label="Mobile navigation">
     <button data-nav="home" class="mobile-bottom-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-medium text-slate-400 cursor-pointer">
       <i data-lucide="home" class="w-5 h-5"></i><span>Home</span>
     </button>
@@ -891,6 +891,18 @@
       let db = null;
       let isSyncingCloud = false;
       let isMigratingLocal = false;
+      const syncChannel = (typeof BroadcastChannel !== 'undefined')
+        ? new BroadcastChannel('lumen_music_sync')
+        : null;
+
+      function notifyOtherTabs() {
+        try {
+          if (syncChannel) syncChannel.postMessage({ type: 'library-updated', ts: Date.now() });
+        } catch {}
+        try {
+          localStorage.setItem('lumen_music_sync_ping', String(Date.now()));
+        } catch {}
+      }
 
       function getCloudUrl() {
         return String(CLOUD_CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
@@ -1976,6 +1988,7 @@
         if (importedCount > 0) {
           updateSidebarCounts();
           renderCurrentView();
+          if (sharedCount > 0) notifyOtherTabs();
           const destination = isCloudConfigured()
             ? `${sharedCount} synced to shared library`
             : 'saved on this device only (cloud storage not configured)';
@@ -2024,6 +2037,7 @@
         updatePlayerUI();
         renderSideQueue();
         renderCurrentView();
+        if (track.sourceType === 'cloud') notifyOtherTabs();
         showToast(track.sourceType === 'cloud' ? `Deleted "${track.title}" from the shared library` : `Removed "${track.title}" from device storage`, 'info');
       }
 
@@ -3761,7 +3775,7 @@
             closeExpanded();
           }
         });
-        // Auto-sync shared library when user returns to tab or comes back online
+        // Auto-sync shared library when user returns to tab, comes back online, or another tab updates
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible' && isCloudConfigured()) {
             syncSharedLibrary(false);
@@ -3769,6 +3783,18 @@
         });
         window.addEventListener('online', () => {
           if (isCloudConfigured()) {
+            syncSharedLibrary(false);
+          }
+        });
+        if (syncChannel) {
+          syncChannel.addEventListener('message', (event) => {
+            if (event.data && event.data.type === 'library-updated' && isCloudConfigured()) {
+              syncSharedLibrary(false);
+            }
+          });
+        }
+        window.addEventListener('storage', (event) => {
+          if (event.key === 'lumen_music_sync_ping' && isCloudConfigured()) {
             syncSharedLibrary(false);
           }
         });
@@ -3813,8 +3839,21 @@
 
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      let swRefreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (swRefreshing) return;
+        swRefreshing = true;
+        window.location.reload();
+      });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            reg.update().catch(() => {});
+            document.addEventListener('visibilitychange', () => {
+              if (document.visibilityState === 'visible') reg.update().catch(() => {});
+            });
+          })
+          .catch(() => {});
       });
     }
   </script>
