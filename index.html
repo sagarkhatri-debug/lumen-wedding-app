@@ -76,11 +76,17 @@
       -webkit-tap-highlight-color: transparent;
     }
 
+    html {
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+
     body {
       margin: 0;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: var(--bg-primary);
       color: var(--text-primary);
+      max-width: 100%;
       overflow-x: hidden;
       transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1), color 0.35s ease;
     }
@@ -365,13 +371,13 @@
     </aside>
 
     <!-- Center Content Column -->
-    <div class="flex-1 flex flex-col min-w-0 pb-36 lg:pb-28">
+    <div class="flex-1 flex flex-col min-w-0 pb-40 lg:pb-28">
 
-      <!-- Top Sticky Header -->
-      <header class="sticky top-0 z-20 glass-bar border-b px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3">
-        <!-- Mobile Brand -->
-        <div class="flex items-center gap-2.5 lg:hidden shrink-0">
-          <div class="w-8 h-8 rounded-[11px] bg-gradient-to-br from-violet-600 via-blue-500 to-cyan-400 p-[1.5px]">
+      <!-- Top Sticky Header (2-row on mobile, 1-row on tablet & laptop) -->
+      <header class="sticky top-0 z-20 glass-bar border-b px-3.5 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-2.5 sm:gap-3 w-full">
+        <!-- Mobile & Tablet Brand -->
+        <div class="order-1 flex items-center gap-2 lg:hidden shrink-0">
+          <div class="w-8 h-8 rounded-[11px] bg-gradient-to-br from-violet-600 via-blue-500 to-cyan-400 p-[1.5px] shrink-0">
             <div class="w-full h-full rounded-[9.5px] bg-[#0B0D14] flex items-center justify-center">
               <svg width="16" height="16" viewBox="0 0 36 36" fill="none" aria-hidden="true">
                 <rect x="6" y="14" width="4" height="10" rx="2" fill="#A78BFA"/>
@@ -381,17 +387,17 @@
               </svg>
             </div>
           </div>
-          <span class="font-bold tracking-[0.12em] text-sm lumen-gradient-text">LUMEN</span>
+          <span class="font-bold tracking-[0.12em] text-sm lumen-gradient-text whitespace-nowrap">LUMEN</span>
         </div>
 
-        <!-- Search Bar -->
-        <div class="relative flex-1 max-w-md">
+        <!-- Search Bar (full-width row 2 on mobile, inline flex-1 on tablet & laptop) -->
+        <div class="order-3 sm:order-2 relative w-full sm:w-auto sm:flex-1 sm:max-w-md min-w-0">
           <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
           <input
             id="globalSearchInput"
             type="text"
             placeholder="Search songs, artists, albums... (/)"
-            class="w-full pl-10 pr-9 py-2.5 rounded-full text-sm surface-elevated text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50 transition-all"
+            class="w-full pl-10 pr-9 py-2 sm:py-2.5 rounded-full text-sm surface-elevated text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50 transition-all"
             autocomplete="off"
           />
           <button id="clearSearchBtn" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[var(--text-primary)] cursor-pointer" aria-label="Clear search">
@@ -399,38 +405,38 @@
           </button>
         </div>
 
-        <!-- Right Utility Actions -->
-        <div class="flex items-center gap-2 shrink-0">
-          <button id="topAddSongsBtn" class="lg:hidden lumen-btn-primary rounded-full px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer" title="Add Songs">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-            <span class="hidden sm:inline">Add Songs</span>
+        <!-- Right Utility Actions (neatly aligned on row 1 on mobile) -->
+        <div class="order-2 sm:order-3 ml-auto sm:ml-0 flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button id="topAddSongsBtn" class="lg:hidden lumen-btn-primary rounded-full w-8 h-8 sm:w-auto sm:h-9 sm:px-3.5 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0" title="Add Songs" aria-label="Add Songs">
+            <i data-lucide="plus" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+            <span class="hidden sm:inline whitespace-nowrap">Add Songs</span>
           </button>
 
-          <button id="syncCloudBtn" class="hidden w-9 h-9 rounded-full surface-elevated hover:border-cyan-500/40 items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer" title="Sync Shared Songs" aria-label="Sync Shared Songs">
+          <button id="syncCloudBtn" class="hidden w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-cyan-500/40 items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Sync Shared Songs" aria-label="Sync Shared Songs">
             <i data-lucide="refresh-cw" class="w-4 h-4 text-cyan-400"></i>
           </button>
 
-          <button id="installAppBtn" class="surface-elevated hover:border-violet-500/40 rounded-full px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 text-[var(--text-primary)] transition-all cursor-pointer" title="Install Lumen Music App">
-            <i data-lucide="download" class="w-3.5 h-3.5 text-cyan-400"></i>
-            <span id="installBtnLabel" class="hidden sm:inline">Install App</span>
+          <button id="installAppBtn" class="surface-elevated hover:border-violet-500/40 rounded-full w-8 h-8 md:w-auto md:h-9 md:px-3.5 text-xs font-semibold flex items-center justify-center gap-1.5 text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Install Lumen Music App" aria-label="Install App">
+            <i data-lucide="download" class="w-4 h-4 md:w-3.5 md:h-3.5 text-cyan-400"></i>
+            <span id="installBtnLabel" class="hidden md:inline whitespace-nowrap">Install App</span>
           </button>
 
-          <button id="themeToggleBtn" class="w-9 h-9 rounded-full surface-elevated hover:border-violet-500/40 flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">
+          <button id="themeToggleBtn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-violet-500/40 flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">
             <i id="themeIcon" data-lucide="sun" class="w-4 h-4 text-violet-400"></i>
           </button>
 
-          <button id="toggleRightPanelBtn" class="hidden xl:flex w-9 h-9 rounded-full surface-elevated hover:border-violet-500/40 items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer" title="Toggle Now Playing Panel" aria-label="Toggle Side Panel">
+          <button id="toggleRightPanelBtn" class="hidden xl:flex w-9 h-9 rounded-full surface-elevated hover:border-violet-500/40 items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Toggle Now Playing Panel" aria-label="Toggle Side Panel">
             <i data-lucide="panel-right" class="w-4 h-4 text-blue-400"></i>
           </button>
 
-          <button id="settingsBtn" class="w-9 h-9 rounded-full surface-elevated hover:border-violet-500/40 flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer" title="Settings &amp; Storage" aria-label="Settings">
+          <button id="settingsBtn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-violet-500/40 flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Settings &amp; Storage" aria-label="Settings">
             <i data-lucide="settings" class="w-4 h-4"></i>
           </button>
         </div>
       </header>
 
-      <!-- Mobile Category Pill Bar -->
-      <div class="lg:hidden px-4 pt-3 pb-1 flex items-center gap-2 overflow-x-auto no-scrollbar">
+      <!-- Mobile & Tablet Category Pill Bar -->
+      <div class="lg:hidden px-3.5 sm:px-6 pt-3 pb-1 flex items-center gap-2 overflow-x-auto no-scrollbar">
         <button data-nav="home" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Home</button>
         <button data-nav="songs" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">All Songs</button>
         <button data-nav="albums" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Albums</button>
@@ -442,7 +448,7 @@
       </div>
 
       <!-- Dynamic Main View Container -->
-      <main id="mainContent" class="flex-1 px-4 sm:px-6 lg:px-8 pt-5 pb-8 max-w-6xl w-full mx-auto"></main>
+      <main id="mainContent" class="flex-1 px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-8 max-w-6xl w-full mx-auto overflow-x-hidden"></main>
     </div>
 
     <!-- Desktop Right Now Playing & Queue Side Panel -->
@@ -486,7 +492,7 @@
   </div>
 
   <!-- Persistent Bottom Mini-Player -->
-  <div id="miniPlayer" class="fixed bottom-[64px] lg:bottom-4 left-3 right-3 lg:left-[272px] xl:right-[336px] z-40 transition-all duration-300">
+  <div id="miniPlayer" class="fixed bottom-[calc(68px+env(safe-area-inset-bottom,0px))] lg:bottom-4 left-2.5 right-2.5 sm:left-4 sm:right-4 lg:left-[272px] xl:right-[336px] z-40 transition-all duration-300">
     <div class="max-w-5xl mx-auto glass-bar border rounded-[22px] shadow-2xl shadow-black/40 overflow-hidden">
       <!-- Thin Progress Indicator -->
       <div class="w-full h-1 bg-white/10 cursor-pointer" id="miniProgressTrack">
@@ -530,7 +536,7 @@
   </div>
 
   <!-- Mobile Bottom Navigation -->
-  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-bar border-t px-2 py-2 flex items-center justify-around" aria-label="Mobile navigation">
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-bar border-t px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] flex items-center justify-around" aria-label="Mobile navigation">
     <button data-nav="home" class="mobile-bottom-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-medium text-slate-400 cursor-pointer">
       <i data-lucide="home" class="w-5 h-5"></i><span>Home</span>
     </button>
@@ -574,7 +580,7 @@
 
       <!-- Center: Large Artwork + Visualizer -->
       <div class="my-6 flex flex-col items-center">
-        <div class="relative w-64 h-64 sm:w-80 sm:h-80 mb-6 flex items-center justify-center">
+        <div class="relative w-56 h-56 sm:w-72 sm:h-72 md:w-80 md:h-80 mb-6 flex items-center justify-center">
           <div id="expandedArtGlow" class="absolute inset-0 rounded-[36px] bg-gradient-to-tr from-violet-600/50 via-blue-500/35 to-cyan-400/45 blur-3xl artwork-aura"></div>
           <div class="relative w-full h-full rounded-[32px] overflow-hidden border border-white/15 shadow-2xl">
             <img id="expandedArt" src="" alt="Album artwork" class="w-full h-full object-cover" />
@@ -2462,16 +2468,16 @@
         container.innerHTML = `
           <div class="space-y-8 animate-view">
             <!-- One UI Welcome Hero -->
-            <section class="relative overflow-hidden rounded-[30px] surface-card p-6 sm:p-8">
+            <section class="relative overflow-hidden rounded-[26px] sm:rounded-[30px] surface-card p-5 sm:p-7 md:p-8">
               <div class="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-violet-600/20 blur-3xl pointer-events-none"></div>
               <div class="absolute -bottom-24 left-1/3 w-64 h-64 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none"></div>
               <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div>
+                <div class="min-w-0">
                   <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/25 text-violet-400 text-xs font-semibold mb-3">
                     <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
                     <span>${localTracks.length} Song${localTracks.length === 1 ? '' : 's'} in Your Library</span>
                   </div>
-                  <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">${getGreeting()}</h1>
+                  <h1 class="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight">${getGreeting()}</h1>
                   <p class="text-slate-400 text-sm sm:text-base mt-1.5 max-w-lg">${isCloudConfigured()
                     ? 'Your shared cloud library is connected. Songs uploaded from any phone automatically stay available on every mobile.'
                     : 'Your music, your atmosphere. Connect Supabase CLOUD_CONFIG in index.html to share uploaded songs across all phones (currently saving on this device only).'}</p>
