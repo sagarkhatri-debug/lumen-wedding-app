@@ -3730,7 +3730,10 @@
       function renderSelectControls(visibleTrackIds = []) {
         if (!visibleTrackIds || visibleTrackIds.length === 0) return '';
         if (!state.selectionMode) {
-          return `<button data-enter-select type="button" class="surface-elevated hover:border-violet-500/40 px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all shrink-0"><i data-lucide="check-square" class="w-3.5 h-3.5 text-violet-400"></i><span>Select</span></button>`;
+          const dupGroups = findDuplicateTrackGroups(null);
+          const dupExtra = dupGroups.reduce((sum, g) => sum + Math.max(0, g.tracks.length - 1), 0);
+          const dupBtn = `<button data-find-duplicates type="button" class="surface-elevated hover:border-amber-500/45 ${dupExtra > 0 ? 'border-amber-500/35' : ''} px-3 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all shrink-0" title="Search for duplicate songs"><i data-lucide="copy" class="w-3.5 h-3.5 text-amber-400"></i><span class="hidden sm:inline">Duplicates</span>${dupExtra > 0 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 leading-none">${dupExtra}</span>` : ''}</button>`;
+          return `<div class="inline-flex items-center gap-1.5 shrink-0">${dupBtn}<button data-enter-select type="button" class="surface-elevated hover:border-violet-500/40 px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all shrink-0"><i data-lucide="check-square" class="w-3.5 h-3.5 text-violet-400"></i><span>Select</span></button></div>`;
         }
         const allSelected = visibleTrackIds.every(id => state.selectedTrackIds.has(id));
         return `<button data-select-all-btn type="button" class="surface-elevated hover:border-violet-500/45 border-violet-500/35 px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 text-violet-600 dark:text-violet-300 cursor-pointer transition-all shrink-0"><i data-lucide="check-check" class="w-3.5 h-3.5"></i><span data-select-all-text>${allSelected ? 'Deselect All' : 'Select All'}</span></button>`;
@@ -5256,7 +5259,7 @@
 
         if (groups.length === 0) {
           closeModal();
-          showToast('No duplicate songs left — library is clean!', 'success', 2800);
+          showToast('No duplicate songs found — your library is clean!', 'success', 2800);
           return;
         }
 
@@ -5490,6 +5493,7 @@
               ${isCloudConfigured() ? `
                 <div class="flex flex-wrap items-center gap-2 pt-1">
                   <button id="settingsSyncCloudBtn" class="px-3.5 py-1.5 rounded-full surface-card hover:border-cyan-500/40 text-xs font-semibold text-cyan-300 cursor-pointer">Sync Now</button>
+                  <button id="settingsFindDupsBtn" type="button" class="px-3.5 py-1.5 rounded-full surface-card hover:border-amber-500/45 text-xs font-semibold text-amber-400 inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Find Duplicates</span></button>
                   ${sharedTracks.length > 0 ? (missingOfflineCount > 0
                     ? `<button id="settingsSaveOfflineBtn" class="px-3.5 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-semibold text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="download-cloud" class="w-3.5 h-3.5"></i><span>Save ${missingOfflineCount === sharedTracks.length ? 'All' : missingOfflineCount} Offline</span></button>`
                     : `<span class="px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-300 inline-flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span>All Saved Offline</span></span>`)
@@ -5698,6 +5702,13 @@
             renderCurrentView();
             showToast('Cleared all device-only songs from IndexedDB', 'info');
             openSettingsModal();
+          });
+        }
+
+        const settingsFindDupsBtn = document.getElementById('settingsFindDupsBtn');
+        if (settingsFindDupsBtn) {
+          settingsFindDupsBtn.addEventListener('click', () => {
+            openDuplicateSongsModal(null);
           });
         }
 
@@ -6094,6 +6105,10 @@
               updateSelectionHeader();
               renderCurrentView();
             }
+            return;
+          }
+          if (e.target.closest('[data-find-duplicates]')) {
+            openDuplicateSongsModal(null);
             return;
           }
           if (e.target.closest('[data-enter-select]')) {
