@@ -1045,7 +1045,7 @@
         </div>
 
         <!-- Dynamic Main View Container -->
-        <main id="mainContent" class="px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-8 max-w-6xl w-full mx-auto overflow-x-hidden"></main>
+        <main id="mainContent" class="px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-44 sm:pb-36 lg:pb-28 max-w-6xl w-full mx-auto overflow-x-hidden"></main>
       </div>
     </div>
 
@@ -4219,25 +4219,33 @@
         const container = document.getElementById('toastContainer');
         if (!container) return null;
         let banner = document.getElementById('uploadBatchBanner');
-        if (!banner) {
+        if (!banner || banner.dataset.dismissed === '1') {
+          if (banner && banner.dataset.dismissed === '1') banner.id = '';
           banner = document.createElement('div');
           banner.id = 'uploadBatchBanner';
           banner.className = 'lumen-toast-item pointer-events-auto flex flex-col gap-2 px-4 py-3 rounded-2xl border border-violet-500/45 bg-[#141624]/95 text-slate-100 shadow-xl text-xs font-medium';
           syncToastContainerPosition();
           banner.innerHTML = `
             <div class="flex items-center justify-between gap-2">
-              <span class="inline-flex items-center gap-2 min-w-0">
+              <span class="inline-flex items-center gap-2 min-w-0 flex-1">
                 <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
                 <span id="uploadBatchTitle" class="truncate font-semibold">Uploading...</span>
               </span>
-              <span id="uploadBatchCount" class="tabular-nums text-cyan-300 font-bold shrink-0">0/0</span>
+              <span class="inline-flex items-center gap-1.5 shrink-0">
+                <span id="uploadBatchCount" class="tabular-nums text-cyan-300 font-bold">0/0</span>
+                <button type="button" data-dismiss-upload-banner class="w-5 h-5 rounded-full hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white cursor-pointer" aria-label="Hide upload popup"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+              </span>
             </div>
             <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
               <div id="uploadBatchFill" class="h-full bg-gradient-to-r from-violet-500 via-blue-500 to-cyan-400 transition-all duration-300" style="width: 6%"></div>
             </div>
           `;
-          attachToastSwipeToDismiss(banner);
           container.prepend(banner);
+          if (window.lucide) lucide.createIcons({ nodes: [banner] });
+          banner.querySelector('[data-dismiss-upload-banner]')?.addEventListener('click', () => {
+            dismissToastElement(banner, 'up');
+          });
+          attachToastSwipeToDismiss(banner);
         }
         const titleEl = banner.querySelector('#uploadBatchTitle');
         const countEl = banner.querySelector('#uploadBatchCount');
@@ -4251,9 +4259,7 @@
       function removeUploadProgressBanner() {
         const banner = document.getElementById('uploadBatchBanner');
         if (banner) {
-          banner.style.opacity = '0';
-          banner.style.transition = 'opacity 0.25s ease';
-          setTimeout(() => banner.remove(), 260);
+          dismissToastElement(banner, 'up');
         }
       }
 
@@ -4397,12 +4403,14 @@
                 mimeType: uploadFile.type || 'audio/mpeg',
                 coverDataUrl: cover,
                 audioBlob: uploadFile,
-                addedAt: Date.now()
+                addedAt: Date.now(),
+                uploadedBy: getVisitorName()
               };
 
               let cloudPaths = null;
               if (isCloudConfigured()) {
-                updateUploadProgressBanner(i + 1, total, `Your "${record.title}" is uploading...`);
+                const who = getVisitorName();
+                updateUploadProgressBanner(i + 1, total, who ? `${who} • Uploading "${record.title}"...` : `Uploading "${record.title}"...`);
                 try {
                   cloudPaths = await uploadSharedTrack(uploadFile, record);
                   record.cloudPath = cloudPaths.audioPath;
@@ -4428,6 +4436,7 @@
                 cover,
                 sourceType: cloudPaths ? 'cloud' : 'local',
                 addedAt: record.addedAt,
+                uploadedBy: record.uploadedBy || '',
                 cloudPath: record.cloudPath || null,
                 metadataPath: record.metadataPath || null,
                 signedUrl: cloudPaths ? cloudPaths.signedUrl : null,
