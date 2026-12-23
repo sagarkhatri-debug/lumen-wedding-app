@@ -33,6 +33,12 @@
         e.preventDefault();
         window.__lumenDeferredPrompt = e;
       });
+      // Tag low-RAM / low-core phones early so CSS disables heavy GPU blurs before first paint
+      try {
+        if ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) {
+          document.documentElement.classList.add('low-ram');
+        }
+      } catch (e) {}
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -512,21 +518,60 @@
     @media (max-width: 768px) {
       .glass-bar,
       #selectionHeader {
-        backdrop-filter: blur(10px) !important;
-        -webkit-backdrop-filter: blur(10px) !important;
+        backdrop-filter: blur(8px) !important;
+        -webkit-backdrop-filter: blur(8px) !important;
       }
       #devProfileModal,
-      #devPhotoLightbox {
-        backdrop-filter: blur(12px) !important;
-        -webkit-backdrop-filter: blur(12px) !important;
+      #devPhotoLightbox,
+      #modalBackdrop,
+      #dropOverlay {
+        backdrop-filter: blur(6px) !important;
+        -webkit-backdrop-filter: blur(6px) !important;
       }
       .artwork-aura {
         animation: none;
-        opacity: 0.55;
+        opacity: 0.65;
       }
       .dev-avatar-ring {
-        animation-duration: 10s;
+        animation-duration: 12s;
       }
+    }
+
+    /* Ultra-smooth Low-RAM Mode (auto-enabled on <=4GB RAM or <=4 CPU core devices) */
+    html.low-ram .glass-bar,
+    html.low-ram #selectionHeader,
+    html.low-ram #modalBackdrop,
+    html.low-ram #devProfileModal,
+    html.low-ram #devPhotoLightbox,
+    html.low-ram #dropOverlay {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    html.low-ram .glass-bar {
+      background: rgba(14, 16, 24, 0.94);
+    }
+    html.low-ram:not(.dark) .glass-bar {
+      background: rgba(255, 255, 255, 0.96);
+    }
+    html.low-ram #selectionHeader {
+      background: linear-gradient(135deg, rgba(124, 58, 237, 0.24) 0%, rgba(14, 16, 24, 0.96) 55%, rgba(6, 182, 212, 0.18) 100%);
+    }
+    html.low-ram:not(.dark) #selectionHeader {
+      background: linear-gradient(135deg, rgba(124, 58, 237, 0.14) 0%, rgba(255, 255, 255, 0.97) 55%, rgba(6, 182, 212, 0.12) 100%);
+    }
+    html.low-ram #expandedBackdrop {
+      filter: none !important;
+      opacity: 0.18 !important;
+    }
+    html.low-ram .artwork-aura,
+    html.low-ram .dev-avatar-ring,
+    html.low-ram .heart-beat {
+      animation: none !important;
+      filter: none !important;
+    }
+    html.low-ram .surface-card,
+    html.low-ram .surface-elevated {
+      box-shadow: none !important;
     }
   </style>
 </head>
@@ -535,8 +580,8 @@
   <!-- Splash Loading Screen -->
   <div id="splashScreen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#07080C]">
     <div class="relative flex items-center justify-center mb-5">
-      <div class="absolute w-28 h-28 rounded-full bg-gradient-to-tr from-violet-600/40 via-blue-500/30 to-cyan-400/40 blur-2xl animate-pulse"></div>
-      <div class="relative w-16 h-16 rounded-[20px] bg-gradient-to-br from-violet-600 via-blue-500 to-cyan-400 p-[2px] shadow-2xl">
+      <div class="absolute w-32 h-32 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(124,58,237,0.42) 0%, rgba(59,130,246,0.22) 45%, transparent 72%);"></div>
+      <div class="relative w-16 h-16 rounded-[20px] bg-gradient-to-br from-violet-600 via-blue-500 to-cyan-400 p-[2px] shadow-xl">
         <div class="w-full h-full rounded-[18px] bg-[#0B0D14] flex items-center justify-center">
           <svg width="32" height="32" viewBox="0 0 36 36" fill="none" aria-hidden="true">
             <rect x="6" y="14" width="4" height="10" rx="2" fill="#A78BFA"/>
@@ -552,8 +597,8 @@
   </div>
 
   <!-- Drag & Drop Overlay -->
-  <div id="dropOverlay" class="fixed inset-0 z-[90] hidden items-center justify-center bg-black/80 backdrop-blur-xl p-6">
-    <div class="max-w-md w-full rounded-[30px] border-2 border-dashed border-violet-400/70 bg-[#121521]/95 p-10 text-center shadow-2xl">
+  <div id="dropOverlay" class="fixed inset-0 z-[90] hidden items-center justify-center bg-black/82 backdrop-blur-sm md:backdrop-blur-md p-6">
+    <div class="max-w-md w-full rounded-[30px] border-2 border-dashed border-violet-400/70 bg-[#121521]/95 p-10 text-center shadow-xl">
       <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-violet-500/20 text-violet-300 flex items-center justify-center">
         <i data-lucide="upload-cloud" class="w-8 h-8"></i>
       </div>
@@ -895,8 +940,8 @@
 
   <!-- Expanded Full-Screen Now Playing Overlay -->
   <div id="expandedPlayer" class="fixed inset-0 z-50 hidden flex-col bg-[#07080C] text-white overflow-y-auto transition-all duration-300">
-    <!-- Ambient Blurred Background -->
-    <div id="expandedBackdrop" class="fixed inset-0 bg-cover bg-center scale-110 blur-[85px] opacity-35 pointer-events-none transition-all duration-700"></div>
+    <!-- Ambient Blurred Background (lightweight GPU-friendly blur instead of heavy 85px blur) -->
+    <div id="expandedBackdrop" class="fixed inset-0 bg-cover bg-center scale-105 blur-[22px] md:blur-[42px] opacity-28 pointer-events-none transition-opacity duration-500"></div>
     <div class="fixed inset-0 bg-gradient-to-b from-black/50 via-[#07080C]/80 to-[#07080C] pointer-events-none"></div>
 
     <div class="relative z-10 flex flex-col min-h-full max-w-4xl w-full mx-auto px-4 sm:px-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] justify-between">
@@ -925,8 +970,8 @@
       <!-- Center: Large Artwork + Visualizer -->
       <div class="my-6 flex flex-col items-center">
         <div class="relative w-56 h-56 sm:w-72 sm:h-72 md:w-80 md:h-80 mb-6 flex items-center justify-center">
-          <div id="expandedArtGlow" class="absolute inset-0 rounded-[36px] bg-gradient-to-tr from-violet-600/50 via-blue-500/35 to-cyan-400/45 blur-3xl artwork-aura"></div>
-          <div class="relative w-full h-full rounded-[32px] overflow-hidden border border-white/15 shadow-2xl">
+          <div id="expandedArtGlow" class="absolute -inset-6 rounded-[44px] pointer-events-none artwork-aura" style="background: radial-gradient(circle, rgba(124,58,237,0.48) 0%, rgba(59,130,246,0.28) 42%, rgba(6,182,212,0.18) 62%, transparent 76%);"></div>
+          <div class="relative w-full h-full rounded-[32px] overflow-hidden border border-white/15 shadow-xl">
             <img id="expandedArt" src="" alt="Album artwork" class="w-full h-full object-cover" />
           </div>
         </div>
@@ -1002,18 +1047,18 @@
   </div>
 
   <!-- Generic Modal Backdrop & Container (rounded frame clips inner scrollbar cleanly) -->
-  <div id="modalBackdrop" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/70 backdrop-blur-md p-4">
-    <div id="modalBox" class="surface-card rounded-[28px] max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col shadow-2xl animate-view">
+  <div id="modalBackdrop" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div id="modalBox" class="surface-card rounded-[28px] max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col shadow-xl animate-view">
       <div id="modalScroll" class="overflow-y-auto flex-1 min-h-0 p-4 sm:p-6 modal-slider"></div>
     </div>
   </div>
 
-  <!-- Developer Profile Modal (Blurred Glass Backdrop) -->
-  <div id="devProfileModal" class="fixed inset-0 z-[85] hidden items-center justify-center p-4 bg-black/60 backdrop-blur-2xl" role="dialog" aria-modal="true" aria-labelledby="devProfileName">
-    <div class="relative max-w-sm w-full rounded-[32px] overflow-hidden border border-white/15 bg-[#10121C]/85 backdrop-blur-xl shadow-[0_24px_80px_-12px_rgba(124,58,237,0.45)] p-6 pt-8 text-center dev-modal-pop">
-      <!-- Ambient glowing orbs inside card -->
-      <div class="absolute -top-20 -left-16 w-48 h-48 rounded-full bg-violet-600/30 blur-3xl pointer-events-none"></div>
-      <div class="absolute -bottom-20 -right-16 w-48 h-48 rounded-full bg-cyan-500/25 blur-3xl pointer-events-none"></div>
+  <!-- Developer Profile Modal (Single lightweight backdrop, zero nested heavy blurs) -->
+  <div id="devProfileModal" class="fixed inset-0 z-[85] hidden items-center justify-center p-4 bg-black/72 backdrop-blur-sm md:backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="devProfileName">
+    <div class="relative max-w-sm w-full rounded-[32px] overflow-hidden border border-white/15 bg-[#10121C]/95 shadow-[0_20px_60px_-16px_rgba(124,58,237,0.4)] p-6 pt-8 text-center dev-modal-pop">
+      <!-- Zero-blur radial ambient glows -->
+      <div class="absolute -top-24 -left-20 w-64 h-64 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(124,58,237,0.34) 0%, transparent 70%);"></div>
+      <div class="absolute -bottom-24 -right-20 w-64 h-64 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(6,182,212,0.28) 0%, transparent 70%);"></div>
 
       <!-- Close Button -->
       <button id="closeDevModalBtn" type="button" class="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center transition-colors cursor-pointer" aria-label="Close developer card">
@@ -1116,7 +1161,7 @@
   </div>
 
   <!-- Developer Profile Photo Lightbox (tap photo to zoom) -->
-  <div id="devPhotoLightbox" class="fixed inset-0 z-[95] hidden items-center justify-center p-6 bg-black/85 backdrop-blur-2xl cursor-zoom-out" role="dialog" aria-modal="true" aria-label="Enlarged profile photo">
+  <div id="devPhotoLightbox" class="fixed inset-0 z-[95] hidden items-center justify-center p-6 bg-black/88 backdrop-blur-sm md:backdrop-blur-md cursor-zoom-out" role="dialog" aria-modal="true" aria-label="Enlarged profile photo">
     <button id="closeDevPhotoBtn" type="button" class="absolute top-5 right-5 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" aria-label="Close enlarged photo">
       <i data-lucide="x" class="w-5 h-5"></i>
     </button>
@@ -2369,7 +2414,7 @@
           info: 'border-violet-500/45 bg-[#141624]/95 text-slate-100'
         };
         const icons = { success: 'check-circle-2', error: 'alert-circle', warning: 'alert-triangle', info: 'sparkles' };
-        toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-xl text-sm font-medium animate-view ${colors[type] || colors.info}`;
+        toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-xl text-sm font-medium animate-view ${colors[type] || colors.info}`;
         toast.innerHTML = `<i data-lucide="${icons[type] || 'sparkles'}" class="w-4 h-4 shrink-0"></i><span class="flex-1 min-w-0">${escapeHtml(message)}</span>`;
         container.appendChild(toast);
         if (window.lucide) lucide.createIcons({ nodes: [toast] });
@@ -2578,7 +2623,7 @@
         if (!banner) {
           banner = document.createElement('div');
           banner.id = 'uploadBatchBanner';
-          banner.className = 'pointer-events-auto flex flex-col gap-2 px-4 py-3 rounded-2xl border border-violet-500/45 bg-[#141624]/95 text-slate-100 shadow-2xl backdrop-blur-xl text-xs font-medium animate-view';
+          banner.className = 'pointer-events-auto flex flex-col gap-2 px-4 py-3 rounded-2xl border border-violet-500/45 bg-[#141624]/95 text-slate-100 shadow-xl text-xs font-medium animate-view';
           banner.innerHTML = `
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-2 min-w-0">
@@ -3701,8 +3746,8 @@
           <div class="space-y-8 animate-view">
             <!-- One UI Welcome Hero -->
             <section class="relative overflow-hidden rounded-[26px] sm:rounded-[30px] surface-card p-5 sm:p-7 md:p-8">
-              <div class="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-violet-600/20 blur-3xl pointer-events-none"></div>
-              <div class="absolute -bottom-24 left-1/3 w-64 h-64 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none"></div>
+              <div class="absolute -top-28 -right-28 w-80 h-80 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(124,58,237,0.26) 0%, transparent 70%);"></div>
+              <div class="absolute -bottom-28 left-1/3 w-72 h-72 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(6,182,212,0.20) 0%, transparent 70%);"></div>
               <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div class="min-w-0">
                   <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/25 text-violet-400 text-xs font-semibold mb-3">
