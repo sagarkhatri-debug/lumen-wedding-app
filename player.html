@@ -3093,6 +3093,91 @@
       const MAX_UPLOAD_BATCH = 25;
       const MAX_SINGLE_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB max per song/video
       let isUploadingBatch = false;
+      const bgCompressQueue = [];
+      let isBgCompressing = false;
+
+      function enqueueBackgroundCompress(track, sourceFile) {
+        if (!track || !sourceFile || !state.autoCompressUploads) return;
+        bgCompressQueue.push({ track, sourceFile });
+        if (!isBgCompressing) {
+          setTimeout(processBackgroundCompressQueue, 1500);
+        }
+      }
+
+      async function processBackgroundCompressQueue() {
+        if (isBgCompressing) return;
+        if (isUploadingBatch) {
+          // Wait until active uploads finish so uploads always stay fast
+          setTimeout(processBackgroundCompressQueue, 1500);
+          return;
+        }
+        isBgCompressing = true;
+        try {
+          while (bgCompressQueue.length > 0) {
+            if (isUploadingBatch) {
+              setTimeout(processBackgroundCompressQueue, 1500);
+              return;
+            }
+            const job = bgCompressQueue.shift();
+            if (!job || !job.track || !job.sourceFile) continue;
+            const { track, sourceFile } = job;
+            if (!state.tracks.some(t => t.id === track.id)) continue;
+            if (!track.cloudPath) continue;
+
+            try {
+              const oldAudioPath = track.cloudPath;
+              const result = await compressAudioFileForCloud(sourceFile, null, false);
+              if (!result.compressed || result.file.size >= sourceFile.size * 0.90) continue;
+              // Track might have been deleted while compressing
+              if (!state.tracks.some(t => t.id === track.id)) continue;
+
+              const newRecord = {
+                id: track.id,
+                title: track.title,
+                artist: track.artist,
+                album: track.album,
+                genre: track.genre || 'Local Audio',
+                duration: track.duration || 0,
+                size: result.file.size,
+                mimeType: 'audio/mpeg',
+                coverDataUrl: track.cover,
+                audioBlob: result.file,
+                addedAt: track.addedAt || Date.now()
+              };
+
+              const cloudPaths = await uploadSharedTrack(result.file, newRecord, true);
+              newRecord.cloudPath = cloudPaths.audioPath;
+              newRecord.metadataPath = cloudPaths.metadataPath;
+
+              if (oldAudioPath && oldAudioPath !== cloudPaths.audioPath) {
+                lumenApi('delete-object', { audioPath: oldAudioPath }).catch(() => {});
+              }
+
+              await dbPut('userTracks', newRecord);
+              // Keep current active objectUrl untouched if song is actively playing
+              if (state.currentTrackId !== track.id) {
+                const prevUrl = state.localObjectUrls.get(track.id);
+                state.localObjectUrls.set(track.id, URL.createObjectURL(result.file));
+                if (prevUrl) {
+                  try { URL.revokeObjectURL(prevUrl); } catch {}
+                }
+              }
+              track.size = result.file.size;
+              track.mimeType = 'audio/mpeg';
+              track.cloudPath = cloudPaths.audioPath;
+              track.metadataPath = cloudPaths.metadataPath;
+              track.signedUrl = cloudPaths.signedUrl || track.signedUrl;
+              track.signedUrlExpiresAt = cloudPaths.signedUrlExpiresAt || track.signedUrlExpiresAt;
+            } catch (err) {
+              console.warn('Background compression skipped safely:', err);
+            }
+            // Small yield between songs to keep UI completely lag-free
+            await new Promise(r => setTimeout(r, 800));
+          }
+        } finally {
+          isBgCompressing = false;
+        }
+      }
 
       function updateUploadProgressBanner(done, total, title) {
         const container = document.getElementById('toastContainer');
@@ -3242,6 +3327,7 @@
               const cover = meta.coverDataUrl || makeSvgCover(state.tracks.length + importedCount, meta.title);
 
               let uploadFile = file;
+              let needsBgCompress = false;
               if (isVideo) {
                 showToast('Your video is converting into audio...', 'info', 4500);
                 updateUploadProgressBanner(i + 1, total, `Your video is converting into audio...`);
@@ -3254,11 +3340,9 @@
                 uploadFile = comp.file;
                 updateUploadProgressBanner(i + 1, total, `Your "${meta.title}" is uploading...`);
               } else {
+                // Upload immediately for fast UX; compress silently in background afterwards
                 updateUploadProgressBanner(i + 1, total, `Your "${meta.title}" is uploading...`);
-                if (state.autoCompressUploads && isCloudConfigured()) {
-                  const comp = await compressAudioFileForCloud(file, null);
-                  uploadFile = comp.file;
-                }
+                needsBgCompress = Boolean(state.autoCompressUploads && isCloudConfigured() && file.size >= 1.2 * 1024 * 1024);
               }
               objUrl = URL.createObjectURL(uploadFile);
               const duration = await readAudioDuration(objUrl);
@@ -3293,7 +3377,7 @@
               await dbPut('userTracks', record);
               state.localObjectUrls.set(id, objUrl);
 
-              state.tracks.unshift({
+              const addedTrack = {
                 id,
                 title: record.title,
                 artist: record.artist,
@@ -3310,7 +3394,12 @@
                 signedUrl: cloudPaths ? cloudPaths.signedUrl : null,
                 signedUrlExpiresAt: cloudPaths ? cloudPaths.signedUrlExpiresAt : 0,
                 license: 'Imported Local Audio File'
-              });
+              };
+              state.tracks.unshift(addedTrack);
+
+              if (needsBgCompress && cloudPaths) {
+                enqueueBackgroundCompress(addedTrack, uploadFile);
+              }
 
               importedCount++;
               if (cloudPaths) sharedCount++;
