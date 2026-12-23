@@ -3238,28 +3238,27 @@
             try {
               const id = `local-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
               const isVideo = isVideoFile(file);
-              updateUploadProgressBanner(i, total, isVideo ? 'Your video is converting into audio...' : `Preparing ${file.name}...`);
               const meta = isVideo ? cleanFilenameMeta(file.name) : await parseID3Tags(file);
               const cover = meta.coverDataUrl || makeSvgCover(state.tracks.length + importedCount, meta.title);
 
               let uploadFile = file;
               if (isVideo) {
                 showToast('Your video is converting into audio...', 'info', 4500);
-                const comp = await compressAudioFileForCloud(file, (pct) => {
-                  updateUploadProgressBanner(i, total, `Converting video to audio (${pct}%)`);
-                }, true);
+                updateUploadProgressBanner(i + 1, total, `Your video is converting into audio...`);
+                const comp = await compressAudioFileForCloud(file, null, true);
                 if (!comp.compressed) {
                   skippedCount++;
                   showToast(`Could not convert "${file.name}". Please use MP4 or MP3 under 20 MB.`, 'error', 5000);
                   continue;
                 }
                 uploadFile = comp.file;
-              } else if (state.autoCompressUploads && isCloudConfigured()) {
-                updateUploadProgressBanner(i, total, `Compressing ${meta.title}...`);
-                const comp = await compressAudioFileForCloud(file, (pct) => {
-                  updateUploadProgressBanner(i, total, `Compressing ${meta.title} (${pct}%)`);
-                });
-                uploadFile = comp.file;
+                updateUploadProgressBanner(i + 1, total, `Your "${meta.title}" is uploading...`);
+              } else {
+                updateUploadProgressBanner(i + 1, total, `Your "${meta.title}" is uploading...`);
+                if (state.autoCompressUploads && isCloudConfigured()) {
+                  const comp = await compressAudioFileForCloud(file, null);
+                  uploadFile = comp.file;
+                }
               }
               objUrl = URL.createObjectURL(uploadFile);
               const duration = await readAudioDuration(objUrl);
@@ -3280,7 +3279,7 @@
 
               let cloudPaths = null;
               if (isCloudConfigured()) {
-                updateUploadProgressBanner(i + 1, total, `Uploading ${record.title}`);
+                updateUploadProgressBanner(i + 1, total, `Your "${record.title}" is uploading...`);
                 try {
                   cloudPaths = await uploadSharedTrack(uploadFile, record);
                   record.cloudPath = cloudPaths.audioPath;
