@@ -1524,7 +1524,7 @@
         });
         let data = null;
         try { data = await response.json(); } catch {}
-        if (response.status === 401) {
+        if (response.status === 401 && action !== 'verify-delete-pin') {
           clearLoungeSession('expired');
           throw new Error('Session expired.');
         }
@@ -5846,7 +5846,7 @@
                 openSettingsModal();
               } catch (err) {
                 if (pinErr) {
-                  pinErr.textContent = (err && err.message && !err.message.includes('Session')) ? err.message : 'Incorrect PIN code.';
+                  pinErr.textContent = (err && err.message && !err.message.includes('Session')) ? err.message : 'Incorrect password.';
                   pinErr.classList.remove('hidden');
                 }
                 if (pinInp) { pinInp.value = ''; pinInp.focus(); }
