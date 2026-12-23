@@ -945,9 +945,9 @@
     <div class="flex-1 flex flex-col min-w-0 lg:h-screen lg:overflow-hidden">
 
       <!-- Top Sticky Header (2-row on mobile, 1-row on tablet & laptop) -->
-      <header id="defaultHeader" class="sticky lg:static top-0 shrink-0 z-20 glass-bar border-b px-3 sm:px-6 lg:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:py-3.5 flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-2.5 sm:gap-3 w-full">
+      <header id="defaultHeader" class="sticky lg:static top-0 shrink-0 z-20 glass-bar border-b px-2.5 sm:px-6 lg:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:py-3.5 flex flex-wrap sm:flex-nowrap items-center gap-x-1.5 gap-y-2.5 sm:gap-3 w-full">
         <!-- Mobile & Tablet Brand -->
-        <div class="order-1 flex items-center gap-2 lg:hidden shrink-0">
+        <div class="order-1 flex items-center gap-1.5 sm:gap-2 lg:hidden shrink-0">
           <div class="w-8 h-8 rounded-[11px] bg-gradient-to-br from-violet-600 via-blue-500 to-cyan-400 p-[1.5px] shrink-0">
             <div class="w-full h-full rounded-[9.5px] bg-[#0B0D14] flex items-center justify-center">
               <svg width="16" height="16" viewBox="0 0 36 36" fill="none" aria-hidden="true">
@@ -958,7 +958,7 @@
               </svg>
             </div>
           </div>
-          <span class="font-bold tracking-[0.12em] text-sm lumen-gradient-text whitespace-nowrap">LUMEN</span>
+          <span class="hidden min-[380px]:inline font-bold tracking-[0.12em] text-sm lumen-gradient-text whitespace-nowrap">LUMEN</span>
         </div>
 
         <!-- Search Bar (full-width row 2 on mobile, inline flex-1 on tablet & laptop) -->
@@ -977,7 +977,7 @@
         </div>
 
         <!-- Right Utility Actions (neatly aligned on row 1 on mobile) -->
-        <div class="order-2 sm:order-3 ml-auto sm:ml-0 flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div class="order-2 sm:order-3 ml-auto sm:ml-0 flex items-center gap-1 sm:gap-2 shrink-0">
           <button id="topAddSongsBtn" class="lg:hidden lumen-btn-primary rounded-full w-8 h-8 sm:w-auto sm:h-9 sm:px-3.5 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0" title="Add Songs" aria-label="Add Songs">
             <i data-lucide="plus" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
             <span class="hidden sm:inline whitespace-nowrap">Add Songs</span>
@@ -999,7 +999,7 @@
             <i data-lucide="settings" class="w-4 h-4"></i>
           </button>
 
-          <button id="profileCircleBtn" type="button" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated border border-violet-500/35 hover:border-violet-400/80 flex items-center justify-center overflow-hidden text-[var(--text-primary)] transition-all cursor-pointer shrink-0 p-0" title="Profile (Photo &amp; Name)" aria-label="Profile">
+          <button id="profileCircleBtn" type="button" class="aspect-square w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated border border-violet-500/35 hover:border-violet-400/80 flex items-center justify-center overflow-hidden text-[var(--text-primary)] transition-all cursor-pointer shrink-0 p-0 shadow-sm" title="Profile (Photo &amp; Name)" aria-label="Profile">
             <i data-lucide="user" class="w-4 h-4"></i>
           </button>
         </div>
@@ -3481,38 +3481,151 @@
         }
       }
 
-      function compressProfilePhoto(file) {
+      function readImageAsDataUrl(file) {
         return new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onerror = () => reject(new Error('Could not read image'));
-          reader.onload = () => {
-            const img = new Image();
-            img.onerror = () => reject(new Error('Invalid image file'));
-            img.onload = () => {
-              const size = 256;
-              const canvas = document.createElement('canvas');
-              canvas.width = size;
-              canvas.height = size;
-              const ctx = canvas.getContext('2d');
-              const minSide = Math.min(img.width, img.height);
-              const sx = (img.width - minSide) / 2;
-              const sy = (img.height - minSide) / 2;
-              ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-              try {
-                resolve(canvas.toDataURL('image/jpeg', 0.82));
-              } catch (e) {
-                reject(e);
-              }
-            };
-            img.src = reader.result;
-          };
+          reader.onload = () => resolve(String(reader.result || ''));
           reader.readAsDataURL(file);
         });
       }
 
-      function openProfileModal() {
-        let pendingPhoto = getVisitorPhoto();
-        const currentName = getVisitorName();
+      function openProfileCropperModal(imageDataUrl, onCropped, onCancel) {
+        const img = new Image();
+        img.onerror = () => {
+          showToast('Could not load that image. Try another photo.', 'error');
+          if (onCancel) onCancel();
+        };
+        img.onload = () => {
+          openModal(`
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-base sm:text-lg font-bold">Crop Profile Photo</h3>
+                <p class="text-[11px] text-slate-400">Drag to move &bull; Slide to zoom</p>
+              </div>
+              <button id="cropCloseBtn" type="button" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="flex flex-col items-center gap-4">
+              <div id="profileCropStage" class="relative w-48 h-48 sm:w-56 sm:h-56 rounded-full overflow-hidden border-2 border-violet-400/70 bg-black/70 shadow-2xl select-none cursor-grab active:cursor-grabbing" style="touch-action:none;">
+                <canvas id="profileCropCanvas" width="256" height="256" class="w-full h-full block"></canvas>
+              </div>
+              <div class="w-full flex items-center gap-3 px-1">
+                <i data-lucide="zoom-out" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                <input id="profileCropZoom" type="range" min="1" max="3" step="0.02" value="1" class="flex-1 accent-violet-500 cursor-pointer" />
+                <i data-lucide="zoom-in" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                <span id="profileCropZoomVal" class="text-[11px] font-bold tabular-nums text-violet-300 w-9 text-right shrink-0">1.0×</span>
+              </div>
+              <div class="w-full flex items-center justify-between gap-2 pt-1">
+                <button id="profileCropResetBtn" type="button" class="px-3.5 py-2 rounded-full surface-elevated text-xs font-semibold cursor-pointer">Reset</button>
+                <div class="flex items-center gap-2">
+                  <button id="profileCropCancelBtn" type="button" class="px-4 py-2 rounded-full surface-elevated text-xs font-semibold cursor-pointer">Cancel</button>
+                  <button id="profileCropApplyBtn" type="button" class="px-5 py-2 rounded-full lumen-btn-primary text-xs font-semibold cursor-pointer">Apply Crop</button>
+                </div>
+              </div>
+            </div>
+          `);
+
+          const canvas = document.getElementById('profileCropCanvas');
+          const stage = document.getElementById('profileCropStage');
+          const zoomEl = document.getElementById('profileCropZoom');
+          const zoomVal = document.getElementById('profileCropZoomVal');
+          if (!canvas || !stage) return;
+          const ctx = canvas.getContext('2d');
+          const size = 256;
+          const baseScale = Math.max(size / img.width, size / img.height);
+          let zoom = 1;
+          let offX = 0;
+          let offY = 0;
+
+          const clampOffsets = () => {
+            const drawW = img.width * baseScale * zoom;
+            const drawH = img.height * baseScale * zoom;
+            const maxX = Math.max(0, (drawW - size) / 2);
+            const maxY = Math.max(0, (drawH - size) / 2);
+            offX = Math.max(-maxX, Math.min(maxX, offX));
+            offY = Math.max(-maxY, Math.min(maxY, offY));
+          };
+
+          const draw = () => {
+            clampOffsets();
+            const drawW = img.width * baseScale * zoom;
+            const drawH = img.height * baseScale * zoom;
+            const x = (size - drawW) / 2 + offX;
+            const y = (size - drawH) / 2 + offY;
+            ctx.clearRect(0, 0, size, size);
+            ctx.drawImage(img, x, y, drawW, drawH);
+          };
+
+          draw();
+
+          let dragging = false;
+          let pId = null;
+          let startX = 0;
+          let startY = 0;
+          let startOffX = 0;
+          let startOffY = 0;
+
+          stage.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            pId = e.pointerId;
+            startX = e.clientX;
+            startY = e.clientY;
+            startOffX = offX;
+            startOffY = offY;
+            try { stage.setPointerCapture(pId); } catch {}
+          });
+          stage.addEventListener('pointermove', (e) => {
+            if (!dragging || e.pointerId !== pId) return;
+            const rect = stage.getBoundingClientRect();
+            const ratio = size / Math.max(1, rect.width);
+            offX = startOffX + (e.clientX - startX) * ratio;
+            offY = startOffY + (e.clientY - startY) * ratio;
+            draw();
+          });
+          const stopDrag = (e) => {
+            if (!dragging || (e && e.pointerId !== pId)) return;
+            dragging = false;
+            try { stage.releasePointerCapture(pId); } catch {}
+            pId = null;
+          };
+          stage.addEventListener('pointerup', stopDrag);
+          stage.addEventListener('pointercancel', stopDrag);
+
+          zoomEl?.addEventListener('input', () => {
+            zoom = Number(zoomEl.value) || 1;
+            if (zoomVal) zoomVal.textContent = `${zoom.toFixed(1)}×`;
+            draw();
+          });
+
+          document.getElementById('profileCropResetBtn')?.addEventListener('click', () => {
+            zoom = 1;
+            offX = 0;
+            offY = 0;
+            if (zoomEl) zoomEl.value = '1';
+            if (zoomVal) zoomVal.textContent = '1.0×';
+            draw();
+          });
+
+          const cancel = () => { if (onCancel) onCancel(); };
+          document.getElementById('cropCloseBtn')?.addEventListener('click', cancel);
+          document.getElementById('profileCropCancelBtn')?.addEventListener('click', cancel);
+          document.getElementById('profileCropApplyBtn')?.addEventListener('click', () => {
+            try {
+              const cropped = canvas.toDataURL('image/jpeg', 0.85);
+              if (onCropped) onCropped(cropped);
+            } catch {
+              showToast('Could not crop photo. Try another image.', 'error');
+              cancel();
+            }
+          });
+        };
+        img.src = imageDataUrl;
+      }
+
+      function openProfileModal(initialDraft = null) {
+        let pendingPhoto = initialDraft && typeof initialDraft.photo === 'string' ? initialDraft.photo : getVisitorPhoto();
+        let draftRawPhoto = initialDraft && typeof initialDraft.rawPhoto === 'string' ? initialDraft.rawPhoto : pendingPhoto;
+        const currentName = initialDraft && typeof initialDraft.name === 'string' ? initialDraft.name : getVisitorName();
         const renderPreview = (photoUrl, nameVal) => {
           if (photoUrl) return `<img src="${photoUrl}" alt="" class="w-full h-full object-cover" />`;
           const init = getNameInitials(nameVal);
@@ -3521,22 +3634,23 @@
         };
 
         openModal(`
-          <div class="flex items-center justify-between mb-5">
+          <div class="flex items-center justify-between mb-4">
             <h3 class="text-lg font-bold">Your Profile</h3>
             <button data-close-modal type="button" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
           <div class="flex flex-col items-center gap-4">
             <div class="relative">
-              <div id="profilePreviewCircle" class="w-24 h-24 rounded-full overflow-hidden surface-elevated border-2 border-violet-500/45 flex items-center justify-center shadow-xl">
+              <div id="profilePreviewCircle" class="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden surface-elevated border-2 border-violet-500/45 flex items-center justify-center shadow-xl">
                 ${renderPreview(pendingPhoto, currentName)}
               </div>
-              <button id="profilePickPhotoBtn" type="button" class="absolute -bottom-1 -right-1 w-8 h-8 rounded-full lumen-btn-primary flex items-center justify-center shadow-lg cursor-pointer" title="Upload Photo" aria-label="Upload Photo">
+              <button id="profilePickPhotoBtn" type="button" class="absolute -bottom-1 -right-1 w-8 h-8 sm:w-9 sm:h-9 rounded-full lumen-btn-primary flex items-center justify-center shadow-lg cursor-pointer" title="Upload Photo" aria-label="Upload Photo">
                 <i data-lucide="camera" class="w-4 h-4"></i>
               </button>
               <input id="profilePhotoFileInput" type="file" accept="image/*" class="hidden" />
             </div>
-            <div class="flex items-center gap-2">
-              <button id="profileUploadBtn" type="button" class="px-4 py-1.5 rounded-full surface-elevated hover:border-violet-500/45 text-xs font-semibold cursor-pointer">Upload Photo</button>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <button id="profileUploadBtn" type="button" class="px-3.5 sm:px-4 py-1.5 rounded-full surface-elevated hover:border-violet-500/45 text-xs font-semibold cursor-pointer">Upload Photo</button>
+              <button id="profileCropBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/35 text-violet-300 text-xs font-semibold cursor-pointer inline-flex items-center gap-1 ${pendingPhoto ? '' : 'hidden'}"><i data-lucide="crop" class="w-3.5 h-3.5"></i><span>Crop</span></button>
               <button id="profileRemovePhotoBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-400 text-xs font-semibold cursor-pointer ${pendingPhoto ? '' : 'hidden'}">Remove</button>
             </div>
             <div class="w-full space-y-1.5 pt-1">
@@ -3554,18 +3668,33 @@
         const preview = document.getElementById('profilePreviewCircle');
         const fileInput = document.getElementById('profilePhotoFileInput');
         const nameInput = document.getElementById('profileNameInput');
+        const cropBtn = document.getElementById('profileCropBtn');
         const removeBtn = document.getElementById('profileRemovePhotoBtn');
 
         const refreshPreview = () => {
           if (!preview) return;
           preview.innerHTML = renderPreview(pendingPhoto, nameInput ? nameInput.value : '');
           if (window.lucide) lucide.createIcons({ nodes: [preview] });
+          if (cropBtn) cropBtn.classList.toggle('hidden', !pendingPhoto);
           if (removeBtn) removeBtn.classList.toggle('hidden', !pendingPhoto);
+        };
+
+        const launchCropper = (sourceUrl) => {
+          const typedName = nameInput ? nameInput.value : currentName;
+          openProfileCropperModal(
+            sourceUrl,
+            (croppedUrl) => openProfileModal({ photo: croppedUrl, rawPhoto: sourceUrl, name: typedName }),
+            () => openProfileModal({ photo: pendingPhoto, rawPhoto: draftRawPhoto, name: typedName })
+          );
         };
 
         const openPicker = () => fileInput && fileInput.click();
         document.getElementById('profilePickPhotoBtn')?.addEventListener('click', openPicker);
         document.getElementById('profileUploadBtn')?.addEventListener('click', openPicker);
+        cropBtn?.addEventListener('click', () => {
+          const src = draftRawPhoto || pendingPhoto;
+          if (src) launchCropper(src);
+        });
         nameInput?.addEventListener('input', refreshPreview);
 
         fileInput?.addEventListener('change', async () => {
@@ -3576,8 +3705,9 @@
             return;
           }
           try {
-            pendingPhoto = await compressProfilePhoto(f);
-            refreshPreview();
+            const rawUrl = await readImageAsDataUrl(f);
+            draftRawPhoto = rawUrl;
+            launchCropper(rawUrl);
           } catch {
             showToast('Could not load that image. Try another photo.', 'error');
           }
@@ -3585,6 +3715,7 @@
 
         removeBtn?.addEventListener('click', () => {
           pendingPhoto = '';
+          draftRawPhoto = '';
           if (fileInput) fileInput.value = '';
           refreshPreview();
         });
