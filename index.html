@@ -1682,7 +1682,7 @@
           if (gateCount < NAME_GATE_MAX) {
             gateCount += 1;
             try { localStorage.setItem(NAME_GATE_KEY, String(gateCount)); } catch (err) {}
-            triggerError('Sorry, you are not eligible to enter right now because a temporary issue occurred. Please try again later.');
+            triggerError('Sorry, you are not eligible to enter right now because a temporary issue occurred. Please contact the Owner or Admin of this web app.');
             return;
           }
         }
