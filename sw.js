@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v46';
+const CACHE_NAME = 'lumen-music-shell-v47';
 const SHELL_ASSETS = [
   './',
   './index.html',

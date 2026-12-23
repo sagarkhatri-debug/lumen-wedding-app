@@ -248,6 +248,47 @@
     html[data-theme="rose-blush"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #E11D48, #EC4899, #F97316); }
     html[data-theme="sky-frost"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #0284C7, #2563EB, #4F46E5); }
 
+    /* Mobile-First Slide-Down & Swipeable Notification Toasts */
+    @keyframes lumenNotifSlideIn {
+      0% { opacity: 0; transform: translate3d(0, -28px, 0) scale(0.94); }
+      70% { opacity: 1; transform: translate3d(0, 3px, 0) scale(1.01); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    .lumen-toast-item {
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: grab;
+      will-change: transform, opacity;
+      animation: lumenNotifSlideIn 0.36s cubic-bezier(0.22, 1.15, 0.36, 1) both;
+    }
+    .lumen-toast-item:active {
+      cursor: grabbing;
+    }
+    .lumen-toast-item.is-swiping {
+      animation: none;
+      transition: none !important;
+    }
+    .lumen-toast-item.is-dismissing {
+      animation: none;
+      transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1), opacity 0.2s ease !important;
+      pointer-events: none;
+    }
+    @media (max-width: 639px) {
+      #toastContainer {
+        left: 0.75rem;
+        right: 0.75rem;
+        width: auto;
+      }
+      .lumen-toast-item {
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06);
+      }
+    }
+    /* Low-RAM safe mode */
+    html.low-ram .lumen-toast-item {
+      animation-duration: 0.18s;
+    }
+
     /* Slide-down Theme Picker Popover */
     #themePickerMenu {
       position: fixed;
@@ -1369,7 +1410,7 @@
   <div id="contextMenu" class="fixed z-[80] hidden w-56 surface-card rounded-2xl shadow-2xl p-1.5 text-sm"></div>
 
   <!-- Toast Notification Container (top-centered on mobile so popups never clip offscreen) -->
-  <div id="toastContainer" class="fixed top-[max(0.875rem,env(safe-area-inset-top))] inset-x-3 sm:inset-x-auto sm:right-5 sm:w-full sm:max-w-sm z-[110] flex flex-col gap-2 pointer-events-none"></div>
+  <div id="toastContainer" class="fixed top-[118px] inset-x-3 sm:inset-x-auto sm:top-[76px] sm:right-5 sm:w-full sm:max-w-sm z-[110] flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- HTML5 Audio Elements (Main + Dual-Deck Mashup Crossfade Engine) -->
   <audio id="audioEngine" crossorigin="anonymous" preload="metadata"></audio>
@@ -2296,7 +2337,7 @@
         if (!banner) {
           banner = document.createElement('div');
           banner.id = 'offlineSaveBanner';
-          banner.className = 'pointer-events-auto flex flex-col gap-1.5 px-4 py-3 rounded-2xl border border-emerald-500/45 bg-[#10181C]/95 text-slate-100 shadow-xl text-xs font-medium animate-view';
+          banner.className = 'lumen-toast-item pointer-events-auto flex flex-col gap-1.5 px-4 py-3 rounded-2xl border border-emerald-500/45 bg-[#10181C]/95 text-slate-100 shadow-xl text-xs font-medium';
           banner.innerHTML = `
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-2 min-w-0">
@@ -2311,7 +2352,9 @@
             <div id="offlineSaveMeta" class="text-[10.5px] text-slate-300 tabular-nums truncate">Preparing offline download...</div>
             ${('Notification' in window && Notification.permission === 'default') ? `<button id="offlineEnableNotifyBtn" type="button" class="self-start mt-0.5 px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/45 text-[10px] font-semibold text-emerald-300 cursor-pointer">Enable Notification Panel Alerts</button>` : ''}
           `;
+          syncToastContainerPosition();
           container.appendChild(banner);
+          attachToastSwipeToDismiss(banner);
           const nBtn = banner.querySelector('#offlineEnableNotifyBtn');
           if (nBtn) {
             nBtn.addEventListener('click', async () => {
@@ -3289,8 +3332,103 @@
         return 'Good Evening';
       }
 
+      function syncToastContainerPosition() {
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+        const header = document.querySelector('header');
+        const isMobile = window.innerWidth < 640;
+        if (header) {
+          const rect = header.getBoundingClientRect();
+          const topPx = Math.max(12, Math.round(rect.bottom + (isMobile ? 8 : 10)));
+          container.style.top = `${topPx}px`;
+        } else {
+          container.style.top = isMobile ? '118px' : '76px';
+        }
+      }
+      window.addEventListener('resize', syncToastContainerPosition, { passive: true });
+      window.addEventListener('orientationchange', () => setTimeout(syncToastContainerPosition, 120), { passive: true });
+
+      function dismissToastElement(toast, dir = 'up') {
+        if (!toast || toast.dataset.dismissed === '1') return;
+        toast.dataset.dismissed = '1';
+        toast.classList.remove('is-swiping');
+        toast.classList.add('is-dismissing');
+        if (dir === 'left') toast.style.transform = 'translate3d(-120%, 0, 0) rotate(-3deg)';
+        else if (dir === 'right') toast.style.transform = 'translate3d(120%, 0, 0) rotate(3deg)';
+        else toast.style.transform = 'translate3d(0, -110%, 0) scale(0.95)';
+        toast.style.opacity = '0';
+        setTimeout(() => { try { toast.remove(); } catch {} }, 250);
+      }
+
+      function attachToastSwipeToDismiss(toast, onInteractStart, onInteractEnd) {
+        if (!toast || toast.dataset.swipeBound === '1') return;
+        toast.dataset.swipeBound = '1';
+        let active = false;
+        let pointerId = null;
+        let startX = 0;
+        let startY = 0;
+        let startTime = 0;
+        let dx = 0;
+        let dy = 0;
+
+        toast.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('button, a, input, select')) return;
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          active = true;
+          pointerId = e.pointerId;
+          startX = e.clientX;
+          startY = e.clientY;
+          startTime = performance.now();
+          dx = 0;
+          dy = 0;
+          toast.classList.add('is-swiping');
+          try { toast.setPointerCapture(pointerId); } catch {}
+          if (onInteractStart) onInteractStart();
+        });
+
+        toast.addEventListener('pointermove', (e) => {
+          if (!active || e.pointerId !== pointerId) return;
+          dx = e.clientX - startX;
+          dy = e.clientY - startY;
+          const clampedDy = dy < 0 ? dy : dy * 0.16; // allow swipe up, gentle resistance down
+          const distRatio = Math.min(1, Math.max(Math.abs(dx) / 180, clampedDy < 0 ? Math.abs(clampedDy) / 90 : 0));
+          const rot = Math.max(-4, Math.min(4, dx * 0.02));
+          toast.style.transform = `translate3d(${dx}px, ${clampedDy}px, 0) rotate(${rot}deg)`;
+          toast.style.opacity = String(Math.max(0.22, 1 - distRatio * 0.85));
+        });
+
+        const endDrag = (e) => {
+          if (!active || (e && e.pointerId !== pointerId)) return;
+          active = false;
+          try { toast.releasePointerCapture(pointerId); } catch {}
+          pointerId = null;
+          toast.classList.remove('is-swiping');
+          const dt = Math.max(16, performance.now() - startTime);
+          const vx = dx / dt;
+          const vy = dy / dt;
+          if (dx < -72 || vx < -0.52) {
+            dismissToastElement(toast, 'left');
+          } else if (dx > 72 || vx > 0.52) {
+            dismissToastElement(toast, 'right');
+          } else if (dy < -36 || vy < -0.45) {
+            dismissToastElement(toast, 'up');
+          } else {
+            toast.style.transition = 'transform 0.28s cubic-bezier(0.22, 1.15, 0.36, 1), opacity 0.22s ease';
+            toast.style.transform = 'translate3d(0, 0, 0)';
+            toast.style.opacity = '1';
+            setTimeout(() => { if (!active) toast.style.transition = ''; }, 290);
+            if (onInteractEnd) onInteractEnd();
+          }
+        };
+
+        toast.addEventListener('pointerup', endDrag);
+        toast.addEventListener('pointercancel', endDrag);
+      }
+
       function showToast(message, type = 'info', duration = 3600) {
         const container = document.getElementById('toastContainer');
+        if (!container) return;
+        syncToastContainerPosition();
         const toast = document.createElement('div');
         const colors = {
           success: 'border-emerald-500/45 bg-[#11181F]/95 text-emerald-200',
@@ -3299,16 +3437,27 @@
           info: 'border-violet-500/45 bg-[#141624]/95 text-slate-100'
         };
         const icons = { success: 'check-circle-2', error: 'alert-circle', warning: 'alert-triangle', info: 'sparkles' };
-        toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-xl text-sm font-medium animate-view ${colors[type] || colors.info}`;
-        toast.innerHTML = `<i data-lucide="${icons[type] || 'sparkles'}" class="w-4 h-4 shrink-0"></i><span class="flex-1 min-w-0">${escapeHtml(message)}</span>`;
+        toast.className = `lumen-toast-item pointer-events-auto flex items-center gap-2.5 pl-4 pr-2.5 py-3 rounded-2xl border shadow-xl text-sm font-medium ${colors[type] || colors.info}`;
+        toast.innerHTML = `<i data-lucide="${icons[type] || 'sparkles'}" class="w-4 h-4 shrink-0"></i><span class="flex-1 min-w-0 leading-snug">${escapeHtml(message)}</span><button type="button" data-dismiss-toast class="w-6 h-6 rounded-full hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white shrink-0 cursor-pointer" aria-label="Dismiss"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>`;
         container.appendChild(toast);
         if (window.lucide) lucide.createIcons({ nodes: [toast] });
-        setTimeout(() => {
-          toast.style.opacity = '0';
-          toast.style.transform = 'translateY(-6px)';
-          toast.style.transition = 'all 0.25s ease';
-          setTimeout(() => toast.remove(), 260);
-        }, duration);
+
+        let dismissTimer = null;
+        const scheduleHide = (ms = duration) => {
+          clearTimeout(dismissTimer);
+          dismissTimer = setTimeout(() => dismissToastElement(toast, 'up'), ms);
+        };
+        const closeBtn = toast.querySelector('[data-dismiss-toast]');
+        if (closeBtn) closeBtn.addEventListener('click', () => {
+          clearTimeout(dismissTimer);
+          dismissToastElement(toast, 'up');
+        });
+        attachToastSwipeToDismiss(
+          toast,
+          () => clearTimeout(dismissTimer),
+          () => scheduleHide(Math.max(1800, Math.round(duration * 0.6)))
+        );
+        scheduleHide(duration);
       }
 
       // =========================================================================
@@ -3670,7 +3819,8 @@
         if (!banner) {
           banner = document.createElement('div');
           banner.id = 'uploadBatchBanner';
-          banner.className = 'pointer-events-auto flex flex-col gap-2 px-4 py-3 rounded-2xl border border-violet-500/45 bg-[#141624]/95 text-slate-100 shadow-xl text-xs font-medium animate-view';
+          banner.className = 'lumen-toast-item pointer-events-auto flex flex-col gap-2 px-4 py-3 rounded-2xl border border-violet-500/45 bg-[#141624]/95 text-slate-100 shadow-xl text-xs font-medium';
+          syncToastContainerPosition();
           banner.innerHTML = `
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-2 min-w-0">
@@ -3683,6 +3833,7 @@
               <div id="uploadBatchFill" class="h-full bg-gradient-to-r from-violet-500 via-blue-500 to-cyan-400 transition-all duration-300" style="width: 6%"></div>
             </div>
           `;
+          attachToastSwipeToDismiss(banner);
           container.prepend(banner);
         }
         const titleEl = banner.querySelector('#uploadBatchTitle');
