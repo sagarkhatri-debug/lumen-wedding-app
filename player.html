@@ -2588,10 +2588,12 @@
           }
           renderCurrentView();
           if (uploaded === pending.length) {
-            showToast(`Uploaded ${uploaded} song${uploaded === 1 ? '' : 's'} to the shared library!`, 'success');
+            const who = getVisitorName();
+            showToast(who ? `${who} uploaded ${uploaded} song${uploaded === 1 ? '' : 's'} to the shared library!` : `Uploaded ${uploaded} song${uploaded === 1 ? '' : 's'} to the shared library!`, 'success');
           } else {
+            const who = getVisitorName();
             showToast(
-              `Uploaded ${uploaded} of ${pending.length} songs${lastError ? `: ${lastError.slice(0, 90)}` : '.'}`,
+              `${who ? who + ' uploaded' : 'Uploaded'} ${uploaded} of ${pending.length} songs${lastError ? `: ${lastError.slice(0, 90)}` : '.'}`,
               uploaded > 0 ? 'info' : 'error'
             );
           }
@@ -3425,6 +3427,19 @@
         toast.addEventListener('pointercancel', endDrag);
       }
 
+      function getVisitorName() {
+        try { return String(localStorage.getItem('lumen_visitor_name_v1') || '').trim(); } catch { return ''; }
+      }
+
+      function setVisitorName(name) {
+        const clean = String(name || '').trim().slice(0, 48);
+        try {
+          if (clean) localStorage.setItem('lumen_visitor_name_v1', clean);
+          else localStorage.removeItem('lumen_visitor_name_v1');
+        } catch {}
+        return clean;
+      }
+
       function showToast(message, type = 'info', duration = 3600) {
         const container = document.getElementById('toastContainer');
         if (!container) return;
@@ -4072,15 +4087,18 @@
           let msg = '';
           let tone = 'info';
           if (isCloudConfigured()) {
+            const who = getVisitorName();
+            const whoPrefix = who ? `${who} uploaded` : 'Uploaded';
             if (sharedCount === importedCount && skippedCount === 0) {
-              msg = `Uploaded ${importedCount} song${importedCount > 1 ? 's' : ''} to the shared library!`;
+              msg = `${whoPrefix} ${importedCount} song${importedCount > 1 ? 's' : ''} to the shared library!`;
               tone = 'success';
             } else {
-              msg = `Imported ${importedCount} song${importedCount > 1 ? 's' : ''} (${sharedCount} synced to cloud${failedCloudCount > 0 ? `, ${failedCloudCount} device-only` : ''}${skippedCount > 0 ? `, ${skippedCount} skipped` : ''}).`;
+              msg = `${who ? who + ' imported' : 'Imported'} ${importedCount} song${importedCount > 1 ? 's' : ''} (${sharedCount} synced to cloud${failedCloudCount > 0 ? `, ${failedCloudCount} device-only` : ''}${skippedCount > 0 ? `, ${skippedCount} skipped` : ''}).`;
               tone = failedCloudCount > 0 || skippedCount > 0 ? 'warning' : 'success';
             }
           } else {
-            msg = `Imported ${importedCount} song${importedCount > 1 ? 's' : ''} on this device only (cloud storage not configured).`;
+            const who = getVisitorName();
+            msg = `${who ? who + ' imported' : 'Imported'} ${importedCount} song${importedCount > 1 ? 's' : ''} on this device only (cloud storage not configured).`;
           }
           showToast(msg, tone, 4800);
 
@@ -6709,9 +6727,11 @@
         document.getElementById('saveNewPlaylistBtn').addEventListener('click', async () => {
           const name = document.getElementById('newPlaylistNameInput').value.trim();
           if (!name) { showToast('Please enter a playlist name', 'error'); return; }
+          const creatorName = getVisitorName();
           const pl = {
             id: `pl-${Date.now()}`,
             name,
+            createdBy: creatorName || undefined,
             coverImage: customCoverData || makeSvgCover(state.playlists.length + 2, name),
             trackIds: [],
             createdAt: Date.now()
@@ -6723,7 +6743,7 @@
           state.currentView = 'playlist-detail';
           state.selectedPlaylistId = pl.id;
           renderCurrentView();
-          showToast(`Created playlist "${name}"`, 'success');
+          showToast(creatorName ? `${creatorName} created playlist "${name}"` : `Created playlist "${name}"`, 'success');
         });
       }
 
@@ -7122,6 +7142,19 @@
             <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
           <div class="space-y-4">
+            <div class="p-3.5 rounded-2xl surface-elevated space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-sm font-semibold">Your Display Name</div>
+                  <div class="text-xs text-slate-400">Shown in popups when you upload songs or create playlists</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="settingsVisitorNameInput" type="text" maxlength="48" value="${escapeHtml(getVisitorName())}" placeholder="Enter your name" class="flex-1 min-w-0 px-3.5 py-2 rounded-xl surface-card text-xs text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/45" />
+                <button id="settingsSaveNameBtn" type="button" class="px-4 py-2 rounded-xl lumen-btn-primary text-xs font-semibold cursor-pointer shrink-0">Save</button>
+              </div>
+            </div>
+
             <div class="flex items-center justify-between p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">Appearance Theme</div>
@@ -7310,6 +7343,15 @@
             </div>
           </div>
         `);
+
+        const settingsSaveNameBtn = document.getElementById('settingsSaveNameBtn');
+        if (settingsSaveNameBtn) {
+          settingsSaveNameBtn.addEventListener('click', () => {
+            const inp = document.getElementById('settingsVisitorNameInput');
+            const saved = setVisitorName(inp ? inp.value : '');
+            showToast(saved ? `Name saved as "${saved}"` : 'Display name cleared', saved ? 'success' : 'info', 2200);
+          });
+        }
 
         document.getElementById('settingsThemeBtn').addEventListener('click', (e) => {
           e.stopPropagation();

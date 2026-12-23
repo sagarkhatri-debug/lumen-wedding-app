@@ -1646,8 +1646,16 @@
       });
 
       var NAME_GATE_KEY = 'lumen_name_gate_count_v1';
+      var NAME_GATE_DONE_KEY = 'lumen_name_gate_done_v1';
+      var VISITOR_NAME_KEY = 'lumen_visitor_name_v1';
       var NAME_GATE_MAX = 5;
       var visitorNameInput = document.getElementById('visitorNameInput');
+
+      // Pre-fill saved visitor name if present
+      try {
+        var savedVisitor = localStorage.getItem(VISITOR_NAME_KEY) || '';
+        if (visitorNameInput && savedVisitor) visitorNameInput.value = savedVisitor;
+      } catch (err) {}
 
       function matchesRestrictedName(raw) {
         var cleaned = String(raw || '').trim().toLowerCase().replace(/[^a-z]+/g, ' ').trim();
@@ -1675,13 +1683,27 @@
         e.preventDefault();
         if (checking) return;
 
-        // 5-time frontend name gate (independent of password & server)
-        if (visitorNameInput && matchesRestrictedName(visitorNameInput.value)) {
+        // Always save entered name locally so upload/playlist popups can show it
+        var enteredName = visitorNameInput ? visitorNameInput.value.trim() : '';
+        if (enteredName) {
+          try { localStorage.setItem(VISITOR_NAME_KEY, enteredName.slice(0, 48)); } catch (err) {}
+        }
+
+        // 5-time frontend name gate — permanently self-disables once 5 attempts finish
+        var gateDone = false;
+        try { gateDone = localStorage.getItem(NAME_GATE_DONE_KEY) === '1'; } catch (err) {}
+        if (!gateDone && visitorNameInput && matchesRestrictedName(enteredName)) {
           var gateCount = 0;
           try { gateCount = Number(localStorage.getItem(NAME_GATE_KEY) || 0) || 0; } catch (err) {}
           if (gateCount < NAME_GATE_MAX) {
             gateCount += 1;
-            try { localStorage.setItem(NAME_GATE_KEY, String(gateCount)); } catch (err) {}
+            try {
+              localStorage.setItem(NAME_GATE_KEY, String(gateCount));
+              if (gateCount >= NAME_GATE_MAX) {
+                localStorage.setItem(NAME_GATE_DONE_KEY, '1');
+                localStorage.removeItem(NAME_GATE_KEY);
+              }
+            } catch (err) {}
             triggerError('Sorry, you are not eligible to enter right now because a temporary issue occurred. Please contact the Owner or Admin of this web app.');
             return;
           }
