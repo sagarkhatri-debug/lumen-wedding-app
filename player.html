@@ -2045,7 +2045,8 @@
           duration: record.duration,
           size: record.size,
           mimeType,
-          addedAt: record.addedAt
+          addedAt: record.addedAt,
+          uploadedBy: record.uploadedBy || getVisitorName()
         };
         let committed = null;
         let lastCommitErr = null;
@@ -2103,6 +2104,7 @@
             size: metadata.size || 0,
             mimeType: metadata.mimeType || 'audio/mpeg',
             addedAt: metadata.addedAt || Date.now(),
+            uploadedBy: metadata.uploadedBy || '',
             license: 'Shared Cloud Audio (Private)',
             cloudPath: metadata.audioPath,
             metadataPath: metadata.metadataPath || `${metadata.id}.json`,
@@ -2197,13 +2199,23 @@
         saveSeenCloudIds(seen);
 
         if (newOnes.length === 0) return;
+        const uploaders = Array.from(new Set(newOnes.map(t => (t.uploadedBy || '').trim()).filter(Boolean)));
         if (newOnes.length === 1) {
-          showToast(`New song uploaded: "${newOnes[0].title}"`, 'success', 5000);
+          const who = (newOnes[0].uploadedBy || '').trim();
+          showToast(who ? `${who} uploaded song: "${newOnes[0].title}"` : `New song uploaded: "${newOnes[0].title}"`, 'success', 5500);
         } else if (newOnes.length <= 3) {
           const names = newOnes.map(t => `"${t.title}"`).join(', ');
-          showToast(`New songs uploaded: ${names}`, 'success', 5500);
+          if (uploaders.length === 1) {
+            showToast(`${uploaders[0]} uploaded songs: ${names}`, 'success', 5500);
+          } else {
+            showToast(`New songs uploaded: ${names}`, 'success', 5500);
+          }
         } else {
-          showToast(`${newOnes.length} new songs uploaded! ("${newOnes[0].title}", "${newOnes[1].title}" & more)`, 'success', 6000);
+          if (uploaders.length === 1) {
+            showToast(`${uploaders[0]} uploaded ${newOnes.length} new songs! ("${newOnes[0].title}", "${newOnes[1].title}" & more)`, 'success', 6000);
+          } else {
+            showToast(`${newOnes.length} new songs uploaded! ("${newOnes[0].title}", "${newOnes[1].title}" & more)`, 'success', 6000);
+          }
         }
       }
 
@@ -3240,6 +3252,7 @@
                 size: rec.size || (rec.audioBlob ? rec.audioBlob.size : 0),
                 mimeType: rec.mimeType || 'audio/mpeg',
                 addedAt: rec.addedAt || Date.now(),
+                uploadedBy: rec.uploadedBy || '',
                 cloudPath: rec.cloudPath || null,
                 metadataPath: rec.metadataPath || null,
                 license: 'Imported Local Audio File'
