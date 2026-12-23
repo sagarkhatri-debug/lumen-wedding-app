@@ -1195,8 +1195,8 @@
 
   <!-- HTML5 Audio Elements (Main + Dual-Deck Mashup Crossfade Engine) -->
   <audio id="audioEngine" crossorigin="anonymous" preload="metadata"></audio>
-  <audio id="mashupDeckA" crossorigin="anonymous" preload="auto"></audio>
-  <audio id="mashupDeckB" crossorigin="anonymous" preload="auto"></audio>
+  <audio id="mashupDeckA" preload="auto"></audio>
+  <audio id="mashupDeckB" preload="auto"></audio>
 
   <script>
     (function () {
@@ -2070,9 +2070,14 @@
         }
       }
 
+      let lastBgNotifyAt = 0;
+
       async function showBgDownloadNotification(title, body, forceShow = false) {
         if (!('Notification' in window) || Notification.permission !== 'granted') return;
-        if (!forceShow && !document.hidden) return;
+        const now = Date.now();
+        // Throttle updates to ~2.5s so notification panel stays smooth without spam
+        if (!forceShow && (now - lastBgNotifyAt) < 2500) return;
+        lastBgNotifyAt = now;
         const reg = await getSwRegForNotify();
         const opts = {
           body,
@@ -2126,8 +2131,22 @@
               <div id="offlineSaveFill" class="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 transition-all duration-300" style="width: 4%"></div>
             </div>
             <div id="offlineSaveMeta" class="text-[10.5px] text-slate-300 tabular-nums truncate">Preparing offline download...</div>
+            ${('Notification' in window && Notification.permission === 'default') ? `<button id="offlineEnableNotifyBtn" type="button" class="self-start mt-0.5 px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/45 text-[10px] font-semibold text-emerald-300 cursor-pointer">Enable Notification Panel Alerts</button>` : ''}
           `;
           container.appendChild(banner);
+          const nBtn = banner.querySelector('#offlineEnableNotifyBtn');
+          if (nBtn) {
+            nBtn.addEventListener('click', async () => {
+              try {
+                const perm = await Notification.requestPermission();
+                if (perm === 'granted') {
+                  nBtn.remove();
+                  showBgDownloadNotification('LUMEN MUSIC — Notifications Active', 'Background offline download alerts are now enabled!', true);
+                  showToast('Background download notifications enabled!', 'success', 2500);
+                }
+              } catch {}
+            });
+          }
         }
         const pct = total > 0 ? Math.max(4, Math.min(100, Math.round((done / total) * 100))) : 0;
         const mbLeft = (Math.max(0, remainingBytes) / (1024 * 1024)).toFixed(1);
@@ -2140,13 +2159,11 @@
         if (fillEl) fillEl.style.width = `${pct}%`;
         const metaStr = `${remainingCount} remaining • ${mbLeft} MB left${etaText ? ` • ${etaText}` : ''}`;
         if (metaEl) metaEl.textContent = metaStr;
-        // Also update OS status-bar notification when app is minimized/in background
-        if (document.hidden) {
-          showBgDownloadNotification(
-            `LUMEN MUSIC — Saving Offline (${done}/${total})`,
-            `${title ? `${title} • ` : ''}${metaStr}`
-          );
-        }
+        // Mirror live progress into the OS notification panel whenever granted (foreground & background!)
+        showBgDownloadNotification(
+          `LUMEN MUSIC — Saving Offline (${done}/${total})`,
+          `${title ? `${title} • ` : ''}${metaStr}`
+        );
       }
 
       function removeOfflineDownloadBanner() {
@@ -3202,6 +3219,10 @@
       }
 
       function togglePlayPause() {
+        if (typeof mashupState !== 'undefined' && mashupState.active) {
+          pauseResumeMashup();
+          return;
+        }
         if (!state.currentTrackId) {
           const firstPlayable = state.tracks.find(t => t.sourceType === 'local' || t.sourceType === 'cloud' || t.sourceType === 'original');
           if (firstPlayable) playTrackById(firstPlayable.id);
@@ -3227,6 +3248,10 @@
       }
 
       function playNextTrack(fromEnded = false) {
+        if (typeof mashupState !== 'undefined' && mashupState.active && !fromEnded) {
+          triggerMashupCrossfade();
+          return;
+        }
         if (state.repeatMode === 'one' && fromEnded && state.currentTrackId) {
           audioEl.currentTime = 0;
           audioEl.play().catch(() => {});
@@ -5170,6 +5195,32 @@
         if (aEl) aEl.textContent = curT ? `${curT.artist} • Deck ${mashupState.activeDeck}` : 'Select up to 15 songs below';
         if (artEl && curT) artEl.src = curT.cover;
         if (nxtEl) nxtEl.textContent = nxtT ? `Blending with: ${nxtT.title}` : (mashupState.selectedIds.length > 0 ? `${mashupState.selectedIds.length} songs ready` : 'Pick 2–15 songs');
+
+        // Also sync persistent Mini-Player & Right Now Playing panel with active Mashup deck!
+        if (mashupState.active && curT) {
+          const mt = document.getElementById('miniTitle');
+          const ma = document.getElementById('miniArtist');
+          const mart = document.getElementById('miniArt');
+          const mpIcon = document.getElementById('miniPlayIcon');
+          const st = document.getElementById('sidePanelTitle');
+          const sa = document.getElementById('sidePanelArtist');
+          const sart = document.getElementById('sidePanelArt');
+          const eq = document.getElementById('miniEqBars');
+          if (mt) mt.textContent = curT.title;
+          if (ma) ma.textContent = `Mashup Mix • Deck ${mashupState.activeDeck}${nxtT ? ` → ${nxtT.title}` : ''}`;
+          if (mart) mart.src = curT.cover;
+          if (st) st.textContent = curT.title;
+          if (sa) sa.textContent = `Mashup Mix • ${curT.artist}`;
+          if (sart) sart.src = curT.cover;
+          if (eq) {
+            eq.classList.remove('hidden');
+            eq.classList.toggle('paused', mashupState.paused);
+          }
+          if (mpIcon) {
+            mpIcon.setAttribute('data-lucide', mashupState.paused ? 'play' : 'pause');
+            if (window.lucide) lucide.createIcons({ nodes: [document.getElementById('miniPlayBtn')] });
+          }
+        }
         updateSidebarMashupBadge();
       }
 
@@ -6054,28 +6105,92 @@
         return String(title || '')
           .toLowerCase()
           .replace(/\.(mp3|m4a|aac|wav|ogg|flac|webm|mp4|mov|mkv|m4v|avi)$/i, '')
-          .replace(/\s*\(\s*\d+\s*\)\s*$/g, '')
-          .replace(/\s*[\[\(](official|audio|video|lyrics?|hd|4k|hq|m4a|mp3|full\s*song|128k|320k)[^\]\)]*[\]\)]/gi, '')
+          .replace(/[\[\(]\s*\d+\s*[\]\)]/g, ' ')
+          .replace(/[\[\(](official|audio|video|lyrics?|lyrical|hd|4k|hq|m4a|mp3|full\s*song|128k|128kbps|192k|256k|320k|320kbps|64k|yt|youtube|whatsapp|status|download|pagalworld|djpunjab|mrjatt|pendujatt|music|song|original)[^\]\)]*[\]\)]/gi, ' ')
+          .replace(/\b(128k|128kbps|192k|256k|320k|320kbps|official\s+video|official\s+audio|full\s+song|lyrical\s+video|lyrics|m4a|mp3|hd|4k|hq)\b/gi, ' ')
           .replace(/[^\p{L}\p{N}]+/gu, ' ')
+          .replace(/\s+/g, ' ')
           .trim();
       }
 
-      function findDuplicateTrackGroups(filterKeysSet = null) {
-        const map = new Map();
-        for (const t of state.tracks) {
-          if (t.sourceType !== 'cloud' && t.sourceType !== 'local') continue;
-          const key = normalizeTrackTitle(t.title);
-          if (!key) continue;
-          if (filterKeysSet && !filterKeysSet.has(key)) continue;
-          if (!map.has(key)) map.set(key, []);
-          map.get(key).push(t);
-        }
-        const groups = [];
-        for (const [key, list] of map.entries()) {
-          if (list.length >= 2) {
-            list.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
-            groups.push({ key, name: list[0].title, tracks: list });
+      function titleTokens(norm) {
+        return norm ? norm.split(' ').filter(w => w.length >= 2) : [];
+      }
+
+      function tokenSimilarity(aTokens, bTokens) {
+        if (aTokens.length === 0 || bTokens.length === 0) return 0;
+        const aSet = new Set(aTokens);
+        const bSet = new Set(bTokens);
+        let inter = 0;
+        for (const w of aSet) if (bSet.has(w)) inter++;
+        return (2 * inter) / (aSet.size + bSet.size);
+      }
+
+      function areTracksSameOrSimilar(a, b, metaA, metaB) {
+        // 1. Exact normalized name match
+        if (metaA.norm && metaA.norm === metaB.norm) return true;
+        // 2. Exact same file size (> 50 KB) -> identical audio file / tone even if renamed!
+        if (a.size > 51200 && b.size > 51200 && a.size === b.size) return true;
+        // 3. Same duration (within ±1s) + similar name/prefix -> same song / same tone (e.g. bitrate/tag diff)
+        const durA = Number(a.duration) || 0;
+        const durB = Number(b.duration) || 0;
+        if (durA > 15 && durB > 15 && Math.abs(durA - durB) <= 1) {
+          const sim = tokenSimilarity(metaA.tokens, metaB.tokens);
+          if (sim >= 0.55) return true;
+          if (metaA.tokens.length >= 2 && metaB.tokens.length >= 2 &&
+              metaA.tokens[0] === metaB.tokens[0] && metaA.tokens[1] === metaB.tokens[1]) {
+            return true;
           }
+          if (metaA.norm && metaB.norm && (metaA.norm.startsWith(metaB.norm) || metaB.norm.startsWith(metaA.norm)) && Math.min(metaA.norm.length, metaB.norm.length) >= 5) {
+            return true;
+          }
+        }
+        // 4. High name similarity even if duration metadata missing
+        if (metaA.tokens.length >= 2 && metaB.tokens.length >= 2) {
+          if (tokenSimilarity(metaA.tokens, metaB.tokens) >= 0.82) return true;
+        }
+        return false;
+      }
+
+      function findDuplicateTrackGroups(filterKeysSet = null) {
+        const items = state.tracks
+          .filter(t => t.sourceType === 'cloud' || t.sourceType === 'local')
+          .map(t => {
+            const norm = normalizeTrackTitle(t.title);
+            return { track: t, norm, tokens: titleTokens(norm) };
+          });
+
+        const n = items.length;
+        if (n < 2) return [];
+        const parent = Array.from({ length: n }, (_, i) => i);
+        const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+        const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
+
+        for (let i = 0; i < n; i++) {
+          for (let j = i + 1; j < n; j++) {
+            if (areTracksSameOrSimilar(items[i].track, items[j].track, items[i], items[j])) {
+              union(i, j);
+            }
+          }
+        }
+
+        const clusters = new Map();
+        for (let i = 0; i < n; i++) {
+          const r = find(i);
+          if (!clusters.has(r)) clusters.set(r, []);
+          clusters.get(r).push(items[i]);
+        }
+
+        const groups = [];
+        for (const list of clusters.values()) {
+          if (list.length < 2) continue;
+          if (filterKeysSet && !list.some(it => it.norm && filterKeysSet.has(it.norm))) continue;
+          list.sort((a, b) => (a.track.addedAt || 0) - (b.track.addedAt || 0));
+          groups.push({
+            key: list[0].norm || list[0].track.id,
+            name: list[0].track.title,
+            tracks: list.map(it => it.track)
+          });
         }
         return groups;
       }
