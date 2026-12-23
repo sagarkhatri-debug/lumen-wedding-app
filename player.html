@@ -3403,7 +3403,14 @@
               }
 
               const normKey = normalizeTrackTitle(addedTrack.title);
-              if (normKey) uploadedKeys.add(normKey);
+              if (normKey) {
+                uploadedKeys.add(normKey);
+                // Detect & open review modal immediately when a duplicate matches an existing song
+                const instantDups = findDuplicateTrackGroups(new Set([normKey]));
+                if (instantDups.length > 0 && !document.getElementById('dupKeepAllBtn')) {
+                  openDuplicateSongsModal(Array.from(uploadedKeys));
+                }
+              }
 
               importedCount++;
               if (cloudPaths) sharedCount++;
@@ -3439,11 +3446,11 @@
           }
           showToast(msg, tone, 4800);
 
-          // Open duplicate review modal if any uploaded song shares the same name with an existing song
-          if (uploadedKeys.size > 0) {
+          // Final sweep in case more duplicates arrived after modal was closed or opened
+          if (uploadedKeys.size > 0 && !document.getElementById('dupKeepAllBtn')) {
             const dupGroups = findDuplicateTrackGroups(uploadedKeys);
             if (dupGroups.length > 0) {
-              setTimeout(() => openDuplicateSongsModal(Array.from(uploadedKeys)), 350);
+              openDuplicateSongsModal(Array.from(uploadedKeys));
             }
           }
         }
