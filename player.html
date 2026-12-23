@@ -998,6 +998,10 @@
           <button id="settingsBtn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-violet-500/40 flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Settings &amp; Storage" aria-label="Settings">
             <i data-lucide="settings" class="w-4 h-4"></i>
           </button>
+
+          <button id="profileCircleBtn" type="button" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated border border-violet-500/35 hover:border-violet-400/80 flex items-center justify-center overflow-hidden text-[var(--text-primary)] transition-all cursor-pointer shrink-0 p-0" title="Profile (Photo &amp; Name)" aria-label="Profile">
+            <i data-lucide="user" class="w-4 h-4"></i>
+          </button>
         </div>
       </header>
 
@@ -3437,7 +3441,160 @@
           if (clean) localStorage.setItem('lumen_visitor_name_v1', clean);
           else localStorage.removeItem('lumen_visitor_name_v1');
         } catch {}
+        updateProfileCircleUI();
         return clean;
+      }
+
+      function getVisitorPhoto() {
+        try { return String(localStorage.getItem('lumen_visitor_photo_v1') || ''); } catch { return ''; }
+      }
+
+      function setVisitorPhoto(dataUrl) {
+        try {
+          if (dataUrl) localStorage.setItem('lumen_visitor_photo_v1', dataUrl);
+          else localStorage.removeItem('lumen_visitor_photo_v1');
+        } catch {}
+        updateProfileCircleUI();
+      }
+
+      function getNameInitials(name) {
+        const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+        if (parts.length === 0) return '';
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+      }
+
+      function updateProfileCircleUI() {
+        const btn = document.getElementById('profileCircleBtn');
+        if (!btn) return;
+        const photo = getVisitorPhoto();
+        const name = getVisitorName();
+        const initials = getNameInitials(name);
+        btn.setAttribute('title', name ? `${name} — Tap to edit profile` : 'Profile — Tap to add photo & name');
+        if (photo) {
+          btn.innerHTML = `<img src="${photo}" alt="${escapeHtml(name || 'Profile')}" class="w-full h-full object-cover" />`;
+        } else if (initials) {
+          btn.innerHTML = `<span class="w-full h-full flex items-center justify-center text-[11px] font-extrabold text-white" style="background:linear-gradient(135deg,var(--accent-purple),var(--accent-cyan))">${escapeHtml(initials)}</span>`;
+        } else {
+          btn.innerHTML = `<i data-lucide="user" class="w-4 h-4"></i>`;
+          if (window.lucide) lucide.createIcons({ nodes: [btn] });
+        }
+      }
+
+      function compressProfilePhoto(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Could not read image'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Invalid image file'));
+            img.onload = () => {
+              const size = 256;
+              const canvas = document.createElement('canvas');
+              canvas.width = size;
+              canvas.height = size;
+              const ctx = canvas.getContext('2d');
+              const minSide = Math.min(img.width, img.height);
+              const sx = (img.width - minSide) / 2;
+              const sy = (img.height - minSide) / 2;
+              ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+              try {
+                resolve(canvas.toDataURL('image/jpeg', 0.82));
+              } catch (e) {
+                reject(e);
+              }
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function openProfileModal() {
+        let pendingPhoto = getVisitorPhoto();
+        const currentName = getVisitorName();
+        const renderPreview = (photoUrl, nameVal) => {
+          if (photoUrl) return `<img src="${photoUrl}" alt="" class="w-full h-full object-cover" />`;
+          const init = getNameInitials(nameVal);
+          if (init) return `<span class="w-full h-full flex items-center justify-center text-3xl font-extrabold text-white" style="background:linear-gradient(135deg,var(--accent-purple),var(--accent-cyan))">${escapeHtml(init)}</span>`;
+          return `<i data-lucide="user" class="w-10 h-10 text-slate-400"></i>`;
+        };
+
+        openModal(`
+          <div class="flex items-center justify-between mb-5">
+            <h3 class="text-lg font-bold">Your Profile</h3>
+            <button data-close-modal type="button" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <div class="flex flex-col items-center gap-4">
+            <div class="relative">
+              <div id="profilePreviewCircle" class="w-24 h-24 rounded-full overflow-hidden surface-elevated border-2 border-violet-500/45 flex items-center justify-center shadow-xl">
+                ${renderPreview(pendingPhoto, currentName)}
+              </div>
+              <button id="profilePickPhotoBtn" type="button" class="absolute -bottom-1 -right-1 w-8 h-8 rounded-full lumen-btn-primary flex items-center justify-center shadow-lg cursor-pointer" title="Upload Photo" aria-label="Upload Photo">
+                <i data-lucide="camera" class="w-4 h-4"></i>
+              </button>
+              <input id="profilePhotoFileInput" type="file" accept="image/*" class="hidden" />
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="profileUploadBtn" type="button" class="px-4 py-1.5 rounded-full surface-elevated hover:border-violet-500/45 text-xs font-semibold cursor-pointer">Upload Photo</button>
+              <button id="profileRemovePhotoBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-400 text-xs font-semibold cursor-pointer ${pendingPhoto ? '' : 'hidden'}">Remove</button>
+            </div>
+            <div class="w-full space-y-1.5 pt-1">
+              <label for="profileNameInput" class="block text-xs font-semibold text-slate-400 px-1">Your Name</label>
+              <input id="profileNameInput" type="text" maxlength="48" value="${escapeHtml(currentName)}" placeholder="Enter your name" class="w-full px-4 py-2.5 rounded-2xl surface-elevated text-sm text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50" />
+              <p class="text-[11px] text-slate-400 px-1">Your name shows in popups when you upload songs or create playlists.</p>
+            </div>
+            <div class="w-full flex justify-end gap-2 pt-2">
+              <button data-close-modal type="button" class="surface-elevated px-4 py-2 rounded-full text-xs font-semibold cursor-pointer">Cancel</button>
+              <button id="profileSaveBtn" type="button" class="lumen-btn-primary px-5 py-2 rounded-full text-xs font-semibold cursor-pointer">Save Profile</button>
+            </div>
+          </div>
+        `);
+
+        const preview = document.getElementById('profilePreviewCircle');
+        const fileInput = document.getElementById('profilePhotoFileInput');
+        const nameInput = document.getElementById('profileNameInput');
+        const removeBtn = document.getElementById('profileRemovePhotoBtn');
+
+        const refreshPreview = () => {
+          if (!preview) return;
+          preview.innerHTML = renderPreview(pendingPhoto, nameInput ? nameInput.value : '');
+          if (window.lucide) lucide.createIcons({ nodes: [preview] });
+          if (removeBtn) removeBtn.classList.toggle('hidden', !pendingPhoto);
+        };
+
+        const openPicker = () => fileInput && fileInput.click();
+        document.getElementById('profilePickPhotoBtn')?.addEventListener('click', openPicker);
+        document.getElementById('profileUploadBtn')?.addEventListener('click', openPicker);
+        nameInput?.addEventListener('input', refreshPreview);
+
+        fileInput?.addEventListener('change', async () => {
+          const f = fileInput.files && fileInput.files[0];
+          if (!f) return;
+          if (!f.type.startsWith('image/')) {
+            showToast('Please select an image file.', 'warning');
+            return;
+          }
+          try {
+            pendingPhoto = await compressProfilePhoto(f);
+            refreshPreview();
+          } catch {
+            showToast('Could not load that image. Try another photo.', 'error');
+          }
+        });
+
+        removeBtn?.addEventListener('click', () => {
+          pendingPhoto = '';
+          if (fileInput) fileInput.value = '';
+          refreshPreview();
+        });
+
+        document.getElementById('profileSaveBtn')?.addEventListener('click', () => {
+          const savedName = setVisitorName(nameInput ? nameInput.value : '');
+          setVisitorPhoto(pendingPhoto);
+          closeModal();
+          showToast(savedName ? `Profile updated for ${savedName}!` : 'Profile updated!', 'success', 2200);
+        });
       }
 
       function showToast(message, type = 'info', duration = 3600) {
@@ -7805,6 +7962,8 @@
 
         document.getElementById('syncCloudBtn').addEventListener('click', () => syncSharedLibrary(true));
         document.getElementById('settingsBtn').addEventListener('click', openSettingsModal);
+        document.getElementById('profileCircleBtn')?.addEventListener('click', openProfileModal);
+        updateProfileCircleUI();
         document.getElementById('sidebarNewPlaylistBtn').addEventListener('click', openCreatePlaylistModal);
 
         document.getElementById('toggleRightPanelBtn').addEventListener('click', () => {
