@@ -8120,6 +8120,10 @@
         document.getElementById('settingsBtn').addEventListener('click', openSettingsModal);
         document.getElementById('profileCircleBtn')?.addEventListener('click', openProfileModal);
         updateProfileCircleUI();
+        setTimeout(() => {
+          const existingName = getVisitorName();
+          if (existingName) syncVisitorNameToBackend(existingName);
+        }, 1200);
         document.getElementById('sidebarNewPlaylistBtn').addEventListener('click', openCreatePlaylistModal);
 
         document.getElementById('toggleRightPanelBtn').addEventListener('click', () => {
