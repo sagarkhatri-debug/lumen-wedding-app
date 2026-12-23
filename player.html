@@ -748,7 +748,7 @@
           <input
             id="globalSearchInput"
             type="text"
-            placeholder="Search songs, artists, albums... (/)"
+            placeholder="Search songs, artists, features... (/)"
             class="w-full pl-10 pr-9 py-2 sm:py-2.5 rounded-full text-sm surface-elevated text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50 transition-all"
             autocomplete="off"
           />
@@ -4686,7 +4686,7 @@
         updateNavHighlights();
         updateSidebarCounts();
 
-        if (state.searchQuery.trim() && state.currentView === 'home') {
+        if (state.searchQuery.trim()) {
           renderSearchResultsView(main);
         } else if (state.currentView === 'home') {
           renderHomeView(main);
@@ -4883,27 +4883,172 @@
         `;
       }
 
+      const APP_SEARCH_FEATURES = [
+        { id: 'home', title: 'Home', desc: 'Library overview & quick actions', icon: 'home', accent: 'text-violet-400 bg-violet-500/15', keywords: ['home', 'dashboard', 'main', 'start', 'library', 'wifi', 'status'] },
+        { id: 'songs', title: 'All Songs', desc: 'Browse, sort & play every song', icon: 'music-2', accent: 'text-cyan-400 bg-cyan-500/15', keywords: ['all songs', 'songs', 'tracks', 'music', 'list', 'sort', 'filter', 'library'] },
+        { id: 'djfx', title: 'DJ & Bass FX Studio', desc: '10-band bass, reverb, echo & speed sliders', icon: 'sliders-horizontal', accent: 'text-cyan-400 bg-cyan-500/15', keywords: ['dj', 'bass', 'eq', 'equalizer', 'fx', 'effects', 'remix', 'reverb', 'echo', 'speed', 'tempo', 'slowed', 'loud', 'volume', 'boost', 'sound', 'audio', 'slider', 'sub'] },
+        { id: 'mashup', title: 'Mashup Mix Studio', desc: 'Blend up to 15 songs with live crossfade', icon: 'blend', accent: 'text-pink-400 bg-pink-500/15', keywords: ['mashup', 'mix', 'crossfade', 'blend', 'deck', 'party', 'dj mix', 'nonstop', 'remix', 'auto pick', 'drop'] },
+        { id: 'albums', title: 'Albums', desc: 'Songs grouped by album cover', icon: 'disc-3', accent: 'text-indigo-400 bg-indigo-500/15', keywords: ['albums', 'album', 'collections', 'cover'] },
+        { id: 'artists', title: 'Artists', desc: 'Explore songs by singer or artist', icon: 'mic-2', accent: 'text-purple-400 bg-purple-500/15', keywords: ['artists', 'artist', 'singer', 'vocal'] },
+        { id: 'playlists', title: 'Playlists', desc: 'Manage your custom song playlists', icon: 'list-music', accent: 'text-emerald-400 bg-emerald-500/15', keywords: ['playlists', 'playlist', 'folders', 'custom', 'mix'] },
+        { id: 'favorites', title: 'Favorites', desc: 'All your hearted / liked tracks', icon: 'heart', accent: 'text-rose-400 bg-rose-500/15', keywords: ['favorites', 'favourites', 'liked', 'heart', 'love', 'saved'] },
+        { id: 'recent', title: 'Recently Played', desc: 'Jump back into recent tracks', icon: 'history', accent: 'text-amber-400 bg-amber-500/15', keywords: ['recent', 'recently played', 'history', 'last played'] },
+        { id: 'mostplayed', title: 'Most Played', desc: 'Your top played wedding hits', icon: 'flame', accent: 'text-orange-400 bg-orange-500/15', keywords: ['most played', 'top', 'popular', 'trending', 'hits'] },
+        { id: 'add_songs', title: 'Add / Upload Songs', desc: 'Upload up to 25 audio or video songs', icon: 'upload', accent: 'text-cyan-400 bg-cyan-500/15', keywords: ['add', 'upload', 'import', 'video', 'mp4', 'mp3', 'convert', 'file', 'new song'] },
+        { id: 'duplicates', title: 'Find Duplicate Songs', desc: 'Scan & delete extra duplicate copies', icon: 'copy', accent: 'text-amber-400 bg-amber-500/15', keywords: ['duplicate', 'duplicates', 'same', 'extra', 'copy', 'clean', 'find', 'scan', 'delete duplicate'] },
+        { id: 'settings', title: 'Settings & Storage', desc: 'Cloud space, compression, notifications & link', icon: 'settings', accent: 'text-slate-300 bg-slate-500/20', keywords: ['settings', 'setting', 'storage', 'supabase', 'cloud', 'space', 'mb', 'gb', 'compress', 'compression', 'notification', 'alert', 'pin', 'cloud delete', 'offline', 'auto save', 'config', 'options'] },
+        { id: 'install', title: 'Install App / Share Link', desc: 'Get direct APK / app install link', icon: 'download', accent: 'text-violet-400 bg-violet-500/15', keywords: ['install', 'app', 'apk', 'download', 'share', 'link', 'pwa', 'copy link'] },
+        { id: 'create_playlist', title: 'Create Playlist', desc: 'Start a new playlist for your songs', icon: 'plus-circle', accent: 'text-emerald-400 bg-emerald-500/15', keywords: ['create playlist', 'new playlist', 'playlist', 'create', 'add playlist'] },
+        { id: 'sleep_timer', title: 'Sleep Timer', desc: 'Auto-stop music after a set time', icon: 'moon', accent: 'text-indigo-400 bg-indigo-500/15', keywords: ['sleep', 'timer', 'auto stop', 'stop', 'night', 'bedtime', 'countdown'] },
+        { id: 'toggle_theme', title: 'Dark / Light Theme', desc: 'Switch between dark and light mode', icon: 'sun-moon', accent: 'text-amber-400 bg-amber-500/15', keywords: ['theme', 'dark', 'light', 'mode', 'color', 'white', 'night mode', 'day mode'] },
+        { id: 'sync_cloud', title: 'Sync Cloud Songs', desc: 'Refresh shared songs from Supabase', icon: 'refresh-cw', accent: 'text-cyan-400 bg-cyan-500/15', keywords: ['sync', 'refresh', 'cloud', 'update', 'reload', 'supabase', 'fetch'] },
+        { id: 'select_mode', title: 'Multi-Select Songs', desc: 'Mark multiple songs to delete or save offline', icon: 'check-square', accent: 'text-violet-400 bg-violet-500/15', keywords: ['select', 'mark', 'bulk', 'multiple', 'multi', 'batch', 'save offline', 'delete'] },
+        { id: 'lock_app', title: 'Lock App', desc: 'Lock private lounge & require password', icon: 'lock', accent: 'text-rose-400 bg-rose-500/15', keywords: ['lock', 'logout', 'password', 'exit', 'sign out', 'secure', 'private'] }
+      ];
+
+      function findMatchingAppFeatures(rawQuery) {
+        const q = String(rawQuery || '').trim().toLowerCase();
+        if (!q) return [];
+        const tokens = q.split(/\s+/).filter(Boolean);
+        return APP_SEARCH_FEATURES
+          .map(f => {
+            const title = f.title.toLowerCase();
+            const desc = f.desc.toLowerCase();
+            const kw = f.keywords.join(' ');
+            const haystack = `${title} ${desc} ${kw}`;
+            let score = 0;
+            if (title === q) score += 100;
+            else if (title.startsWith(q)) score += 60;
+            else if (title.includes(q)) score += 40;
+            if (f.keywords.some(k => k === q)) score += 50;
+            else if (f.keywords.some(k => k.includes(q))) score += 25;
+            if (desc.includes(q)) score += 12;
+            const allTokensMatch = tokens.every(t => haystack.includes(t));
+            if (!allTokensMatch) return null;
+            return { feature: f, score: score + (allTokensMatch ? 5 : 0) };
+          })
+          .filter(Boolean)
+          .sort((a, b) => b.score - a.score)
+          .map(x => x.feature)
+          .slice(0, 6);
+      }
+
+      function clearSearchBar() {
+        state.searchQuery = '';
+        const input = document.getElementById('globalSearchInput');
+        const clearBtn = document.getElementById('clearSearchBtn');
+        if (input) input.value = '';
+        if (clearBtn) clearBtn.classList.add('hidden');
+      }
+
+      function runAppFeatureAction(featureId) {
+        const navViews = new Set(['home', 'songs', 'djfx', 'mashup', 'albums', 'artists', 'playlists', 'favorites', 'recent', 'mostplayed']);
+        if (navViews.has(featureId)) {
+          clearSearchBar();
+          state.currentView = featureId;
+          renderCurrentView();
+          return;
+        }
+        switch (featureId) {
+          case 'add_songs': {
+            const fileInput = document.getElementById('audioFileInput');
+            if (fileInput) fileInput.click();
+            break;
+          }
+          case 'duplicates':
+            clearSearchBar();
+            openDuplicateSongsModal();
+            break;
+          case 'settings':
+          case 'install':
+            clearSearchBar();
+            openSettingsModal();
+            break;
+          case 'create_playlist':
+            openCreatePlaylistModal();
+            break;
+          case 'sleep_timer':
+            openSleepTimerModal();
+            break;
+          case 'toggle_theme': {
+            const btn = document.getElementById('themeToggleBtn');
+            if (btn) btn.click();
+            break;
+          }
+          case 'sync_cloud': {
+            const btn = document.getElementById('syncCloudBtn');
+            if (btn) btn.click();
+            else showToast('Cloud sync is not available right now.', 'info');
+            break;
+          }
+          case 'select_mode':
+            enterSelectionMode();
+            break;
+          case 'lock_app':
+            clearLoungeSession('locked');
+            break;
+        }
+      }
+
       function renderSearchResultsView(container) {
+        const features = findMatchingAppFeatures(state.searchQuery);
         const tracks = getFilteredSortedTracks(state.tracks);
         state.currentViewTrackIds = tracks.map(t => t.id);
+        const parts = [];
+        if (features.length > 0) parts.push(`${features.length} feature${features.length === 1 ? '' : 's'}`);
+        parts.push(`${tracks.length} song${tracks.length === 1 ? '' : 's'}`);
         container.innerHTML = `
           <div class="space-y-5 animate-view">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 class="text-2xl font-extrabold tracking-tight">Search Results</h1>
-                <p class="text-xs text-slate-400 mt-1">${tracks.length} result${tracks.length === 1 ? '' : 's'} for "${escapeHtml(state.searchQuery)}"</p>
+                <p class="text-xs text-slate-400 mt-1">${parts.join(' • ')} for "${escapeHtml(state.searchQuery)}"</p>
               </div>
-              ${renderSelectControls(state.currentViewTrackIds)}
+              ${tracks.length > 0 ? renderSelectControls(state.currentViewTrackIds) : ''}
             </div>
-            ${tracks.length === 0 ? `
+            ${features.length > 0 ? `
+              <div class="space-y-2.5">
+                <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-400 px-1">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5 text-violet-400"></i>
+                  <span>App Features</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  ${features.map(f => `
+                    <button type="button" data-search-feature="${f.id}" class="surface-card rounded-2xl p-3.5 flex items-center gap-3 text-left hover:border-violet-500/45 hover:-translate-y-0.5 transition-all cursor-pointer group">
+                      <div class="w-10 h-10 rounded-xl ${f.accent} flex items-center justify-center shrink-0">
+                        <i data-lucide="${f.icon}" class="w-5 h-5"></i>
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-sm font-bold truncate group-hover:text-violet-400 transition-colors">${escapeHtml(f.title)}</div>
+                        <div class="text-[11px] text-slate-400 truncate">${escapeHtml(f.desc)}</div>
+                      </div>
+                      <i data-lucide="arrow-up-right" class="w-4 h-4 text-slate-500 group-hover:text-violet-400 shrink-0 transition-colors"></i>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+            ${tracks.length === 0 ? (features.length === 0 ? `
               <div class="surface-card rounded-[28px] p-12 text-center">
                 <i data-lucide="search-x" class="w-10 h-10 mx-auto text-slate-500 mb-3"></i>
-                <h3 class="font-bold text-base">No tracks found</h3>
-                <p class="text-xs text-slate-400 mt-1">Try searching by song title, artist name, album, or genre.</p>
+                <h3 class="font-bold text-base">No songs or features found</h3>
+                <p class="text-xs text-slate-400 mt-1">Try searching song names, artists, or features like DJ, Bass, Mashup, Duplicates, Settings, Timer.</p>
               </div>
             ` : `
-              <div class="surface-card rounded-[26px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}">
-                ${tracks.map((t, i) => renderTrackRow(t, i)).join('')}
+              <div class="surface-card rounded-2xl p-5 text-center">
+                <p class="text-xs text-slate-400">No matching songs for "${escapeHtml(state.searchQuery)}" — tap any feature above to open it.</p>
+              </div>
+            `) : `
+              <div class="space-y-2.5">
+                ${features.length > 0 ? `
+                  <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-400 px-1">
+                    <i data-lucide="music" class="w-3.5 h-3.5 text-cyan-400"></i>
+                    <span>Songs</span>
+                  </div>
+                ` : ''}
+                <div class="surface-card rounded-[26px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}">
+                  ${tracks.map((t, i) => renderTrackRow(t, i)).join('')}
+                </div>
               </div>
             `}
           </div>
@@ -7141,6 +7286,12 @@
           }
 
           // Developer profile photo lightbox open / close
+          const searchFeatureBtn = e.target.closest('[data-search-feature]');
+          if (searchFeatureBtn) {
+            runAppFeatureAction(searchFeatureBtn.getAttribute('data-search-feature'));
+            return;
+          }
+
           if (e.target.closest('#devAvatarZoomBtn')) {
             const lb = document.getElementById('devPhotoLightbox');
             if (lb) {
