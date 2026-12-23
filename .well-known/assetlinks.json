@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.pages.lumen_wedding_music.twa",
+      "sha256_cert_fingerprints": [
+        "A8:F0:7C:4E:CC:59:E6:E4:98:80:3E:7C:2D:66:99:D8:07:FC:BF:32:EB:12:83:02:26:BB:51:B6:4F:C9:34:7D"
+      ]
+    }
+  }
+]

@@ -30,6 +30,12 @@ function parseAllowedOrigins(raw: string): string[] {
 }
 
 const ALLOWED_ORIGINS = parseAllowedOrigins(ALLOWED_ORIGIN_RAW);
+const EXTRA_ALLOWED_ORIGINS = ['https://lumen-wedding-music.pages.dev'];
+for (const extraOrigin of EXTRA_ALLOWED_ORIGINS) {
+  if (!ALLOWED_ORIGINS.includes(extraOrigin)) {
+    ALLOWED_ORIGINS.push(extraOrigin);
+  }
+}
 const LOCAL_DEV_ORIGIN_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/i;
 
 const MAX_BODY_BYTES = 16 * 1024; // 16 KB JSON request limit
