@@ -1424,6 +1424,7 @@
       let isSyncingCloud = false;
       let isMigratingLocal = false;
       let isCachingOffline = false;
+      let isManualCachingOffline = false;
       const syncChannel = (typeof BroadcastChannel !== 'undefined')
         ? new BroadcastChannel('lumen_music_sync')
         : null;
@@ -2029,6 +2030,61 @@
         }
       }
 
+      function formatEta(seconds) {
+        const s = Math.max(0, Math.round(Number(seconds) || 0));
+        if (s < 2) return 'almost done';
+        if (s < 60) return `~${s}s left`;
+        const m = Math.floor(s / 60);
+        const rem = s % 60;
+        if (m < 60) return rem > 0 ? `~${m}m ${rem}s left` : `~${m}m left`;
+        const h = Math.floor(m / 60);
+        return `~${h}h ${m % 60}m left`;
+      }
+
+      function updateOfflineDownloadBanner(done, total, title, remainingCount, remainingBytes, etaText) {
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+        let banner = document.getElementById('offlineSaveBanner');
+        if (!banner) {
+          banner = document.createElement('div');
+          banner.id = 'offlineSaveBanner';
+          banner.className = 'pointer-events-auto flex flex-col gap-1.5 px-4 py-3 rounded-2xl border border-emerald-500/45 bg-[#10181C]/95 text-slate-100 shadow-xl text-xs font-medium animate-view';
+          banner.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-2 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                <span id="offlineSaveTitle" class="truncate font-semibold">Downloading offline...</span>
+              </span>
+              <span id="offlineSaveCount" class="tabular-nums text-emerald-300 font-bold shrink-0">0/0</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div id="offlineSaveFill" class="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 transition-all duration-300" style="width: 4%"></div>
+            </div>
+            <div id="offlineSaveMeta" class="text-[10.5px] text-slate-300 tabular-nums truncate">Preparing offline download...</div>
+          `;
+          container.appendChild(banner);
+        }
+        const pct = total > 0 ? Math.max(4, Math.min(100, Math.round((done / total) * 100))) : 0;
+        const mbLeft = (Math.max(0, remainingBytes) / (1024 * 1024)).toFixed(1);
+        const titleEl = banner.querySelector('#offlineSaveTitle');
+        const countEl = banner.querySelector('#offlineSaveCount');
+        const fillEl = banner.querySelector('#offlineSaveFill');
+        const metaEl = banner.querySelector('#offlineSaveMeta');
+        if (titleEl) titleEl.textContent = title ? `Downloading: ${title}` : 'Saving songs offline...';
+        if (countEl) countEl.textContent = `${done}/${total}`;
+        if (fillEl) fillEl.style.width = `${pct}%`;
+        if (metaEl) metaEl.textContent = `${remainingCount} remaining • ${mbLeft} MB left${etaText ? ` • ${etaText}` : ''}`;
+      }
+
+      function removeOfflineDownloadBanner() {
+        const banner = document.getElementById('offlineSaveBanner');
+        if (banner) {
+          banner.style.opacity = '0';
+          banner.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => banner.remove(), 260);
+        }
+      }
+
       async function saveCloudTracksOffline(btnEl = null, silentIfEmpty = false, targetTrackIds = null) {
         const idFilter = targetTrackIds ? new Set(targetTrackIds) : null;
         const scopedTracks = idFilter
@@ -2061,21 +2117,31 @@
           return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline };
         }
 
+        const isManual = Boolean(idFilter || btnEl);
         isCachingOffline = true;
+        if (isManual) isManualCachingOffline = true;
         updateSelectionHeader();
         const prevBtnText = btnEl ? btnEl.textContent : '';
         let saved = 0;
         const failedIds = new Set();
         let lastErr = '';
+        let totalRemainingBytes = targets.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
+        let downloadedBytes = 0;
+        const startedAt = Date.now();
         try {
-          showToast(
-            idFilter
-              ? `Saving ${targets.length} selected song${targets.length === 1 ? '' : 's'} for offline playback...`
-              : `Saving ${targets.length} shared song${targets.length === 1 ? '' : 's'} for offline playback...`,
-            'info'
-          );
           for (let i = 0; i < targets.length; i++) {
             const track = targets[i];
+            // Skip gracefully if song was deleted while downloading
+            if (!state.tracks.some(t => t.id === track.id)) continue;
+            const estBytes = Math.max(0, Number(track.size) || 2 * 1024 * 1024);
+            const remainingCount = targets.length - i;
+            const elapsedSec = Math.max(0.5, (Date.now() - startedAt) / 1000);
+            let etaText = 'calculating...';
+            if (downloadedBytes > 0) {
+              const speedBps = downloadedBytes / elapsedSec;
+              if (speedBps > 1000) etaText = formatEta(totalRemainingBytes / speedBps);
+            }
+            updateOfflineDownloadBanner(i, targets.length, track.title, remainingCount, totalRemainingBytes, etaText);
             if (btnEl) btnEl.textContent = `Saving ${i + 1}/${targets.length}...`;
             let objUrl = null;
             try {
@@ -2117,12 +2183,15 @@
               const ok = await dbPut('userTracks', record);
               if (!ok) throw new Error('Storage full or blocked');
               state.localObjectUrls.set(track.id, objUrl);
+              downloadedBytes += (blob.size || estBytes);
+              totalRemainingBytes = Math.max(0, totalRemainingBytes - estBytes);
               saved++;
               renderCurrentView();
             } catch (err) {
               if (objUrl) {
                 try { URL.revokeObjectURL(objUrl); } catch {}
               }
+              totalRemainingBytes = Math.max(0, totalRemainingBytes - estBytes);
               console.error(`Failed to cache "${track.title}" offline:`, err);
               failedIds.add(track.id);
               lastErr = err && err.message ? err.message : String(err);
@@ -2143,6 +2212,8 @@
           return { saved, failed: failedIds.size, failedIds, alreadyOffline };
         } finally {
           isCachingOffline = false;
+          if (isManual) isManualCachingOffline = false;
+          removeOfflineDownloadBanner();
           if (btnEl) btnEl.textContent = prevBtnText;
           updateSelectionHeader();
           renderCurrentView();
@@ -3809,7 +3880,7 @@
         selHeader.classList.toggle('flex', show);
 
         const count = state.selectedTrackIds.size;
-        const busy = state.isBulkDeleting || isCachingOffline;
+        const busy = state.isBulkDeleting || isManualCachingOffline;
         if (countLabel) countLabel.textContent = `${count} selected`;
         if (delBtn) delBtn.disabled = count === 0 || busy;
         if (saveBtn) saveBtn.disabled = count === 0 || busy;
@@ -3855,7 +3926,7 @@
       }
 
       function exitSelectionMode() {
-        if (state.isBulkDeleting || isCachingOffline) return;
+        if (state.isBulkDeleting || isManualCachingOffline) return;
         state.selectionMode = false;
         state.selectedTrackIds.clear();
         updateSelectionHeader();
@@ -3863,7 +3934,7 @@
       }
 
       function toggleTrackSelection(trackId) {
-        if (!state.selectionMode || state.isBulkDeleting || isCachingOffline) return;
+        if (!state.selectionMode || state.isBulkDeleting || isManualCachingOffline) return;
         if (!getTrackById(trackId)) return;
         const willSelect = !state.selectedTrackIds.has(trackId);
         if (willSelect) state.selectedTrackIds.add(trackId);
@@ -3876,7 +3947,7 @@
       }
 
       function toggleSelectAllVisible() {
-        if (!state.selectionMode || state.isBulkDeleting || isCachingOffline) return;
+        if (!state.selectionMode || state.isBulkDeleting || isManualCachingOffline) return;
         const visibleIds = state.currentViewTrackIds || [];
         if (visibleIds.length === 0) return;
         const allSelected = visibleIds.every(id => state.selectedTrackIds.has(id));
@@ -6752,6 +6823,8 @@
             longPressTimer = null;
             lpTriggered = true;
             suppressNextSelectClick = true;
+            // Safety auto-clear in case OS swallows touchend
+            setTimeout(() => { suppressNextSelectClick = false; }, 650);
             if (navigator.vibrate) {
               try { navigator.vibrate(25); } catch {}
             }
