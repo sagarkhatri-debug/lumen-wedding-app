@@ -4923,14 +4923,130 @@
             if (f.keywords.some(k => k === q)) score += 50;
             else if (f.keywords.some(k => k.includes(q))) score += 25;
             if (desc.includes(q)) score += 12;
+
             const allTokensMatch = tokens.every(t => haystack.includes(t));
-            if (!allTokensMatch) return null;
-            return { feature: f, score: score + (allTokensMatch ? 5 : 0) };
+            let isFuzzy = false;
+
+            if (!allTokensMatch) {
+              // Fuzzy / typo / reversed / jumbled matching
+              const revQ = q.length >= 2 ? q.split('').reverse().join('') : '';
+              const candidates = Array.from(new Set(
+                [title, ...f.keywords, ...title.split(/[^a-z0-9]+/), ...desc.split(/[^a-z0-9]+/)]
+                  .map(w => w.trim())
+                  .filter(w => w.length >= 2)
+              ));
+
+              const levenshtein = (a, b) => {
+                if (a === b) return 0;
+                const al = a.length, bl = b.length;
+                if (al === 0) return bl;
+                if (bl === 0) return al;
+                let prev = new Array(bl + 1);
+                let curr = new Array(bl + 1);
+                for (let j = 0; j <= bl; j++) prev[j] = j;
+                for (let i = 1; i <= al; i++) {
+                  curr[0] = i;
+                  const ca = a.charCodeAt(i - 1);
+                  for (let j = 1; j <= bl; j++) {
+                    const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+                    curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+                    if (i > 1 && j > 1 && ca === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === b.charCodeAt(j - 1)) {
+                      curr[j] = Math.min(curr[j], prev[j - 1]); // transposition boost
+                    }
+                  }
+                  [prev, curr] = [curr, prev];
+                }
+                return prev[bl];
+              };
+
+              const diceBigram = (a, b) => {
+                if (a.length < 2 || b.length < 2) return a === b ? 1 : 0;
+                const map = new Map();
+                for (let i = 0; i < a.length - 1; i++) {
+                  const bg = a.slice(i, i + 2);
+                  map.set(bg, (map.get(bg) || 0) + 1);
+                }
+                let hits = 0;
+                for (let i = 0; i < b.length - 1; i++) {
+                  const bg = b.slice(i, i + 2);
+                  const c = map.get(bg) || 0;
+                  if (c > 0) { hits++; map.set(bg, c - 1); }
+                }
+                return (2 * hits) / ((a.length - 1) + (b.length - 1));
+              };
+
+              const charBagOverlap = (a, b) => {
+                const bag = new Map();
+                for (const ch of b) bag.set(ch, (bag.get(ch) || 0) + 1);
+                let hits = 0;
+                for (const ch of a) {
+                  const c = bag.get(ch) || 0;
+                  if (c > 0) { hits++; bag.set(ch, c - 1); }
+                }
+                return hits / Math.max(a.length, b.length);
+              };
+
+              const sortedA = (s) => s.split('').sort().join('');
+              const qTokens = tokens.length > 0 ? tokens : [q];
+              let fuzzyTotal = 0;
+              let matchedTokens = 0;
+
+              for (const t of qTokens) {
+                if (t.length < 2) {
+                  if (haystack.includes(t)) { matchedTokens++; fuzzyTotal += 10; }
+                  continue;
+                }
+                const revT = t.split('').reverse().join('');
+                const sT = sortedA(t);
+                let bestT = 0;
+                if (haystack.includes(t)) {
+                  bestT = 26;
+                } else if (revT.length >= 2 && haystack.includes(revT)) {
+                  bestT = 24; // exact reverse match
+                } else {
+                  for (const w of candidates) {
+                    if (w.includes(t) || t.includes(w)) {
+                      const ratio = Math.min(t.length, w.length) / Math.max(t.length, w.length);
+                      if (ratio >= 0.45) bestT = Math.max(bestT, 18 * ratio);
+                      continue;
+                    }
+                    const maxLen = Math.max(t.length, w.length);
+                    const dist = Math.min(levenshtein(t, w), levenshtein(revT, w));
+                    const edSim = 1 - (dist / maxLen);
+                    const bgSim = Math.max(diceBigram(t, w), diceBigram(revT, w));
+                    const bagSim = charBagOverlap(t, w);
+                    const anagBonus = (t.length >= 3 && sT === sortedA(w)) ? 0.35 : 0;
+                    const combined = Math.max(edSim, bgSim * 0.95, bagSim * 0.85) + anagBonus;
+                    const maxEdits = maxLen <= 3 ? 1 : (maxLen <= 6 ? 2 : 3);
+                    if (dist <= maxEdits || combined >= 0.56) {
+                      bestT = Math.max(bestT, Math.min(22, combined * 22));
+                    }
+                  }
+                }
+                if (bestT > 0) {
+                  matchedTokens++;
+                  fuzzyTotal += bestT;
+                }
+              }
+
+              // Also check full reversed query against title/keywords
+              if (revQ && revQ.length >= 3 && haystack.includes(revQ)) {
+                fuzzyTotal = Math.max(fuzzyTotal, 28);
+                matchedTokens = Math.max(matchedTokens, 1);
+              }
+
+              if (matchedTokens === 0 || fuzzyTotal < 8) return null;
+              const coverage = matchedTokens / qTokens.length;
+              score = Math.round(fuzzyTotal * (0.65 + 0.35 * coverage));
+              isFuzzy = true;
+            } else {
+              score += 5;
+            }
+            return { feature: f, score, isFuzzy };
           })
           .filter(Boolean)
-          .sort((a, b) => b.score - a.score)
-          .map(x => x.feature)
-          .slice(0, 6);
+          .sort((a, b) => (a.isFuzzy - b.isFuzzy) || (b.score - a.score))
+          .slice(0, 9);
       }
 
       function clearSearchBar() {
@@ -4991,11 +5107,13 @@
       }
 
       function renderSearchResultsView(container) {
-        const features = findMatchingAppFeatures(state.searchQuery);
+        const featureMatches = findMatchingAppFeatures(state.searchQuery);
+        const features = featureMatches.map(x => x.feature);
+        const allFuzzyOnly = featureMatches.length > 0 && featureMatches.every(x => x.isFuzzy);
         const tracks = getFilteredSortedTracks(state.tracks);
         state.currentViewTrackIds = tracks.map(t => t.id);
         const parts = [];
-        if (features.length > 0) parts.push(`${features.length} feature${features.length === 1 ? '' : 's'}`);
+        if (features.length > 0) parts.push(`${features.length} ${allFuzzyOnly ? 'closest ' : ''}feature${features.length === 1 ? '' : 's'}`);
         parts.push(`${tracks.length} song${tracks.length === 1 ? '' : 's'}`);
         container.innerHTML = `
           <div class="space-y-5 animate-view">
@@ -5010,7 +5128,7 @@
               <div class="space-y-2.5">
                 <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-400 px-1">
                   <i data-lucide="sparkles" class="w-3.5 h-3.5 text-violet-400"></i>
-                  <span>App Features</span>
+                  <span>${allFuzzyOnly ? 'Closest Matching Features' : 'App Features'}</span>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   ${features.map(f => `
