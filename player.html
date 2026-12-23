@@ -563,8 +563,8 @@
   </div>
 
   <!-- Hidden Native File Inputs -->
-  <input type="file" id="audioFileInput" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" class="hidden" />
-  <input type="file" id="attachSingleAudioInput" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" class="hidden" />
+  <input type="file" id="audioFileInput" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.webm" class="hidden" />
+  <input type="file" id="attachSingleAudioInput" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.webm" class="hidden" />
   <input type="file" id="playlistCoverInput" accept="image/*" class="hidden" />
 
   <!-- Antigravity Cursor-Reactive Particle Field (subtle background behind player) -->
@@ -1132,8 +1132,8 @@
   <!-- Song Context Menu Popover -->
   <div id="contextMenu" class="fixed z-[80] hidden w-56 surface-card rounded-2xl shadow-2xl p-1.5 text-sm"></div>
 
-  <!-- Toast Notification Container -->
-  <div id="toastContainer" class="fixed top-5 right-5 z-[95] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+  <!-- Toast Notification Container (top-centered on mobile so popups never clip offscreen) -->
+  <div id="toastContainer" class="fixed top-[max(0.875rem,env(safe-area-inset-top))] inset-x-3 sm:inset-x-auto sm:right-5 sm:w-full sm:max-w-sm z-[110] flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- HTML5 Audio Element -->
   <audio id="audioEngine" crossorigin="anonymous" preload="metadata"></audio>
@@ -1507,20 +1507,37 @@
           size: file.size
         });
 
-        const uploadResp = await fetch(init.uploadUrl, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': mimeType,
-            'x-upsert': 'false'
-          },
-          body: file
-        });
-        if (!uploadResp.ok) {
-          const detail = await uploadResp.text();
-          throw new Error(`Private upload failed (${uploadResp.status}): ${detail.slice(0, 140)}`);
+        let lastPutErr = null;
+        let putOk = false;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const uploadResp = await fetch(init.uploadUrl, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': mimeType,
+                'x-upsert': attempt === 0 ? 'false' : 'true'
+              },
+              body: file
+            });
+            if (uploadResp.ok) {
+              putOk = true;
+              break;
+            }
+            const detail = await uploadResp.text();
+            lastPutErr = new Error(`Private upload failed (${uploadResp.status}): ${detail.slice(0, 140)}`);
+            if (uploadResp.status >= 400 && uploadResp.status < 500 && uploadResp.status !== 408 && uploadResp.status !== 429) {
+              break;
+            }
+          } catch (err) {
+            lastPutErr = err;
+          }
+          if (attempt === 0) await new Promise(r => setTimeout(r, 700));
+        }
+        if (!putOk) {
+          throw lastPutErr || new Error('Private upload failed.');
         }
 
-        const committed = await lumenApi('upload-commit', {
+        const commitPayload = {
           id: record.id,
           audioPath: init.audioPath,
           title: record.title,
@@ -1531,7 +1548,21 @@
           size: record.size,
           mimeType,
           addedAt: record.addedAt
-        });
+        };
+        let committed = null;
+        let lastCommitErr = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            committed = await lumenApi('upload-commit', commitPayload);
+            break;
+          } catch (err) {
+            lastCommitErr = err;
+            if (attempt === 0) await new Promise(r => setTimeout(r, 700));
+          }
+        }
+        if (!committed) {
+          throw lastCommitErr || new Error('Could not commit song metadata.');
+        }
 
         return {
           audioPath: committed.audioPath,
@@ -2010,13 +2041,22 @@
         return new Promise((resolve) => {
           const tempAudio = new Audio();
           tempAudio.preload = 'metadata';
-          const timer = setTimeout(() => resolve(0), 4000);
-          tempAudio.onloadedmetadata = () => {
+          let done = false;
+          const finish = (val) => {
+            if (done) return;
+            done = true;
             clearTimeout(timer);
-            const d = isFinite(tempAudio.duration) ? Math.round(tempAudio.duration) : 0;
-            resolve(d);
+            tempAudio.onloadedmetadata = null;
+            tempAudio.onerror = null;
+            try { tempAudio.removeAttribute('src'); tempAudio.load(); } catch {}
+            resolve(val);
           };
-          tempAudio.onerror = () => { clearTimeout(timer); resolve(0); };
+          const timer = setTimeout(() => finish(0), 4000);
+          tempAudio.onloadedmetadata = () => {
+            const d = isFinite(tempAudio.duration) ? Math.round(tempAudio.duration) : 0;
+            finish(d);
+          };
+          tempAudio.onerror = () => finish(0);
           tempAudio.src = objectUrl;
         });
       }
@@ -2048,7 +2088,7 @@
         volume: 0.85,
         muted: false,
         visualizerEnabled: true,
-        autoOfflineSave: false,
+        autoOfflineSave: true,
         theme: 'dark',
         rightPanelOpen: true,
         // Sleep timer
@@ -2173,6 +2213,7 @@
           repeatMode: state.repeatMode,
           visualizerEnabled: state.visualizerEnabled,
           autoOfflineSave: state.autoOfflineSave,
+          autoOfflineDefaultV2: true,
           theme: state.theme
         };
         try { localStorage.setItem('lumen_music_prefs_v1', JSON.stringify(prefs)); } catch {}
@@ -2244,7 +2285,11 @@
           if (typeof prefs.shuffle === 'boolean') state.shuffle = prefs.shuffle;
           if (prefs.repeatMode) state.repeatMode = prefs.repeatMode;
           if (typeof prefs.visualizerEnabled === 'boolean') state.visualizerEnabled = prefs.visualizerEnabled;
-          if (typeof prefs.autoOfflineSave === 'boolean') state.autoOfflineSave = prefs.autoOfflineSave;
+          if (prefs.autoOfflineDefaultV2 === true && typeof prefs.autoOfflineSave === 'boolean') {
+            state.autoOfflineSave = prefs.autoOfflineSave;
+          } else {
+            state.autoOfflineSave = true;
+          }
           if (prefs.theme) state.theme = prefs.theme;
           if (prefs.currentTrackId && getTrackById(prefs.currentTrackId)) {
             state.currentTrackId = prefs.currentTrackId;
@@ -2295,17 +2340,18 @@
         return 'Good Evening';
       }
 
-      function showToast(message, type = 'info') {
+      function showToast(message, type = 'info', duration = 3600) {
         const container = document.getElementById('toastContainer');
         const toast = document.createElement('div');
         const colors = {
-          success: 'border-emerald-500/40 bg-[#11181F]/95 text-emerald-200',
-          error: 'border-rose-500/40 bg-[#1E1218]/95 text-rose-200',
-          info: 'border-violet-500/40 bg-[#141624]/95 text-slate-100'
+          success: 'border-emerald-500/45 bg-[#11181F]/95 text-emerald-200',
+          error: 'border-rose-500/45 bg-[#1E1218]/95 text-rose-200',
+          warning: 'border-amber-400/55 bg-[#231B0E]/95 text-amber-100',
+          info: 'border-violet-500/45 bg-[#141624]/95 text-slate-100'
         };
-        const icons = { success: 'check-circle-2', error: 'alert-circle', info: 'sparkles' };
+        const icons = { success: 'check-circle-2', error: 'alert-circle', warning: 'alert-triangle', info: 'sparkles' };
         toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-xl text-sm font-medium animate-view ${colors[type] || colors.info}`;
-        toast.innerHTML = `<i data-lucide="${icons[type] || 'sparkles'}" class="w-4 h-4 shrink-0"></i><span class="flex-1">${escapeHtml(message)}</span>`;
+        toast.innerHTML = `<i data-lucide="${icons[type] || 'sparkles'}" class="w-4 h-4 shrink-0"></i><span class="flex-1 min-w-0">${escapeHtml(message)}</span>`;
         container.appendChild(toast);
         if (window.lucide) lucide.createIcons({ nodes: [toast] });
         setTimeout(() => {
@@ -2313,7 +2359,7 @@
           toast.style.transform = 'translateY(-6px)';
           toast.style.transition = 'all 0.25s ease';
           setTimeout(() => toast.remove(), 260);
-        }, 3600);
+        }, duration);
       }
 
       // =========================================================================
@@ -2500,8 +2546,52 @@
       }
 
       // =========================================================================
-      // 11. AUDIO IMPORT (+ ADD SONGS) WITH VALIDATION & INDEXEDDB
+      // 11. AUDIO IMPORT (+ ADD SONGS) WITH 10-SONG BATCH LIMIT & INDEXEDDB
       // =========================================================================
+      const MAX_UPLOAD_BATCH = 10;
+      const MAX_SINGLE_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB server limit
+      let isUploadingBatch = false;
+
+      function updateUploadProgressBanner(done, total, title) {
+        const container = document.getElementById('toastContainer');
+        if (!container) return null;
+        let banner = document.getElementById('uploadBatchBanner');
+        if (!banner) {
+          banner = document.createElement('div');
+          banner.id = 'uploadBatchBanner';
+          banner.className = 'pointer-events-auto flex flex-col gap-2 px-4 py-3 rounded-2xl border border-violet-500/45 bg-[#141624]/95 text-slate-100 shadow-2xl backdrop-blur-xl text-xs font-medium animate-view';
+          banner.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
+                <span id="uploadBatchTitle" class="truncate font-semibold">Uploading...</span>
+              </span>
+              <span id="uploadBatchCount" class="tabular-nums text-cyan-300 font-bold shrink-0">0/0</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div id="uploadBatchFill" class="h-full bg-gradient-to-r from-violet-500 via-blue-500 to-cyan-400 transition-all duration-300" style="width: 6%"></div>
+            </div>
+          `;
+          container.prepend(banner);
+        }
+        const titleEl = banner.querySelector('#uploadBatchTitle');
+        const countEl = banner.querySelector('#uploadBatchCount');
+        const fillEl = banner.querySelector('#uploadBatchFill');
+        if (titleEl) titleEl.textContent = title || 'Uploading...';
+        if (countEl) countEl.textContent = `${done}/${total}`;
+        if (fillEl) fillEl.style.width = `${Math.max(6, Math.min(100, Math.round((done / Math.max(1, total)) * 100)))}%`;
+        return banner;
+      }
+
+      function removeUploadProgressBanner() {
+        const banner = document.getElementById('uploadBatchBanner');
+        if (banner) {
+          banner.style.opacity = '0';
+          banner.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => banner.remove(), 260);
+        }
+      }
+
       async function handleAudioFileImport(fileList, attachToTrackId = null) {
         const files = Array.from(fileList || []);
         if (files.length === 0) return;
@@ -2514,134 +2604,187 @@
         }
 
         if (rejected.length > 0) {
-          showToast(`Skipped unsupported file(s): ${rejected.slice(0, 2).join(', ')}${rejected.length > 2 ? 'â€¦' : ''}. Audio files only.`, 'error');
+          showToast(`Skipped unsupported file(s): ${rejected.slice(0, 2).join(', ')}${rejected.length > 2 ? '...' : ''}. Audio files only.`, 'error');
         }
         if (valid.length === 0) return;
+
+        // Enforce maximum 10 songs per upload batch with clear top popup
+        if (!attachToTrackId && valid.length > MAX_UPLOAD_BATCH) {
+          showToast(`Please select up to ${MAX_UPLOAD_BATCH} songs at a time! (You selected ${valid.length})`, 'warning', 5200);
+          return;
+        }
+
+        if (isUploadingBatch) {
+          showToast('Upload already in progress. Please wait for the current batch to finish.', 'warning', 4200);
+          return;
+        }
 
         // Attach audio to an existing catalog demo track
         if (attachToTrackId) {
           const file = valid[0];
+          if (file.size <= 0 || file.size > MAX_SINGLE_UPLOAD_BYTES) {
+            showToast(`"${file.name}" must be between 1 byte and 50 MB.`, 'warning', 4500);
+            return;
+          }
           const target = getTrackById(attachToTrackId);
           if (target) {
-            const objUrl = URL.createObjectURL(file);
-            const dur = await readAudioDuration(objUrl);
-            state.localObjectUrls.set(target.id, objUrl);
-            target.sourceType = 'local';
-            target.duration = dur || target.duration;
-            target.size = file.size;
-            target.mimeType = file.type || 'audio/mpeg';
-            target.license = 'Linked Local Audio File';
-            const record = {
-              id: target.id,
-              title: target.title,
-              artist: target.artist,
-              album: target.album,
-              genre: target.genre,
-              duration: target.duration,
-              size: file.size,
-              mimeType: target.mimeType,
-              coverDataUrl: target.cover,
-              audioBlob: file,
-              addedAt: Date.now()
-            };
-            if (isCloudConfigured()) {
-              try {
-                const paths = await uploadSharedTrack(file, record);
-                record.cloudPath = paths.audioPath;
-                record.metadataPath = paths.metadataPath;
-                target.cloudPath = paths.audioPath;
-                target.metadataPath = paths.metadataPath;
-                target.sourceType = 'cloud';
-              } catch (error) {
-                console.error('Song could not be uploaded to shared storage.', error);
-                showToast(`"${file.name}" was saved only on this device; shared upload failed.`, 'error');
+            isUploadingBatch = true;
+            try {
+              const objUrl = URL.createObjectURL(file);
+              const dur = await readAudioDuration(objUrl);
+              state.localObjectUrls.set(target.id, objUrl);
+              target.sourceType = 'local';
+              target.duration = dur || target.duration;
+              target.size = file.size;
+              target.mimeType = file.type || 'audio/mpeg';
+              target.license = 'Linked Local Audio File';
+              const record = {
+                id: target.id,
+                title: target.title,
+                artist: target.artist,
+                album: target.album,
+                genre: target.genre,
+                duration: target.duration,
+                size: file.size,
+                mimeType: target.mimeType,
+                coverDataUrl: target.cover,
+                audioBlob: file,
+                addedAt: Date.now()
+              };
+              if (isCloudConfigured()) {
+                try {
+                  const paths = await uploadSharedTrack(file, record);
+                  record.cloudPath = paths.audioPath;
+                  record.metadataPath = paths.metadataPath;
+                  target.cloudPath = paths.audioPath;
+                  target.metadataPath = paths.metadataPath;
+                  target.sourceType = 'cloud';
+                } catch (error) {
+                  console.error('Song could not be uploaded to shared storage.', error);
+                  showToast(`"${file.name}" was saved only on this device; shared upload failed.`, 'error');
+                }
               }
+              await dbPut('userTracks', record);
+              showToast(record.cloudPath
+                ? `Linked "${file.name}" to "${target.title}" in the shared library!`
+                : `Linked "${file.name}" to "${target.title}" on this device.`, record.cloudPath ? 'success' : 'info');
+              renderCurrentView();
+              playTrackById(target.id);
+            } finally {
+              isUploadingBatch = false;
             }
-            await dbPut('userTracks', record);
-            showToast(record.cloudPath
-              ? `Linked "${file.name}" to "${target.title}" in the shared library!`
-              : `Linked "${file.name}" to "${target.title}" on this device.`, record.cloudPath ? 'success' : 'info');
-            renderCurrentView();
-            playTrackById(target.id);
           }
           return;
         }
 
+        isUploadingBatch = true;
         let importedCount = 0;
         let sharedCount = 0;
+        let skippedCount = 0;
+        let failedCloudCount = 0;
         let firstNewId = null;
+        const total = valid.length;
 
-        for (const file of valid) {
-          try {
-            const id = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-            const meta = await parseID3Tags(file);
-            const objUrl = URL.createObjectURL(file);
-            const duration = await readAudioDuration(objUrl);
-            const cover = meta.coverDataUrl || makeSvgCover(state.tracks.length + importedCount, meta.title);
-
-            const record = {
-              id,
-              title: meta.title,
-              artist: meta.artist,
-              album: meta.album,
-              genre: 'Local Audio',
-              duration: duration || 0,
-              size: file.size,
-              mimeType: file.type || 'audio/mpeg',
-              coverDataUrl: cover,
-              audioBlob: file,
-              addedAt: Date.now()
-            };
-
-            let cloudPaths = null;
-            if (isCloudConfigured()) {
-              showToast(`Uploading "${record.title}" to shared library...`, 'info');
-              try {
-                cloudPaths = await uploadSharedTrack(file, record);
-                record.cloudPath = cloudPaths.audioPath;
-                record.metadataPath = cloudPaths.metadataPath;
-              } catch (error) {
-                console.error(`Song "${file.name}" could not be uploaded to shared storage.`, error);
-                showToast(`"${file.name}" was saved only on this device; shared upload failed.`, 'error');
-              }
+        try {
+          for (let i = 0; i < total; i++) {
+            const file = valid[i];
+            if (file.size <= 0 || file.size > MAX_SINGLE_UPLOAD_BYTES) {
+              skippedCount++;
+              showToast(`Skipped "${file.name}" (max file size is 50 MB).`, 'warning', 4500);
+              continue;
             }
+            let objUrl = null;
+            try {
+              const id = `local-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
+              updateUploadProgressBanner(i, total, `Preparing ${file.name}...`);
+              const meta = await parseID3Tags(file);
+              objUrl = URL.createObjectURL(file);
+              const duration = await readAudioDuration(objUrl);
+              const cover = meta.coverDataUrl || makeSvgCover(state.tracks.length + importedCount, meta.title);
 
-            await dbPut('userTracks', record);
-            state.localObjectUrls.set(id, objUrl);
+              const record = {
+                id,
+                title: meta.title,
+                artist: meta.artist,
+                album: meta.album,
+                genre: 'Local Audio',
+                duration: duration || 0,
+                size: file.size,
+                mimeType: file.type || 'audio/mpeg',
+                coverDataUrl: cover,
+                audioBlob: file,
+                addedAt: Date.now()
+              };
 
-            state.tracks.unshift({
-              id,
-              title: record.title,
-              artist: record.artist,
-              album: record.album,
-              genre: record.genre,
-              duration: record.duration,
-              size: record.size,
-              mimeType: record.mimeType,
-              cover,
-              sourceType: cloudPaths ? 'cloud' : 'local',
-              addedAt: record.addedAt,
-              cloudPath: record.cloudPath || null,
-              metadataPath: record.metadataPath || null,
-              license: 'Imported Local Audio File'
-            });
+              let cloudPaths = null;
+              if (isCloudConfigured()) {
+                updateUploadProgressBanner(i + 1, total, `Uploading ${record.title}`);
+                try {
+                  cloudPaths = await uploadSharedTrack(file, record);
+                  record.cloudPath = cloudPaths.audioPath;
+                  record.metadataPath = cloudPaths.metadataPath;
+                } catch (error) {
+                  failedCloudCount++;
+                  console.error(`Song "${file.name}" could not be uploaded to shared storage.`, error);
+                }
+              }
 
-            if (!firstNewId) firstNewId = id;
-            importedCount++;
-            if (cloudPaths) sharedCount++;
-          } catch {
-            showToast(`Could not import "${file.name}" (corrupted or unreadable).`, 'error');
+              await dbPut('userTracks', record);
+              state.localObjectUrls.set(id, objUrl);
+
+              state.tracks.unshift({
+                id,
+                title: record.title,
+                artist: record.artist,
+                album: record.album,
+                genre: record.genre,
+                duration: record.duration,
+                size: record.size,
+                mimeType: record.mimeType,
+                cover,
+                sourceType: cloudPaths ? 'cloud' : 'local',
+                addedAt: record.addedAt,
+                cloudPath: record.cloudPath || null,
+                metadataPath: record.metadataPath || null,
+                signedUrl: cloudPaths ? cloudPaths.signedUrl : null,
+                signedUrlExpiresAt: cloudPaths ? cloudPaths.signedUrlExpiresAt : 0,
+                license: 'Imported Local Audio File'
+              });
+
+              if (!firstNewId) firstNewId = id;
+              importedCount++;
+              if (cloudPaths) sharedCount++;
+              updateSidebarCounts();
+              renderCurrentView();
+            } catch {
+              skippedCount++;
+              if (objUrl) {
+                try { URL.revokeObjectURL(objUrl); } catch {}
+              }
+              showToast(`Could not import "${file.name}" (corrupted or unreadable).`, 'error');
+            }
           }
+        } finally {
+          isUploadingBatch = false;
+          removeUploadProgressBanner();
         }
 
         if (importedCount > 0) {
-          updateSidebarCounts();
-          renderCurrentView();
           if (sharedCount > 0) notifyOtherTabs();
-          const destination = isCloudConfigured()
-            ? `${sharedCount} synced to shared library`
-            : 'saved on this device only (cloud storage not configured)';
-          showToast(`Imported ${importedCount} song${importedCount > 1 ? 's' : ''}; ${destination}.`, sharedCount === importedCount ? 'success' : 'info');
+          let msg = '';
+          let tone = 'info';
+          if (isCloudConfigured()) {
+            if (sharedCount === importedCount && skippedCount === 0) {
+              msg = `Uploaded ${importedCount} song${importedCount > 1 ? 's' : ''} to the shared library!`;
+              tone = 'success';
+            } else {
+              msg = `Imported ${importedCount} song${importedCount > 1 ? 's' : ''} (${sharedCount} synced to cloud${failedCloudCount > 0 ? `, ${failedCloudCount} device-only` : ''}${skippedCount > 0 ? `, ${skippedCount} skipped` : ''}).`;
+              tone = failedCloudCount > 0 || skippedCount > 0 ? 'warning' : 'success';
+            }
+          } else {
+            msg = `Imported ${importedCount} song${importedCount > 1 ? 's' : ''} on this device only (cloud storage not configured).`;
+          }
+          showToast(msg, tone, 4800);
           if (firstNewId && !state.isPlaying) {
             playTrackById(firstNewId);
           }
