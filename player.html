@@ -112,6 +112,184 @@
       --glow-cyan: rgba(8, 145, 178, 0.14);
     }
 
+    /* New Dark Theme 1: Royal Gold (Luxury Midnight Amber) */
+    html[data-theme="midnight-gold"] {
+      --bg-primary: #0B0907;
+      --bg-secondary: #14100C;
+      --bg-card: #1B1510;
+      --bg-elevated: #261D15;
+      --border-subtle: rgba(251, 191, 36, 0.14);
+      --text-primary: #FEF9EE;
+      --text-secondary: #D6C3A5;
+      --text-muted: #9C8768;
+      --accent-purple: #F59E0B;
+      --accent-blue: #D97706;
+      --accent-cyan: #FB7185;
+      --glow-purple: rgba(245, 158, 11, 0.28);
+      --glow-cyan: rgba(251, 113, 133, 0.22);
+    }
+
+    /* New Dark Theme 2: Emerald Night (Cyber Forest Neon) */
+    html[data-theme="cyber-emerald"] {
+      --bg-primary: #050C0A;
+      --bg-secondary: #0B1613;
+      --bg-card: #10201C;
+      --bg-elevated: #172E28;
+      --border-subtle: rgba(16, 185, 129, 0.15);
+      --text-primary: #ECFDF5;
+      --text-secondary: #99C9BC;
+      --text-muted: #5D8F82;
+      --accent-purple: #10B981;
+      --accent-blue: #14B8A6;
+      --accent-cyan: #06B6D4;
+      --glow-purple: rgba(16, 185, 129, 0.26);
+      --glow-cyan: rgba(6, 182, 212, 0.22);
+    }
+
+    /* New Light Theme 1: Rose Blush (Soft Wedding Daylight) */
+    html[data-theme="rose-blush"] {
+      --bg-primary: #FDF2F6;
+      --bg-secondary: #FFF9FB;
+      --bg-card: #FFFFFF;
+      --bg-elevated: #FBE6EE;
+      --border-subtle: rgba(190, 24, 93, 0.11);
+      --text-primary: #2D1020;
+      --text-secondary: #6E3A53;
+      --text-muted: #935F78;
+      --accent-purple: #E11D48;
+      --accent-blue: #EC4899;
+      --accent-cyan: #F97316;
+      --glow-purple: rgba(225, 29, 72, 0.16);
+      --glow-cyan: rgba(249, 115, 22, 0.14);
+    }
+
+    /* New Light Theme 2: Sky Frost (Crisp Ocean Daylight) */
+    html[data-theme="sky-frost"] {
+      --bg-primary: #EDF6FF;
+      --bg-secondary: #F8FCFF;
+      --bg-card: #FFFFFF;
+      --bg-elevated: #DFEEFC;
+      --border-subtle: rgba(2, 132, 199, 0.12);
+      --text-primary: #0B2239;
+      --text-secondary: #375A7B;
+      --text-muted: #5F81A2;
+      --accent-purple: #0284C7;
+      --accent-blue: #2563EB;
+      --accent-cyan: #4F46E5;
+      --glow-purple: rgba(2, 132, 199, 0.16);
+      --glow-cyan: rgba(79, 70, 229, 0.14);
+    }
+
+    /* Theme-specific accents & glass surfaces */
+    html[data-theme="midnight-gold"] .glass-bar { background: rgba(20, 16, 12, 0.84); }
+    html[data-theme="cyber-emerald"] .glass-bar { background: rgba(11, 22, 19, 0.84); }
+    html[data-theme="rose-blush"] .glass-bar { background: rgba(255, 249, 251, 0.88); }
+    html[data-theme="sky-frost"] .glass-bar { background: rgba(248, 252, 255, 0.88); }
+
+    html[data-theme="midnight-gold"] .lumen-btn-primary {
+      background: linear-gradient(135deg, #F59E0B 0%, #D97706 55%, #FB7185 100%);
+      color: #1A1206;
+      box-shadow: 0 8px 24px -6px rgba(245, 158, 11, 0.5);
+    }
+    html[data-theme="cyber-emerald"] .lumen-btn-primary {
+      background: linear-gradient(135deg, #10B981 0%, #14B8A6 55%, #06B6D4 100%);
+      color: #031510;
+      box-shadow: 0 8px 24px -6px rgba(16, 185, 129, 0.48);
+    }
+    html[data-theme="rose-blush"] .lumen-btn-primary {
+      background: linear-gradient(135deg, #E11D48 0%, #EC4899 55%, #F97316 100%);
+      color: #FFFFFF;
+      box-shadow: 0 8px 24px -6px rgba(225, 29, 72, 0.42);
+    }
+    html[data-theme="sky-frost"] .lumen-btn-primary {
+      background: linear-gradient(135deg, #0284C7 0%, #2563EB 55%, #4F46E5 100%);
+      color: #FFFFFF;
+      box-shadow: 0 8px 24px -6px rgba(2, 132, 199, 0.42);
+    }
+
+    html[data-theme="midnight-gold"] .lumen-gradient-text {
+      background: linear-gradient(135deg, #FDE68A 0%, #F59E0B 52%, #FB7185 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    html[data-theme="cyber-emerald"] .lumen-gradient-text {
+      background: linear-gradient(135deg, #6EE7B7 0%, #2DD4BF 52%, #22D3EE 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    html[data-theme="rose-blush"] .lumen-gradient-text {
+      background: linear-gradient(135deg, #BE123C 0%, #DB2777 52%, #EA580C 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    html[data-theme="sky-frost"] .lumen-gradient-text {
+      background: linear-gradient(135deg, #0369A1 0%, #1D4ED8 52%, #4338CA 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+
+    html[data-theme="midnight-gold"] .nav-item-active {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(251, 113, 133, 0.12) 100%);
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+    html[data-theme="cyber-emerald"] .nav-item-active {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, rgba(6, 182, 212, 0.12) 100%);
+      border-color: rgba(16, 185, 129, 0.4);
+    }
+    html[data-theme="rose-blush"] .nav-item-active {
+      background: linear-gradient(135deg, rgba(225, 29, 72, 0.14) 0%, rgba(249, 115, 22, 0.10) 100%);
+      color: #4C0519 !important;
+      border-color: rgba(225, 29, 72, 0.34);
+    }
+    html[data-theme="sky-frost"] .nav-item-active {
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.14) 0%, rgba(79, 70, 229, 0.10) 100%);
+      color: #082F49 !important;
+      border-color: rgba(2, 132, 199, 0.34);
+    }
+
+    html[data-theme="midnight-gold"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #F59E0B, #D97706, #FB7185); }
+    html[data-theme="cyber-emerald"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #10B981, #14B8A6, #06B6D4); }
+    html[data-theme="rose-blush"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #E11D48, #EC4899, #F97316); }
+    html[data-theme="sky-frost"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #0284C7, #2563EB, #4F46E5); }
+
+    /* Slide-down Theme Picker Popover */
+    #themePickerMenu {
+      position: fixed;
+      z-index: 95;
+      width: min(332px, calc(100vw - 20px));
+      border-radius: 24px;
+      padding: 14px;
+      transform-origin: top right;
+      opacity: 0;
+      transform: translateY(-10px) scale(0.96);
+      pointer-events: none;
+      transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
+    }
+    #themePickerMenu.is-open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+    .theme-opt-card {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 9px;
+      border-radius: 16px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .theme-opt-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent-purple);
+    }
+    .theme-opt-card.is-active {
+      border-color: var(--accent-purple);
+      box-shadow: 0 0 0 2px var(--glow-purple);
+    }
+
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
@@ -4119,21 +4297,129 @@
       // =========================================================================
       // 12. THEME & SLEEP TIMER & PWA
       // =========================================================================
+      const LUMEN_THEMES = [
+        { id: 'dark', name: 'Obsidian', subtitle: 'Classic Violet', mode: 'dark', meta: '#07080C', bg: '#07080C', swatch: 'linear-gradient(135deg,#8B5CF6,#3B82F6,#06B6D4)' },
+        { id: 'midnight-gold', name: 'Royal Gold', subtitle: 'Luxury Amber', mode: 'dark', meta: '#0B0907', bg: '#0B0907', swatch: 'linear-gradient(135deg,#FDE68A,#F59E0B,#FB7185)' },
+        { id: 'cyber-emerald', name: 'Emerald', subtitle: 'Cyber Mint', mode: 'dark', meta: '#050C0A', bg: '#050C0A', swatch: 'linear-gradient(135deg,#10B981,#14B8A6,#06B6D4)' },
+        { id: 'light', name: 'Pearl', subtitle: 'Clean Daylight', mode: 'light', meta: '#F3F5FA', bg: '#F3F5FA', swatch: 'linear-gradient(135deg,#7C3AED,#2563EB,#0891B2)' },
+        { id: 'rose-blush', name: 'Rose Blush', subtitle: 'Wedding Pink', mode: 'light', meta: '#FDF2F6', bg: '#FDF2F6', swatch: 'linear-gradient(135deg,#E11D48,#EC4899,#F97316)' },
+        { id: 'sky-frost', name: 'Sky Frost', subtitle: 'Ocean Air', mode: 'light', meta: '#EDF6FF', bg: '#EDF6FF', swatch: 'linear-gradient(135deg,#0284C7,#2563EB,#4F46E5)' }
+      ];
+
+      function getThemeMeta(themeId) {
+        return LUMEN_THEMES.find(t => t.id === themeId) || LUMEN_THEMES[0];
+      }
+
       function applyTheme(theme) {
-        state.theme = theme;
+        const t = getThemeMeta(theme);
+        state.theme = t.id;
         const html = document.documentElement;
         const meta = document.getElementById('themeColorMeta');
         const icon = document.getElementById('themeIcon');
-        if (theme === 'dark') {
+        html.setAttribute('data-theme', t.id);
+        if (t.mode === 'dark') {
           html.classList.add('dark');
-          if (meta) meta.setAttribute('content', '#07080C');
           if (icon) icon.setAttribute('data-lucide', 'sun');
         } else {
           html.classList.remove('dark');
-          if (meta) meta.setAttribute('content', '#F3F5FA');
           if (icon) icon.setAttribute('data-lucide', 'moon');
         }
-        if (window.lucide) lucide.createIcons({ nodes: [document.getElementById('themeToggleBtn')] });
+        if (meta) meta.setAttribute('content', t.meta);
+        const toggleBtn = document.getElementById('themeToggleBtn');
+        if (toggleBtn) toggleBtn.setAttribute('title', `Theme: ${t.name} (Click to choose)`);
+        if (window.lucide && toggleBtn) lucide.createIcons({ nodes: [toggleBtn] });
+        updateThemePickerActive();
+      }
+
+      function ensureThemePickerMenu() {
+        let menu = document.getElementById('themePickerMenu');
+        if (menu) return menu;
+        menu = document.createElement('div');
+        menu.id = 'themePickerMenu';
+        menu.setAttribute('role', 'dialog');
+        menu.setAttribute('aria-label', 'Choose Theme');
+        const darkList = LUMEN_THEMES.filter(t => t.mode === 'dark');
+        const lightList = LUMEN_THEMES.filter(t => t.mode === 'light');
+        const renderGroup = (label, list) => `
+          <div class="space-y-2">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-1">${label}</div>
+            <div class="grid grid-cols-3 gap-2">
+              ${list.map(t => `
+                <button type="button" data-pick-theme="${t.id}" class="theme-opt-card text-left">
+                  <div class="w-full flex items-center justify-between gap-1">
+                    <span class="w-7 h-7 rounded-full shrink-0 border border-white/20 shadow-sm" style="background:${t.swatch}"></span>
+                    <span class="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0" style="background:${t.bg}"></span>
+                  </div>
+                  <div class="min-w-0 w-full">
+                    <div class="text-[11px] font-bold truncate leading-tight" style="color:var(--text-primary)">${t.name}</div>
+                    <div class="text-[9px] truncate mt-0.5 text-slate-400">${t.subtitle}</div>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        menu.innerHTML = `
+          <div class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+              <div class="flex items-center gap-2">
+                <i data-lucide="palette" class="w-4 h-4" style="color:var(--accent-purple)"></i>
+                <span class="text-xs font-extrabold tracking-tight" style="color:var(--text-primary)">Choose Theme</span>
+              </div>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full surface-elevated text-slate-400">6 Styles</span>
+            </div>
+            ${renderGroup('Dark Themes', darkList)}
+            ${renderGroup('Light Themes', lightList)}
+          </div>
+        `;
+        document.body.appendChild(menu);
+        if (window.lucide) lucide.createIcons({ nodes: [menu] });
+        menu.addEventListener('click', (ev) => {
+          const btn = ev.target.closest('[data-pick-theme]');
+          if (!btn) return;
+          const picked = btn.getAttribute('data-pick-theme');
+          applyTheme(picked);
+          savePreferences();
+          const stBtn = document.getElementById('settingsThemeBtn');
+          if (stBtn) stBtn.textContent = getThemeMeta(picked).name;
+          showToast(`Theme: ${getThemeMeta(picked).name}`, 'info', 1800);
+          closeThemePicker();
+        });
+        updateThemePickerActive();
+        return menu;
+      }
+
+      function updateThemePickerActive() {
+        const menu = document.getElementById('themePickerMenu');
+        if (!menu) return;
+        menu.querySelectorAll('[data-pick-theme]').forEach(btn => {
+          btn.classList.toggle('is-active', btn.getAttribute('data-pick-theme') === state.theme);
+        });
+      }
+
+      function openThemePicker(anchorEl) {
+        const menu = ensureThemePickerMenu();
+        updateThemePickerActive();
+        const rect = (anchorEl || document.getElementById('themeToggleBtn')).getBoundingClientRect();
+        const menuW = Math.min(332, window.innerWidth - 20);
+        let left = rect.right - menuW;
+        if (left < 10) left = 10;
+        if (left + menuW > window.innerWidth - 10) left = window.innerWidth - menuW - 10;
+        const top = Math.min(window.innerHeight - 250, rect.bottom + 10);
+        menu.style.left = `${Math.round(left)}px`;
+        menu.style.top = `${Math.max(10, Math.round(top))}px`;
+        requestAnimationFrame(() => menu.classList.add('is-open'));
+      }
+
+      function closeThemePicker() {
+        const menu = document.getElementById('themePickerMenu');
+        if (menu) menu.classList.remove('is-open');
+      }
+
+      function toggleThemePicker(anchorEl) {
+        const menu = ensureThemePickerMenu();
+        if (menu.classList.contains('is-open')) closeThemePicker();
+        else openThemePicker(anchorEl);
       }
 
       function setSleepTimer(minutes) {
@@ -6690,7 +6976,7 @@
                 <div class="text-sm font-semibold">Appearance Theme</div>
                 <div class="text-xs text-slate-400">Switch between Luxury Dark &amp; Crisp Light</div>
               </div>
-              <button id="settingsThemeBtn" class="px-4 py-1.5 rounded-full lumen-btn-primary text-xs font-semibold cursor-pointer">${state.theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</button>
+              <button id="settingsThemeBtn" class="px-4 py-1.5 rounded-full lumen-btn-primary text-xs font-semibold cursor-pointer">${getThemeMeta(state.theme).name}</button>
             </div>
 
             <div class="flex items-center justify-between p-3.5 rounded-2xl surface-elevated">
@@ -6874,10 +7160,9 @@
           </div>
         `);
 
-        document.getElementById('settingsThemeBtn').addEventListener('click', () => {
-          applyTheme(state.theme === 'dark' ? 'light' : 'dark');
-          savePreferences();
-          openSettingsModal();
+        document.getElementById('settingsThemeBtn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleThemePicker(e.currentTarget);
         });
 
         document.getElementById('settingsVizBtn').addEventListener('click', () => {
@@ -7312,9 +7597,17 @@
         document.getElementById('miniQueueBtn').addEventListener('click', openQueueModal);
 
         // Top Bar & Sidebar Controls
-        document.getElementById('themeToggleBtn').addEventListener('click', () => {
-          applyTheme(state.theme === 'dark' ? 'light' : 'dark');
-          savePreferences();
+        document.getElementById('themeToggleBtn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleThemePicker(e.currentTarget);
+        });
+        document.addEventListener('click', (e) => {
+          if (!e.target.closest('#themePickerMenu') && !e.target.closest('#themeToggleBtn') && !e.target.closest('#settingsThemeBtn')) {
+            closeThemePicker();
+          }
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') closeThemePicker();
         });
 
         document.getElementById('syncCloudBtn').addEventListener('click', () => syncSharedLibrary(true));
