@@ -3516,12 +3516,12 @@
         }
       }
 
-      async function deleteLocalTrack(trackId) {
+      async function deleteLocalTrack(trackId, forceCloudDelete = false) {
         const track = getTrackById(trackId);
         if (!track || (track.sourceType !== 'local' && track.sourceType !== 'cloud')) return;
 
-        // Default SAFE mode: when Cloud Delete toggle is OFF, only remove offline IndexedDB copy (keep Supabase intact!)
-        if (track.sourceType === 'cloud' && !state.cloudDeleteEnabled) {
+        // Default SAFE mode: when Cloud Delete toggle is OFF (and not deleting duplicates), only remove offline IndexedDB copy
+        if (track.sourceType === 'cloud' && !state.cloudDeleteEnabled && !forceCloudDelete) {
           const hadOffline = state.localObjectUrls.has(trackId);
           if (hadOffline) {
             const url = state.localObjectUrls.get(trackId);
@@ -3579,7 +3579,7 @@
         showToast(track.sourceType === 'cloud' ? `Deleted "${track.title}" from Supabase + offline` : `Removed "${track.title}" from device storage`, 'info');
       }
 
-      async function deleteSelectedTracks(tracks, progressBtn = null) {
+      async function deleteSelectedTracks(tracks, progressBtn = null, forceCloudDelete = false) {
         if (!tracks || tracks.length === 0 || state.isBulkDeleting) return;
         state.isBulkDeleting = true;
         updateSelectionHeader();
@@ -3595,8 +3595,8 @@
             const track = tracks[i];
             if (progressBtn) progressBtn.textContent = `Deleting ${i + 1}/${tracks.length}...`;
 
-            // Default SAFE mode: only delete offline IndexedDB copies for cloud songs
-            if (track.sourceType === 'cloud' && !state.cloudDeleteEnabled) {
+            // Default SAFE mode: only delete offline IndexedDB copies for cloud songs (unless deleting duplicates)
+            if (track.sourceType === 'cloud' && !state.cloudDeleteEnabled && !forceCloudDelete) {
               if (state.localObjectUrls.has(track.id)) {
                 const url = state.localObjectUrls.get(track.id);
                 if (url) {
@@ -5479,7 +5479,7 @@
             const id = btn.dataset.dupDel;
             btn.disabled = true;
             btn.textContent = '...';
-            await deleteLocalTrack(id);
+            await deleteLocalTrack(id, true);
             keptIds.delete(id);
             openDuplicateSongsModal(filterKeys, keptIds);
           });
@@ -5509,7 +5509,7 @@
               closeModal();
               return;
             }
-            await deleteSelectedTracks(extras, deleteExtrasBtn);
+            await deleteSelectedTracks(extras, deleteExtrasBtn, true);
             closeModal();
           });
         }
