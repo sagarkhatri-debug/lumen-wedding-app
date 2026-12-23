@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v24';
+const CACHE_NAME = 'lumen-music-shell-v25';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -14,7 +14,8 @@ const SHELL_ASSETS = [
   './icons/cover-4.jpg',
   './icons/sagar-profile.jpg',
   './icons/icon-192.svg',
-  './icons/icon-512.svg'
+  './icons/icon-512.svg',
+  './vendor/lame.min.js'
 ];
 
 self.addEventListener('install', (event) => {

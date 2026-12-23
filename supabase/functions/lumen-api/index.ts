@@ -488,6 +488,7 @@ Deno.serve(async (req: Request) => {
     const id = typeof body.id === 'string' ? body.id.trim() : '';
     const ext = typeof body.ext === 'string' ? body.ext.trim().toLowerCase().replace(/^\./, '') : '';
     const size = Number(body.size || 0);
+    const replace = body.replace === true;
 
     if (!ID_RE.test(id) || !AUDIO_EXT_SET.has(ext)) {
       return jsonResp(400, { error: 'Invalid track ID or audio extension.' }, cors);
@@ -500,7 +501,7 @@ Deno.serve(async (req: Request) => {
     const metadataPath = `${id}.json`;
     const { data, error } = await admin.storage
       .from(BUCKET)
-      .createSignedUploadUrl(audioPath, { upsert: false });
+      .createSignedUploadUrl(audioPath, { upsert: replace });
     if (error || !data || !data.signedUrl) {
       return jsonResp(409, { error: 'Could not create upload URL (file may already exist).' }, cors);
     }
@@ -510,6 +511,19 @@ Deno.serve(async (req: Request) => {
       { ok: true, audioPath, metadataPath, uploadUrl: data.signedUrl },
       cors
     );
+  }
+
+  // 5b. DELETE-OBJECT (Clean up superseded audio file when recompressing .m4a -> .mp3)
+  if (action === 'delete-object') {
+    const audioPath = typeof body.audioPath === 'string' ? body.audioPath.trim() : '';
+    if (!AUDIO_PATH_RE.test(audioPath)) {
+      return jsonResp(400, { error: 'Invalid audio path.' }, cors);
+    }
+    const { error: rmErr } = await admin.storage.from(BUCKET).remove([audioPath]);
+    if (rmErr) {
+      return jsonResp(502, { error: 'Could not remove superseded audio object.' }, cors);
+    }
+    return jsonResp(200, { ok: true }, cors);
   }
 
   // 6. UPLOAD-COMMIT (Verify audio uploaded & write sanitized metadata JSON server-side)

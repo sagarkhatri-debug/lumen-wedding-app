@@ -1547,14 +1547,228 @@
         return track.signedUrl;
       }
 
-      async function uploadSharedTrack(file, record) {
+      let lameLoadPromise = null;
+      let isCompressingCloud = false;
+
+      function ensureLameLoaded() {
+        if (window.lamejs && window.lamejs.Mp3Encoder) return Promise.resolve(true);
+        if (lameLoadPromise) return lameLoadPromise;
+        lameLoadPromise = new Promise((resolve) => {
+          const s = document.createElement('script');
+          s.src = './vendor/lame.min.js';
+          s.async = true;
+          s.onload = () => resolve(Boolean(window.lamejs && window.lamejs.Mp3Encoder));
+          s.onerror = () => {
+            lameLoadPromise = null;
+            resolve(false);
+          };
+          document.head.appendChild(s);
+        });
+        return lameLoadPromise;
+      }
+
+      function floatTo16BitPCM(floatArr) {
+        const out = new Int16Array(floatArr.length);
+        for (let i = 0; i < floatArr.length; i++) {
+          const v = Math.max(-1, Math.min(1, floatArr[i]));
+          out[i] = v < 0 ? v * 0x8000 : v * 0x7FFF;
+        }
+        return out;
+      }
+
+      async function compressAudioFileForCloud(file, onProgress = null) {
+        if (!file || !state.autoCompressUploads) return { file, compressed: false, originalSize: file ? file.size : 0 };
+        // Already tiny (< 1.2 MB) — skip compression to keep quality & save CPU
+        if (file.size < 1.2 * 1024 * 1024) {
+          return { file, compressed: false, originalSize: file.size };
+        }
+        const ok = await ensureLameLoaded();
+        if (!ok) return { file, compressed: false, originalSize: file.size };
+
+        let decCtx = null;
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return { file, compressed: false, originalSize: file.size };
+          const arrBuf = await file.arrayBuffer();
+          decCtx = new AC();
+          const audioBuf = await decCtx.decodeAudioData(arrBuf);
+          const channels = Math.min(2, Math.max(1, audioBuf.numberOfChannels));
+          const sampleRate = audioBuf.sampleRate;
+          // 80 kbps stereo / 64 kbps mono — crisp wedding sound, ~65-72% smaller than 256-320 kbps MP3s
+          const targetKbps = channels === 1 ? 64 : 80;
+          const encoder = new window.lamejs.Mp3Encoder(channels, sampleRate, targetKbps);
+          const left = floatTo16BitPCM(audioBuf.getChannelData(0));
+          const right = channels > 1 ? floatTo16BitPCM(audioBuf.getChannelData(1)) : null;
+
+          const chunkSize = 1152;
+          const totalSamples = left.length;
+          const mp3Parts = [];
+          let step = 0;
+
+          for (let i = 0; i < totalSamples; i += chunkSize) {
+            const lChunk = left.subarray(i, i + chunkSize);
+            const buf = channels > 1
+              ? encoder.encodeBuffer(lChunk, right.subarray(i, i + chunkSize))
+              : encoder.encodeBuffer(lChunk);
+            if (buf && buf.length > 0) mp3Parts.push(new Int8Array(buf));
+            step++;
+            if (step % 40 === 0) {
+              if (onProgress) onProgress(Math.min(99, Math.round((i / totalSamples) * 100)));
+              await new Promise(r => setTimeout(r, 0));
+            }
+          }
+          const flushBuf = encoder.flush();
+          if (flushBuf && flushBuf.length > 0) mp3Parts.push(new Int8Array(flushBuf));
+          if (onProgress) onProgress(100);
+
+          const blob = new Blob(mp3Parts, { type: 'audio/mpeg' });
+          // Only keep compressed version if it is genuinely at least 10% smaller
+          if (blob.size > 0 && blob.size < file.size * 0.90) {
+            const baseName = String(file.name || 'song').replace(/\.[^.]+$/, '');
+            const compressedFile = new File([blob], `${baseName}.mp3`, { type: 'audio/mpeg', lastModified: Date.now() });
+            return { file: compressedFile, compressed: true, originalSize: file.size };
+          }
+          return { file, compressed: false, originalSize: file.size };
+        } catch (err) {
+          console.warn('Audio compression skipped, keeping original:', err);
+          return { file, compressed: false, originalSize: file.size };
+        } finally {
+          if (decCtx && typeof decCtx.close === 'function') {
+            try { await decCtx.close(); } catch {}
+          }
+        }
+      }
+
+      async function compressExistingCloudSongs(btnEl = null) {
+        if (!isCloudConfigured()) {
+          showToast('Cloud storage is not configured.', 'error');
+          return;
+        }
+        if (isCompressingCloud || isUploadingBatch) {
+          showToast('Another upload/compression task is already running.', 'warning');
+          return;
+        }
+        const targets = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && (t.size || 0) > 1.4 * 1024 * 1024);
+        if (targets.length === 0) {
+          showToast('All cloud songs are already compact!', 'success');
+          return;
+        }
+
+        const lameReady = await ensureLameLoaded();
+        if (!lameReady) {
+          showToast('Audio compressor module failed to load. Check connection.', 'error');
+          return;
+        }
+
+        isCompressingCloud = true;
+        const prevBtn = btnEl ? btnEl.textContent : '';
+        let compressedCount = 0;
+        let skippedCount = 0;
+        let failedCount = 0;
+        let savedBytes = 0;
+
+        try {
+          for (let i = 0; i < targets.length; i++) {
+            const track = targets[i];
+            if (btnEl) btnEl.textContent = `Compressing ${i + 1}/${targets.length}...`;
+            updateUploadProgressBanner(i, targets.length, `Compressing ${track.title}...`);
+            try {
+              // Prefer already-cached local blob to save egress bandwidth
+              let srcBlob = null;
+              const localRec = await dbGet('userTracks', track.id);
+              if (localRec && localRec.audioBlob) {
+                srcBlob = localRec.audioBlob;
+              } else {
+                const signedUrl = await getPlayableCloudUrl(track, false);
+                const resp = await fetch(signedUrl);
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                srcBlob = await resp.blob();
+              }
+
+              const oldExt = ((track.cloudPath.match(/\.([a-z0-9]+)$/i) || [])[1] || 'mp3').toLowerCase();
+              const oldAudioPath = track.cloudPath;
+              const srcFile = new File([srcBlob], `${track.id}.${oldExt}`, { type: srcBlob.type || track.mimeType || 'audio/mpeg' });
+              const result = await compressAudioFileForCloud(srcFile, (pct) => {
+                updateUploadProgressBanner(i, targets.length, `Compressing ${track.title} (${pct}%)`);
+              });
+
+              if (!result.compressed || result.file.size >= srcBlob.size * 0.90) {
+                skippedCount++;
+                continue;
+              }
+
+              updateUploadProgressBanner(i + 1, targets.length, `Saving ${track.title} (${formatBytes(srcBlob.size)} -> ${formatBytes(result.file.size)})`);
+              const newRecord = {
+                id: track.id,
+                title: track.title,
+                artist: track.artist,
+                album: track.album,
+                genre: track.genre || 'Shared Audio',
+                duration: track.duration || 0,
+                size: result.file.size,
+                mimeType: 'audio/mpeg',
+                coverDataUrl: track.cover,
+                audioBlob: result.file,
+                addedAt: track.addedAt || Date.now()
+              };
+
+              const cloudPaths = await uploadSharedTrack(result.file, newRecord, true);
+              newRecord.cloudPath = cloudPaths.audioPath;
+              newRecord.metadataPath = cloudPaths.metadataPath;
+
+              // If old object was .m4a (now replaced by .mp3), remove old .m4a cleanly after commit succeeded
+              if (oldAudioPath && oldAudioPath !== cloudPaths.audioPath) {
+                lumenApi('delete-object', { audioPath: oldAudioPath }).catch(() => {});
+              }
+
+              // Update local IndexedDB & live object URL
+              const prevObjUrl = state.localObjectUrls.get(track.id);
+              const newObjUrl = URL.createObjectURL(result.file);
+              state.localObjectUrls.set(track.id, newObjUrl);
+              if (prevObjUrl && state.currentTrackId !== track.id) {
+                try { URL.revokeObjectURL(prevObjUrl); } catch {}
+              }
+              await dbPut('userTracks', newRecord);
+
+              savedBytes += (srcBlob.size - result.file.size);
+              track.size = result.file.size;
+              track.mimeType = 'audio/mpeg';
+              track.cloudPath = cloudPaths.audioPath;
+              track.metadataPath = cloudPaths.metadataPath;
+              track.signedUrl = cloudPaths.signedUrl || track.signedUrl;
+              track.signedUrlExpiresAt = cloudPaths.signedUrlExpiresAt || track.signedUrlExpiresAt;
+              compressedCount++;
+            } catch (err) {
+              failedCount++;
+              console.error(`Compression failed for "${track.title}":`, err);
+            }
+          }
+          notifyOtherTabs();
+          renderCurrentView();
+          const savedMb = (savedBytes / (1024 * 1024)).toFixed(1);
+          showToast(
+            compressedCount > 0
+              ? `Compressed ${compressedCount} song${compressedCount === 1 ? '' : 's'}! Saved ${savedMb} MB in Supabase.${skippedCount ? ` (${skippedCount} already compact)` : ''}${failedCount ? ` (${failedCount} failed)` : ''}`
+              : `No songs needed compression (${skippedCount} already compact${failedCount ? `, ${failedCount} failed` : ''}).`,
+            compressedCount > 0 ? 'success' : 'info',
+            6000
+          );
+        } finally {
+          isCompressingCloud = false;
+          removeUploadProgressBanner();
+          if (btnEl) btnEl.textContent = prevBtn;
+        }
+      }
+
+      async function uploadSharedTrack(file, record, replace = false) {
         const extension = ((file.name.match(/\.([a-z0-9]+)$/i) || [])[1] || 'mp3').toLowerCase();
         const mimeType = getAudioMimeType(file);
         const init = await lumenApi('upload-init', {
           id: record.id,
           ext: extension,
           mimeType,
-          size: file.size
+          size: file.size,
+          replace: Boolean(replace)
         });
 
         let lastPutErr = null;
@@ -1565,7 +1779,7 @@
               method: 'PUT',
               headers: {
                 'Content-Type': mimeType,
-                'x-upsert': attempt === 0 ? 'false' : 'true'
+                'x-upsert': (replace || attempt > 0) ? 'true' : 'false'
               },
               body: file
             });
@@ -2158,6 +2372,7 @@
         muted: false,
         visualizerEnabled: true,
         autoOfflineSave: true,
+        autoCompressUploads: true,
         theme: 'dark',
         rightPanelOpen: true,
         // Sleep timer
@@ -2516,6 +2731,7 @@
           visualizerEnabled: state.visualizerEnabled,
           autoOfflineSave: state.autoOfflineSave,
           autoOfflineDefaultV2: true,
+          autoCompressUploads: state.autoCompressUploads,
           fx: state.fx,
           activeFxPreset: state.activeFxPreset,
           theme: state.theme
@@ -2593,6 +2809,9 @@
             state.autoOfflineSave = prefs.autoOfflineSave;
           } else {
             state.autoOfflineSave = true;
+          }
+          if (typeof prefs.autoCompressUploads === 'boolean') {
+            state.autoCompressUploads = prefs.autoCompressUploads;
           }
           if (prefs.fx && typeof prefs.fx === 'object') {
             state.fx = { ...DEFAULT_FX, ...prefs.fx };
@@ -3008,9 +3227,20 @@
               const id = `local-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
               updateUploadProgressBanner(i, total, `Preparing ${file.name}...`);
               const meta = await parseID3Tags(file);
-              objUrl = URL.createObjectURL(file);
-              const duration = await readAudioDuration(objUrl);
+              const rawObjUrl = URL.createObjectURL(file);
+              const duration = await readAudioDuration(rawObjUrl);
+              try { URL.revokeObjectURL(rawObjUrl); } catch {}
               const cover = meta.coverDataUrl || makeSvgCover(state.tracks.length + importedCount, meta.title);
+
+              let uploadFile = file;
+              if (state.autoCompressUploads && isCloudConfigured()) {
+                updateUploadProgressBanner(i, total, `Compressing ${meta.title}...`);
+                const comp = await compressAudioFileForCloud(file, (pct) => {
+                  updateUploadProgressBanner(i, total, `Compressing ${meta.title} (${pct}%)`);
+                });
+                uploadFile = comp.file;
+              }
+              objUrl = URL.createObjectURL(uploadFile);
 
               const record = {
                 id,
@@ -3019,10 +3249,10 @@
                 album: meta.album,
                 genre: 'Local Audio',
                 duration: duration || 0,
-                size: file.size,
-                mimeType: file.type || 'audio/mpeg',
+                size: uploadFile.size,
+                mimeType: uploadFile.type || 'audio/mpeg',
                 coverDataUrl: cover,
-                audioBlob: file,
+                audioBlob: uploadFile,
                 addedAt: Date.now()
               };
 
@@ -3030,7 +3260,7 @@
               if (isCloudConfigured()) {
                 updateUploadProgressBanner(i + 1, total, `Uploading ${record.title}`);
                 try {
-                  cloudPaths = await uploadSharedTrack(file, record);
+                  cloudPaths = await uploadSharedTrack(uploadFile, record);
                   record.cloudPath = cloudPaths.audioPath;
                   record.metadataPath = cloudPaths.metadataPath;
                 } catch (error) {
@@ -4988,6 +5218,19 @@
                       <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${state.autoOfflineSave ? 'translate-x-4' : 'translate-x-0'}"></span>
                     </span>
                   </button>
+                  <button
+                    id="settingsAutoCompressToggle"
+                    type="button"
+                    role="switch"
+                    aria-checked="${state.autoCompressUploads ? 'true' : 'false'}"
+                    class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full surface-card border ${state.autoCompressUploads ? 'border-violet-500/50 bg-violet-500/10' : 'border-[var(--border-subtle)]'} text-xs font-semibold cursor-pointer transition-all"
+                  >
+                    <span class="${state.autoCompressUploads ? 'text-violet-300' : 'text-slate-300'} whitespace-nowrap">Auto-Compress (80k)</span>
+                    <span class="relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${state.autoCompressUploads ? 'bg-gradient-to-r from-violet-500 to-cyan-400' : 'bg-slate-600/70'}">
+                      <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${state.autoCompressUploads ? 'translate-x-4' : 'translate-x-0'}"></span>
+                    </span>
+                  </button>
+                  ${sharedTracks.length > 0 ? `<button id="settingsCompressCloudBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 text-xs font-semibold text-violet-300 inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="shrink" class="w-3.5 h-3.5"></i><span>Compress Existing Songs</span></button>` : ''}
                   ${localTracks.length > 0 ? `<button id="settingsMigrateLocalBtn" class="px-3.5 py-1.5 rounded-full lumen-btn-primary text-xs font-semibold cursor-pointer">Upload ${localTracks.length} Device Song${localTracks.length === 1 ? '' : 's'} to Cloud</button>` : ''}
                 </div>
               ` : ''}
@@ -5185,6 +5428,31 @@
             settingsSaveOfflineBtn.disabled = true;
             await saveCloudTracksOffline(settingsSaveOfflineBtn, false);
             openSettingsModal();
+          });
+        }
+
+        const settingsAutoCompressToggle = document.getElementById('settingsAutoCompressToggle');
+        if (settingsAutoCompressToggle) {
+          settingsAutoCompressToggle.addEventListener('click', () => {
+            state.autoCompressUploads = !state.autoCompressUploads;
+            savePreferences();
+            showToast(
+              state.autoCompressUploads
+                ? 'Auto-Compress ON — new uploads shrink to crisp 80 kbps MP3!'
+                : 'Auto-Compress OFF — uploads will use original file size.',
+              state.autoCompressUploads ? 'success' : 'info'
+            );
+            openSettingsModal();
+          });
+        }
+
+        const settingsCompressCloudBtn = document.getElementById('settingsCompressCloudBtn');
+        if (settingsCompressCloudBtn) {
+          settingsCompressCloudBtn.addEventListener('click', async () => {
+            settingsCompressCloudBtn.disabled = true;
+            await compressExistingCloudSongs(settingsCompressCloudBtn);
+            const mb = document.getElementById('modalBackdrop');
+            if (mb && !mb.classList.contains('hidden')) openSettingsModal();
           });
         }
 
