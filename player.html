@@ -8064,31 +8064,6 @@
     })();
   </script>
 
-  <script>
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      const hadController = Boolean(navigator.serviceWorker.controller);
-      let swRefreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController || swRefreshing) return;
-        swRefreshing = true;
-        try {
-          if (sessionStorage.getItem('lumen_sw_reloaded') === '1') return;
-          sessionStorage.setItem('lumen_sw_reloaded', '1');
-        } catch {}
-        window.location.reload();
-      });
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-          .then((reg) => {
-            try { sessionStorage.removeItem('lumen_sw_reloaded'); } catch {}
-            reg.update().catch(() => {});
-            document.addEventListener('visibilitychange', () => {
-              if (document.visibilityState === 'visible') reg.update().catch(() => {});
-            });
-          })
-          .catch(() => {});
-      });
-    }
-  </script>
+  <script src="./update-overlay.js"></script>
 </body>
 </html>

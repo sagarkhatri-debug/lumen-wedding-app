@@ -1,8 +1,9 @@
-const CACHE_NAME = 'lumen-music-shell-v44';
+const CACHE_NAME = 'lumen-music-shell-v45';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './player.html',
+  './update-overlay.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -32,6 +33,12 @@ self.addEventListener('activate', (event) => {
     )
   );
   self.clients.claim();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 // Network-first with a 3.5s timeout for HTML/navigation/manifest so slow mobile
