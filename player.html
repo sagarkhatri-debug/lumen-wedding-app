@@ -667,6 +667,10 @@
         <button data-nav="playlists" class="sidebar-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium text-slate-400 hover:text-[var(--text-primary)] hover:bg-white/5 transition-all cursor-pointer">
           <i data-lucide="list-music" class="w-4 h-4"></i><span>Playlists</span>
         </button>
+        <button data-nav="djfx" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm font-medium text-slate-400 hover:text-[var(--text-primary)] hover:bg-white/5 transition-all cursor-pointer">
+          <span class="flex items-center gap-3"><i data-lucide="sliders-horizontal" class="w-4 h-4 text-cyan-400"></i><span>DJ &amp; Bass FX</span></span>
+          <span id="sidebarFxBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/35">ON</span>
+        </button>
         <button data-nav="favorites" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm font-medium text-slate-400 hover:text-[var(--text-primary)] hover:bg-white/5 transition-all cursor-pointer">
           <span class="flex items-center gap-3"><i data-lucide="heart" class="w-4 h-4"></i><span>Favorites</span></span>
           <span id="sidebarFavCount" class="text-[11px] px-2 py-0.5 rounded-full bg-white/5 text-slate-400">0</span>
@@ -806,6 +810,7 @@
           <button data-nav="albums" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Albums</button>
           <button data-nav="artists" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Artists</button>
           <button data-nav="playlists" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Playlists</button>
+          <button data-nav="djfx" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer inline-flex items-center gap-1"><i data-lucide="sliders-horizontal" class="w-3 h-3 text-cyan-400"></i><span>DJ FX</span></button>
           <button data-nav="favorites" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Favorites</button>
           <button data-nav="recent" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Recent</button>
           <button data-nav="mostplayed" class="mobile-pill-btn shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold surface-card cursor-pointer">Most Played</button>
@@ -2167,23 +2172,110 @@
         selectionMode: false,
         selectedTrackIds: new Set(),
         currentViewTrackIds: [],
-        isBulkDeleting: false
+        isBulkDeleting: false,
+        // Real 10-slider Web Audio DJ & Bass FX state
+        fx: {
+          enabled: true,
+          preservesPitch: true,
+          master: 100,    // 0..150 (%)
+          subBass: 0,     // -12..18 (dB @ 60 Hz)
+          punchBass: 0,   // -12..15 (dB @ 140 Hz)
+          lowMid: 0,      // -12..12 (dB @ 400 Hz)
+          mid: 0,         // -12..12 (dB @ 1200 Hz)
+          presence: 0,    // -12..12 (dB @ 3500 Hz)
+          treble: 0,      // -12..15 (dB @ 10000 Hz)
+          speed: 1.0,     // 0.75..1.35 (x)
+          reverb: 0,      // 0..100 (%)
+          delay: 0        // 0..100 (%)
+        },
+        activeFxPreset: 'flat'
       };
       let suppressNextSelectClick = false;
 
+      const DEFAULT_FX = Object.freeze({
+        enabled: true,
+        preservesPitch: true,
+        master: 100,
+        subBass: 0,
+        punchBass: 0,
+        lowMid: 0,
+        mid: 0,
+        presence: 0,
+        treble: 0,
+        speed: 1.0,
+        reverb: 0,
+        delay: 0
+      });
+
+      const FX_PRESETS = {
+        flat: {
+          label: 'Flat',
+          values: { master: 100, subBass: 0, punchBass: 0, lowMid: 0, mid: 0, presence: 0, treble: 0, speed: 1.0, reverb: 0, delay: 0, preservesPitch: true }
+        },
+        weddingBass: {
+          label: 'Wedding Bass',
+          values: { master: 112, subBass: 11, punchBass: 8, lowMid: 1, mid: 0, presence: 3, treble: 5, speed: 1.0, reverb: 12, delay: 0, preservesPitch: true }
+        },
+        clubDj: {
+          label: 'Club DJ',
+          values: { master: 118, subBass: 14, punchBass: 10, lowMid: -2, mid: -1, presence: 4, treble: 7, speed: 1.04, reverb: 22, delay: 18, preservesPitch: true }
+        },
+        slowedReverb: {
+          label: 'Slowed + Reverb',
+          values: { master: 105, subBass: 6, punchBass: 4, lowMid: 2, mid: 0, presence: -1, treble: -2, speed: 0.86, reverb: 58, delay: 22, preservesPitch: false }
+        },
+        vocalClear: {
+          label: 'Vocal Clear',
+          values: { master: 108, subBass: -2, punchBass: 0, lowMid: -2, mid: 5, presence: 6, treble: 4, speed: 1.0, reverb: 8, delay: 0, preservesPitch: true }
+        },
+        partyLoud: {
+          label: 'Party Loud',
+          values: { master: 138, subBass: 12, punchBass: 9, lowMid: 2, mid: 3, presence: 5, treble: 7, speed: 1.02, reverb: 18, delay: 12, preservesPitch: true }
+        }
+      };
+
+      const FX_SLIDERS = [
+        { key: 'master',    label: 'Master Boost',     sub: 'Extra output loudness',      min: 0,    max: 150,  step: 1,    fmt: v => `${Math.round(v)}%`, icon: 'volume-2', accent: '#06B6D4' },
+        { key: 'subBass',   label: 'Deep Sub-Bass',    sub: '60 Hz chest-thump punch',    min: -12,  max: 18,   step: 0.5,  fmt: v => `${v > 0 ? '+' : ''}${Number(v).toFixed(1).replace(/\.0$/, '')} dB`, icon: 'speaker', accent: '#8B5CF6' },
+        { key: 'punchBass', label: 'Punchy Bass',      sub: '140 Hz DJ kick & dhol',      min: -12,  max: 15,   step: 0.5,  fmt: v => `${v > 0 ? '+' : ''}${Number(v).toFixed(1).replace(/\.0$/, '')} dB`, icon: 'disc-3', accent: '#A855F7' },
+        { key: 'lowMid',    label: 'Low-Mid Warmth',   sub: '400 Hz body & fullness',     min: -12,  max: 12,   step: 0.5,  fmt: v => `${v > 0 ? '+' : ''}${Number(v).toFixed(1).replace(/\.0$/, '')} dB`, icon: 'waves', accent: '#6366F1' },
+        { key: 'mid',       label: 'Vocals / Mid',     sub: '1.2 kHz singer clarity',     min: -12,  max: 12,   step: 0.5,  fmt: v => `${v > 0 ? '+' : ''}${Number(v).toFixed(1).replace(/\.0$/, '')} dB`, icon: 'mic-2', accent: '#3B82F6' },
+        { key: 'presence',  label: 'Presence / Crisp', sub: '3.5 kHz vocal edge & snap',  min: -12,  max: 12,   step: 0.5,  fmt: v => `${v > 0 ? '+' : ''}${Number(v).toFixed(1).replace(/\.0$/, '')} dB`, icon: 'sparkles', accent: '#0EA5E9' },
+        { key: 'treble',    label: 'Treble / Sparkle', sub: '10 kHz air & hi-hats',       min: -12,  max: 15,   step: 0.5,  fmt: v => `${v > 0 ? '+' : ''}${Number(v).toFixed(1).replace(/\.0$/, '')} dB`, icon: 'sun', accent: '#22D3EE' },
+        { key: 'speed',     label: 'DJ Speed / Tempo', sub: 'Slow-mo or fast club remix', min: 0.75, max: 1.35, step: 0.01, fmt: v => `${Number(v).toFixed(2)}x`, icon: 'gauge', accent: '#EC4899' },
+        { key: 'reverb',    label: 'Hall 3D Reverb',   sub: 'Wedding hall spacious echo', min: 0,    max: 100,  step: 1,    fmt: v => `${Math.round(v)}%`, icon: 'radio', accent: '#10B981' },
+        { key: 'delay',     label: 'DJ Remix Echo',    sub: 'Rhythmic club bounce delay', min: 0,    max: 100,  step: 1,    fmt: v => `${Math.round(v)}%`, icon: 'repeat', accent: '#F59E0B' }
+      ];
+
       // =========================================================================
-      // 7. WEB AUDIO API VISUALIZER
+      // 7. WEB AUDIO API DSP ENGINE (10-SLIDER DJ & BASS FX + VISUALIZER)
       // =========================================================================
       const audioEl = document.getElementById('audioEngine');
       let audioCtx = null;
       let analyser = null;
       let sourceNode = null;
+      let fxNodes = null;
       let freqData = null;
       let vizRafId = null;
+
+      function createImpulseBuffer(ctx, durationSec = 1.25, decay = 2.6) {
+        const rate = ctx.sampleRate;
+        const length = Math.max(1, Math.floor(rate * durationSec));
+        const impulse = ctx.createBuffer(2, length, rate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = impulse.getChannelData(ch);
+          for (let i = 0; i < length; i++) {
+            const env = Math.pow(1 - i / length, decay);
+            data[i] = (Math.random() * 2 - 1) * env;
+          }
+        }
+        return impulse;
+      }
 
       function initWebAudioVisualizer() {
         if (audioCtx) {
           if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+          applyFxToAudioGraph();
           return;
         }
         try {
@@ -2194,13 +2286,159 @@
           analyser.fftSize = 128;
           analyser.smoothingTimeConstant = 0.82;
           sourceNode = audioCtx.createMediaElementSource(audioEl);
-          sourceNode.connect(analyser);
+
+          // Real 6-band EQ chain
+          const subBass = audioCtx.createBiquadFilter();
+          subBass.type = 'lowshelf';
+          subBass.frequency.value = 60;
+
+          const punchBass = audioCtx.createBiquadFilter();
+          punchBass.type = 'peaking';
+          punchBass.frequency.value = 140;
+          punchBass.Q.value = 1.1;
+
+          const lowMid = audioCtx.createBiquadFilter();
+          lowMid.type = 'peaking';
+          lowMid.frequency.value = 400;
+          lowMid.Q.value = 1.0;
+
+          const mid = audioCtx.createBiquadFilter();
+          mid.type = 'peaking';
+          mid.frequency.value = 1200;
+          mid.Q.value = 1.0;
+
+          const presence = audioCtx.createBiquadFilter();
+          presence.type = 'peaking';
+          presence.frequency.value = 3500;
+          presence.Q.value = 1.1;
+
+          const treble = audioCtx.createBiquadFilter();
+          treble.type = 'highshelf';
+          treble.frequency.value = 10000;
+
+          // Parallel DJ Hall Reverb (ConvolverNode)
+          const reverbConvolver = audioCtx.createConvolver();
+          reverbConvolver.buffer = createImpulseBuffer(audioCtx, 1.25, 2.6);
+          const reverbWet = audioCtx.createGain();
+          reverbWet.gain.value = 0;
+
+          // Parallel DJ Echo / Delay (DelayNode + Feedback)
+          const delayNode = audioCtx.createDelay(1.0);
+          delayNode.delayTime.value = 0.28;
+          const delayFeedback = audioCtx.createGain();
+          delayFeedback.gain.value = 0.36;
+          const delayFilter = audioCtx.createBiquadFilter();
+          delayFilter.type = 'lowpass';
+          delayFilter.frequency.value = 3600;
+          const delayWet = audioCtx.createGain();
+          delayWet.gain.value = 0;
+
+          // Dry + Master + Anti-clipping Limiter
+          const dryGain = audioCtx.createGain();
+          dryGain.gain.value = 1;
+          const masterGain = audioCtx.createGain();
+          masterGain.gain.value = 1;
+          const limiter = audioCtx.createDynamicsCompressor();
+          limiter.threshold.value = -2.5;
+          limiter.knee.value = 12;
+          limiter.ratio.value = 10;
+          limiter.attack.value = 0.004;
+          limiter.release.value = 0.14;
+
+          // Wire EQ series
+          sourceNode.connect(subBass);
+          subBass.connect(punchBass);
+          punchBass.connect(lowMid);
+          lowMid.connect(mid);
+          mid.connect(presence);
+          presence.connect(treble);
+
+          // Split to Dry, Reverb, and Echo buses -> Master -> Limiter -> Analyser -> Speakers
+          treble.connect(dryGain);
+          dryGain.connect(masterGain);
+
+          treble.connect(reverbConvolver);
+          reverbConvolver.connect(reverbWet);
+          reverbWet.connect(masterGain);
+
+          treble.connect(delayNode);
+          delayNode.connect(delayFilter);
+          delayFilter.connect(delayFeedback);
+          delayFeedback.connect(delayNode);
+          delayFilter.connect(delayWet);
+          delayWet.connect(masterGain);
+
+          masterGain.connect(limiter);
+          limiter.connect(analyser);
           analyser.connect(audioCtx.destination);
+
+          fxNodes = { subBass, punchBass, lowMid, mid, presence, treble, reverbWet, delayWet, delayFeedback, dryGain, masterGain };
           freqData = new Uint8Array(analyser.frequencyBinCount);
+          applyFxToAudioGraph();
           startVisualizerLoop();
         } catch {
           // Safe fallback if browser blocks MediaElementSource
         }
+      }
+
+      function isFxModified() {
+        const fx = state.fx || DEFAULT_FX;
+        return Boolean(
+          fx.enabled && (
+            Math.abs(fx.master - 100) > 0.5 ||
+            Math.abs(fx.subBass) > 0.01 ||
+            Math.abs(fx.punchBass) > 0.01 ||
+            Math.abs(fx.lowMid) > 0.01 ||
+            Math.abs(fx.mid) > 0.01 ||
+            Math.abs(fx.presence) > 0.01 ||
+            Math.abs(fx.treble) > 0.01 ||
+            Math.abs(fx.speed - 1) > 0.005 ||
+            fx.reverb > 0 ||
+            fx.delay > 0
+          )
+        );
+      }
+
+      function updateSidebarFxBadge() {
+        const badge = document.getElementById('sidebarFxBadge');
+        if (!badge) return;
+        badge.classList.toggle('hidden', !isFxModified());
+      }
+
+      function applyFxToAudioGraph() {
+        const fx = state.fx || DEFAULT_FX;
+        const on = Boolean(fx.enabled);
+
+        // Speed / Tempo always applies directly on HTML5 audio element (even without AudioContext)
+        const targetSpeed = on ? Math.max(0.75, Math.min(1.35, Number(fx.speed) || 1)) : 1.0;
+        try {
+          if ('preservesPitch' in audioEl) audioEl.preservesPitch = Boolean(fx.preservesPitch);
+          if ('webkitPreservesPitch' in audioEl) audioEl.webkitPreservesPitch = Boolean(fx.preservesPitch);
+          if ('mozPreservesPitch' in audioEl) audioEl.mozPreservesPitch = Boolean(fx.preservesPitch);
+          audioEl.playbackRate = targetSpeed;
+        } catch {}
+
+        updateSidebarFxBadge();
+
+        if (!audioCtx || !fxNodes) return;
+        const t = audioCtx.currentTime;
+        const smooth = 0.025;
+        const revNorm = on ? Math.max(0, Math.min(1, (Number(fx.reverb) || 0) / 100)) : 0;
+        const delNorm = on ? Math.max(0, Math.min(1, (Number(fx.delay) || 0) / 100)) : 0;
+        const masterNorm = on ? Math.max(0, Math.min(1.5, (Number(fx.master) ?? 100) / 100)) : 1.0;
+
+        fxNodes.subBass.gain.setTargetAtTime(on ? Number(fx.subBass) || 0 : 0, t, smooth);
+        fxNodes.punchBass.gain.setTargetAtTime(on ? Number(fx.punchBass) || 0 : 0, t, smooth);
+        fxNodes.lowMid.gain.setTargetAtTime(on ? Number(fx.lowMid) || 0 : 0, t, smooth);
+        fxNodes.mid.gain.setTargetAtTime(on ? Number(fx.mid) || 0 : 0, t, smooth);
+        fxNodes.presence.gain.setTargetAtTime(on ? Number(fx.presence) || 0 : 0, t, smooth);
+        fxNodes.treble.gain.setTargetAtTime(on ? Number(fx.treble) || 0 : 0, t, smooth);
+        fxNodes.reverbWet.gain.setTargetAtTime(revNorm * 0.85, t, smooth);
+        fxNodes.delayWet.gain.setTargetAtTime(delNorm * 0.58, t, smooth);
+        fxNodes.delayFeedback.gain.setTargetAtTime(0.22 + delNorm * 0.36, t, smooth);
+        // Gentle dry dip only when heavy reverb is pushed high so output stays clean & punchy
+        fxNodes.dryGain.gain.setTargetAtTime(1 - revNorm * 0.25, t, smooth);
+        fxNodes.masterGain.gain.setTargetAtTime(masterNorm, t, smooth);
       }
 
       function drawBarsOnCanvas(canvas, data, barCount) {
@@ -2278,6 +2516,8 @@
           visualizerEnabled: state.visualizerEnabled,
           autoOfflineSave: state.autoOfflineSave,
           autoOfflineDefaultV2: true,
+          fx: state.fx,
+          activeFxPreset: state.activeFxPreset,
           theme: state.theme
         };
         try { localStorage.setItem('lumen_music_prefs_v1', JSON.stringify(prefs)); } catch {}
@@ -2354,6 +2594,12 @@
           } else {
             state.autoOfflineSave = true;
           }
+          if (prefs.fx && typeof prefs.fx === 'object') {
+            state.fx = { ...DEFAULT_FX, ...prefs.fx };
+          }
+          if (typeof prefs.activeFxPreset === 'string' && FX_PRESETS[prefs.activeFxPreset]) {
+            state.activeFxPreset = prefs.activeFxPreset;
+          }
           if (prefs.theme) state.theme = prefs.theme;
           if (prefs.currentTrackId && getTrackById(prefs.currentTrackId)) {
             state.currentTrackId = prefs.currentTrackId;
@@ -2363,6 +2609,7 @@
         applyTheme(state.theme);
         audioEl.volume = state.volume;
         document.getElementById('volumeSlider').value = state.volume;
+        applyFxToAudioGraph();
 
         // Default queue = playable tracks
         const playable = state.tracks.filter(t => t.sourceType === 'local' || t.sourceType === 'cloud' || t.sourceType === 'original');
@@ -2672,10 +2919,11 @@
         }
         if (valid.length === 0) return;
 
-        // Enforce maximum 10 songs per upload batch with clear top popup
+        // If more than 25 songs are selected, upload the first 25 and notify clearly at the top
+        let batch = valid;
         if (!attachToTrackId && valid.length > MAX_UPLOAD_BATCH) {
-          showToast(`Please select up to ${MAX_UPLOAD_BATCH} songs at a time! (You selected ${valid.length})`, 'warning', 5200);
-          return;
+          batch = valid.slice(0, MAX_UPLOAD_BATCH);
+          showToast(`Upload up to ${MAX_UPLOAD_BATCH} songs at a time! Uploading the first ${MAX_UPLOAD_BATCH} of ${valid.length} selected.`, 'warning', 5500);
         }
 
         if (isUploadingBatch) {
@@ -2733,7 +2981,6 @@
                 ? `Linked "${file.name}" to "${target.title}" in the shared library!`
                 : `Linked "${file.name}" to "${target.title}" on this device.`, record.cloudPath ? 'success' : 'info');
               renderCurrentView();
-              playTrackById(target.id);
             } finally {
               isUploadingBatch = false;
             }
@@ -2746,12 +2993,11 @@
         let sharedCount = 0;
         let skippedCount = 0;
         let failedCloudCount = 0;
-        let firstNewId = null;
-        const total = valid.length;
+        const total = batch.length;
 
         try {
           for (let i = 0; i < total; i++) {
-            const file = valid[i];
+            const file = batch[i];
             if (file.size <= 0 || file.size > MAX_SINGLE_UPLOAD_BYTES) {
               skippedCount++;
               showToast(`Skipped "${file.name}" (max file size is 50 MB).`, 'warning', 4500);
@@ -2815,7 +3061,6 @@
                 license: 'Imported Local Audio File'
               });
 
-              if (!firstNewId) firstNewId = id;
               importedCount++;
               if (cloudPaths) sharedCount++;
               updateSidebarCounts();
@@ -2849,9 +3094,6 @@
             msg = `Imported ${importedCount} song${importedCount > 1 ? 's' : ''} on this device only (cloud storage not configured).`;
           }
           showToast(msg, tone, 4800);
-          if (firstNewId && !state.isPlaying) {
-            playTrackById(firstNewId);
-          }
         }
       }
 
@@ -3723,6 +3965,8 @@
           renderPlaylistsView(main);
         } else if (state.currentView === 'playlist-detail') {
           renderPlaylistDetailView(main);
+        } else if (state.currentView === 'djfx') {
+          renderDjFxView(main);
         } else if (state.currentView === 'favorites') {
           renderFavoritesView(main);
         } else if (state.currentView === 'recent') {
@@ -4051,6 +4295,198 @@
             </div>
           </div>
         `;
+      }
+
+      function renderDjFxView(main) {
+        const fx = state.fx || DEFAULT_FX;
+        const activeTrack = getTrackById(state.currentTrackId);
+        main.innerHTML = `
+          <div class="animate-view space-y-5">
+            <!-- Header Card -->
+            <div class="rounded-[26px] surface-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="min-w-0">
+                <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-400 mb-1.5">
+                  <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                  <span>Live Web Audio DSP Engine</span>
+                </div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">DJ &amp; Bass FX Studio</h1>
+                <p class="text-xs sm:text-sm text-slate-400 mt-1 truncate">
+                  ${activeTrack ? `Live tuning: <strong class="text-[var(--text-primary)]">${escapeHtml(activeTrack.title)}</strong>` : 'Play any song and move sliders to hear live DJ bass, reverb & echo!'}
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  id="fxPowerToggleBtn"
+                  type="button"
+                  role="switch"
+                  aria-checked="${fx.enabled ? 'true' : 'false'}"
+                  class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-bold cursor-pointer transition-all ${fx.enabled ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-300' : 'surface-elevated border-[var(--border-subtle)] text-slate-400'}"
+                >
+                  <i data-lucide="power" class="w-3.5 h-3.5"></i>
+                  <span>${fx.enabled ? 'FX ON' : 'FX OFF'}</span>
+                </button>
+                <button
+                  id="fxPitchLockBtn"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold cursor-pointer transition-all ${fx.preservesPitch ? 'surface-elevated border-violet-500/40 text-violet-300' : 'bg-pink-500/15 border-pink-500/40 text-pink-300'}"
+                  title="Keep original voice pitch when changing speed"
+                >
+                  <i data-lucide="music-2" class="w-3.5 h-3.5"></i>
+                  <span>${fx.preservesPitch ? 'Keep Pitch' : 'Vinyl Pitch'}</span>
+                </button>
+                <button
+                  id="fxResetBtn"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full surface-elevated hover:border-rose-500/40 text-xs font-semibold text-rose-400 cursor-pointer transition-all"
+                >
+                  <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                  <span>Reset</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 1-Tap Wedding & Club DJ Presets -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              ${Object.entries(FX_PRESETS).map(([key, preset]) => {
+                const active = state.activeFxPreset === key;
+                return `<button type="button" data-fx-preset="${key}" class="shrink-0 px-4 py-2 rounded-full text-xs font-semibold border cursor-pointer transition-all whitespace-nowrap ${active ? 'lumen-btn-primary border-transparent' : 'surface-card hover:border-violet-500/40 text-[var(--text-primary)]'}">${escapeHtml(preset.label)}</button>`;
+              }).join('')}
+            </div>
+
+            <!-- 10 Real Live FX Sliders Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              ${FX_SLIDERS.map((s, idx) => {
+                const val = Number(fx[s.key] ?? DEFAULT_FX[s.key]);
+                return `
+                  <div class="rounded-2xl surface-card p-4 space-y-3 border transition-all ${!fx.enabled ? 'opacity-60' : ''}">
+                    <div class="flex items-center justify-between gap-3">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background: ${s.accent}22; border: 1px solid ${s.accent}44; color: ${s.accent};">
+                          <i data-lucide="${s.icon}" class="w-4 h-4"></i>
+                        </div>
+                        <div class="min-w-0">
+                          <div class="text-sm font-bold truncate">${idx + 1}. ${escapeHtml(s.label)}</div>
+                          <div class="text-[11px] text-slate-400 truncate">${escapeHtml(s.sub)}</div>
+                        </div>
+                      </div>
+                      <span id="fxVal-${s.key}" class="text-xs font-bold tabular-nums px-2.5 py-1 rounded-full shrink-0" style="background: ${s.accent}1f; color: ${s.accent}; border: 1px solid ${s.accent}40;">${s.fmt(val)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="${s.min}"
+                      max="${s.max}"
+                      step="${s.step}"
+                      value="${val}"
+                      data-fx-slider="${s.key}"
+                      aria-label="${escapeHtml(s.label)}"
+                      class="w-full lumen-range"
+                    />
+                    <div class="flex justify-between text-[10px] text-slate-500 font-medium tabular-nums">
+                      <span>${s.fmt(s.min)}</span>
+                      <button type="button" data-fx-zero="${s.key}" class="hover:text-cyan-400 cursor-pointer transition-colors">Default (${s.fmt(DEFAULT_FX[s.key])})</button>
+                      <span>${s.fmt(s.max)}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="rounded-2xl surface-elevated p-3.5 text-xs text-slate-400 flex items-start gap-2.5">
+              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+              <span>Built-in anti-clipping <strong>Limiter</strong> active — high DJ bass &amp; master boost stays punchy without distorting phone speakers. Settings save automatically on this device.</span>
+            </div>
+          </div>
+        `;
+
+        // Wire live slider controls (real-time DSP with zero re-render lag)
+        const sliderMetaByKey = Object.fromEntries(FX_SLIDERS.map(s => [s.key, s]));
+        main.querySelectorAll('[data-fx-slider]').forEach(inp => {
+          inp.addEventListener('input', () => {
+            const key = inp.dataset.fxSlider;
+            const meta = sliderMetaByKey[key];
+            if (!meta) return;
+            const num = Number(inp.value);
+            state.fx[key] = num;
+            state.activeFxPreset = '';
+            const valEl = document.getElementById(`fxVal-${key}`);
+            if (valEl) valEl.textContent = meta.fmt(num);
+            initWebAudioVisualizer();
+            applyFxToAudioGraph();
+          });
+          inp.addEventListener('change', () => {
+            savePreferences();
+          });
+        });
+
+        main.querySelectorAll('[data-fx-zero]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.fxZero;
+            const meta = sliderMetaByKey[key];
+            if (!meta) return;
+            state.fx[key] = DEFAULT_FX[key];
+            state.activeFxPreset = '';
+            const inp = main.querySelector(`[data-fx-slider="${key}"]`);
+            if (inp) inp.value = DEFAULT_FX[key];
+            const valEl = document.getElementById(`fxVal-${key}`);
+            if (valEl) valEl.textContent = meta.fmt(DEFAULT_FX[key]);
+            initWebAudioVisualizer();
+            applyFxToAudioGraph();
+            savePreferences();
+          });
+        });
+
+        main.querySelectorAll('[data-fx-preset]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const presetKey = btn.dataset.fxPreset;
+            const preset = FX_PRESETS[presetKey];
+            if (!preset) return;
+            state.fx = { ...state.fx, ...preset.values, enabled: true };
+            state.activeFxPreset = presetKey;
+            initWebAudioVisualizer();
+            applyFxToAudioGraph();
+            savePreferences();
+            renderDjFxView(main);
+            if (window.lucide) lucide.createIcons({ nodes: [main] });
+            showToast(`${preset.label} preset applied!`, 'success', 2000);
+          });
+        });
+
+        const powerBtn = document.getElementById('fxPowerToggleBtn');
+        if (powerBtn) {
+          powerBtn.addEventListener('click', () => {
+            state.fx.enabled = !state.fx.enabled;
+            initWebAudioVisualizer();
+            applyFxToAudioGraph();
+            savePreferences();
+            renderDjFxView(main);
+            if (window.lucide) lucide.createIcons({ nodes: [main] });
+            showToast(`DJ & Bass FX ${state.fx.enabled ? 'enabled' : 'bypassed (clean original)'}`, 'info', 2000);
+          });
+        }
+
+        const pitchBtn = document.getElementById('fxPitchLockBtn');
+        if (pitchBtn) {
+          pitchBtn.addEventListener('click', () => {
+            state.fx.preservesPitch = !state.fx.preservesPitch;
+            applyFxToAudioGraph();
+            savePreferences();
+            renderDjFxView(main);
+            if (window.lucide) lucide.createIcons({ nodes: [main] });
+          });
+        }
+
+        const resetBtn = document.getElementById('fxResetBtn');
+        if (resetBtn) {
+          resetBtn.addEventListener('click', () => {
+            state.fx = { ...DEFAULT_FX };
+            state.activeFxPreset = 'flat';
+            applyFxToAudioGraph();
+            savePreferences();
+            renderDjFxView(main);
+            if (window.lucide) lucide.createIcons({ nodes: [main] });
+            showToast('All 10 DJ & Bass sliders reset to default.', 'info', 2200);
+          });
+        }
       }
 
       function renderPlaylistsView(container) {
