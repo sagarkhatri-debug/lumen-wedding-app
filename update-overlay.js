@@ -1,13 +1,14 @@
-/* LUMEN MUSIC — Luxurious Auto-Update Waiting Screen (shared by index.html & player.html) */
+/* LUMEN MUSIC — Luxurious Auto-Update Waiting Screen (zero-flicker, waits for full activation) */
 (function () {
   'use strict';
 
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
-  var RELOAD_GUARD_KEY = 'lumen_sw_reloaded';
+  var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
   var SESSION_TOKEN_KEY = 'lumen_lounge_token';
   var SESSION_EXP_KEY = 'lumen_lounge_exp';
-  var MIN_SHOW_MS = 1800;
-  var MAX_WAIT_MS = 18000;
+  var MIN_SHOW_MS = 1600;
+  var MAX_WAIT_MS = 35000; // Wait generously for slow mobile networks to finish full update
+  var COOLDOWN_MS = 45000; // Never flash twice right after an update completes
 
   var isShowing = false;
   var shownAt = 0;
@@ -15,6 +16,22 @@
   var safetyTimer = null;
   var redirecting = false;
   var currentProgress = 12;
+  var lastHiddenAt = 0;
+
+  function isInPostUpdateCooldown() {
+    try {
+      var ts = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || localStorage.getItem(RELOAD_GUARD_KEY) || 0);
+      return Boolean(ts && (Date.now() - ts) < COOLDOWN_MS);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function markUpdateReloadDone() {
+    var nowStr = String(Date.now());
+    try { sessionStorage.setItem(RELOAD_GUARD_KEY, nowStr); } catch (e) {}
+    try { localStorage.setItem(RELOAD_GUARD_KEY, nowStr); } catch (e) {}
+  }
 
   function hasValidSession() {
     var token = '';
@@ -48,7 +65,7 @@
       '              linear-gradient(160deg, #07060d 0%, #0d0b1a 48%, #070913 100%);',
       '  color: #f8fafc;',
       '  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;',
-      '  opacity: 0; pointer-events: none; transition: opacity 0.35s ease;',
+      '  opacity: 0; pointer-events: none; transition: opacity 0.3s ease;',
       '}',
       '#' + OVERLAY_ID + '.is-visible { opacity: 1; pointer-events: auto; }',
       '#' + OVERLAY_ID + ' .lumen-upd-card {',
@@ -57,7 +74,7 @@
       '  background: linear-gradient(180deg, rgba(255,255,255,0.065) 0%, rgba(255,255,255,0.025) 100%);',
       '  border: 1px solid rgba(251,191,36,0.26);',
       '  box-shadow: 0 30px 90px rgba(0,0,0,0.68), inset 0 1px 0 rgba(255,255,255,0.14);',
-      '  animation: lumenFloatIn 0.45s cubic-bezier(0.22,1,0.36,1) both;',
+      '  animation: lumenFloatIn 0.4s cubic-bezier(0.22,1,0.36,1) both;',
       '}',
       '#' + OVERLAY_ID + ' .lumen-upd-card::before {',
       '  content: ""; position: absolute; left: 18%; right: 18%; top: 0; height: 2px;',
@@ -161,7 +178,7 @@
       '  <h2 class="lumen-upd-title">Upgrading Your Experience</h2>',
       '  <p class="lumen-upd-status" id="lumenUpdStatus">Preparing the latest studio update...</p>',
       '  <div class="lumen-upd-track"><div class="lumen-upd-fill" id="lumenUpdFill"></div></div>',
-      '  <div class="lumen-upd-meta"><span id="lumenUpdHint">Please stay for a moment</span><span id="lumenUpdPct">12%</span></div>',
+      '  <div class="lumen-upd-meta"><span id="lumenUpdHint">Please stay until complete</span><span id="lumenUpdPct">12%</span></div>',
       '  <p class="lumen-upd-safe">Your songs, playlists &amp; offline library stay 100% safe.<br>Unlocked devices return directly without the lock screen.</p>',
       '</div>'
     ].join('');
@@ -192,18 +209,19 @@
     shownAt = Date.now();
     var el = ensureOverlay();
     requestAnimationFrame(function () { el.classList.add('is-visible'); });
-    setStatus(initialStatus || 'New update detected — installing now...', 16, 'Updating smoothly');
+    setStatus(initialStatus || 'New update detected — installing now...', 15, 'Updating smoothly');
 
     clearInterval(progressTimer);
     progressTimer = setInterval(function () {
+      if (redirecting) return;
       if (currentProgress < 42) {
-        setStatus('Downloading fresh studio assets...', currentProgress + 6, 'Syncing files');
+        setStatus('Downloading fresh studio assets...', currentProgress + 5, 'Syncing files');
       } else if (currentProgress < 72) {
-        setStatus('Polishing interface & audio engine...', currentProgress + 5, 'Almost ready');
+        setStatus('Polishing interface & audio engine...', currentProgress + 4, 'Almost ready');
       } else if (currentProgress < 92) {
-        setStatus('Finalizing update...', currentProgress + 2, 'Just a second');
+        setStatus('Waiting for update to finish loading...', currentProgress + 1.5, 'Do not close');
       }
-    }, 450);
+    }, 550);
 
     clearTimeout(safetyTimer);
     safetyTimer = setTimeout(function () {
@@ -216,6 +234,7 @@
     redirecting = true;
     clearInterval(progressTimer);
     clearTimeout(safetyTimer);
+    markUpdateReloadDone();
 
     var unlocked = hasValidSession();
     setStatus(
@@ -225,10 +244,9 @@
     );
 
     var elapsed = Date.now() - shownAt;
-    var waitMore = Math.max(350, MIN_SHOW_MS - elapsed);
+    var waitMore = Math.max(450, MIN_SHOW_MS - elapsed);
 
     setTimeout(function () {
-      try { sessionStorage.setItem(RELOAD_GUARD_KEY, '1'); } catch (e) {}
       var target = unlocked ? './player.html' : './index.html';
       var isOnPlayer = /\/player\.html$/i.test(location.pathname);
       var isOnIndex = !isOnPlayer;
@@ -240,28 +258,44 @@
     }, waitMore);
   }
 
-  function askWaitingWorkerToActivate(reg) {
-    if (reg && reg.waiting) {
-      showUpdateOverlay('Installing latest Lumen Music update...');
-      try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
-    }
+  function watchInstallingWorker(worker) {
+    if (!worker) return;
+    showUpdateOverlay('Downloading latest Lumen Music update...');
+    worker.addEventListener('statechange', function () {
+      if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+        setStatus('Activating updated version...', 86, 'Switching over');
+        try { worker.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+      } else if (worker.state === 'activated') {
+        finishUpdateAndReturn();
+      } else if (worker.state === 'redundant' && isShowing && !redirecting) {
+        // Update failed or was superseded; remove overlay cleanly instead of getting stuck
+        clearInterval(progressTimer);
+        clearTimeout(safetyTimer);
+        var el = document.getElementById(OVERLAY_ID);
+        if (el) {
+          el.classList.remove('is-visible');
+          setTimeout(function () { try { el.remove(); } catch (e) {} }, 320);
+        }
+        isShowing = false;
+      }
+    });
   }
 
   function watchRegistration(reg) {
     if (!reg) return;
-    askWaitingWorkerToActivate(reg);
+    if (reg.waiting && navigator.serviceWorker.controller && !isInPostUpdateCooldown()) {
+      showUpdateOverlay('Installing latest Lumen Music update...');
+      try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+    }
+    if (reg.installing && navigator.serviceWorker.controller && !isInPostUpdateCooldown()) {
+      watchInstallingWorker(reg.installing);
+    }
     reg.addEventListener('updatefound', function () {
       var installing = reg.installing;
       if (!installing) return;
-      // Only show full-screen updating page when a controller already exists (real update, not very first install)
-      if (!navigator.serviceWorker.controller) return;
-      showUpdateOverlay('New version found — updating Lumen Music...');
-      installing.addEventListener('statechange', function () {
-        if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-          setStatus('Activating updated version...', 88, 'Switching over');
-          try { installing.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
-        }
-      });
+      if (!navigator.serviceWorker.controller) return; // Very first install
+      if (isInPostUpdateCooldown()) return; // Prevent double-flash flicker after reload
+      watchInstallingWorker(installing);
     });
   }
 
@@ -271,39 +305,44 @@
     if (!okProto) return;
 
     var hadController = Boolean(navigator.serviceWorker.controller);
-    var alreadyReloaded = false;
-    try {
-      alreadyReloaded = sessionStorage.getItem(RELOAD_GUARD_KEY) === '1';
-      if (alreadyReloaded) sessionStorage.removeItem(RELOAD_GUARD_KEY);
-    } catch (e) {}
 
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (!hadController) return;
+      if (isInPostUpdateCooldown()) return;
       if (!isShowing) {
         showUpdateOverlay('Applying latest update...');
       }
-      finishUpdateAndReturn();
+      // Small buffer so new SW cache is completely ready before reloading
+      setTimeout(finishUpdateAndReturn, 250);
     });
 
     function checkAndRegister() {
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
         .then(function (reg) {
           watchRegistration(reg);
-          // Poll immediately when online so newly pushed updates are detected right away
-          if (navigator.onLine) {
+          // Skip immediate redundant update poll if we literally just reloaded from an update
+          if (navigator.onLine && !isInPostUpdateCooldown()) {
             reg.update().catch(function () {});
           }
           document.addEventListener('visibilitychange', function () {
-            if (document.visibilityState === 'visible' && navigator.onLine) {
+            if (document.visibilityState === 'hidden') {
+              lastHiddenAt = Date.now();
+              return;
+            }
+            if (
+              document.visibilityState === 'visible' &&
+              navigator.onLine &&
+              !isInPostUpdateCooldown() &&
+              (Date.now() - lastHiddenAt) > 30000
+            ) {
               reg.update().catch(function () {});
             }
           });
-          // Periodic lightweight update check every 90 seconds while app is open
           setInterval(function () {
-            if (navigator.onLine && !document.hidden) {
+            if (navigator.onLine && !document.hidden && !isShowing && !isInPostUpdateCooldown()) {
               reg.update().catch(function () {});
             }
-          }, 90000);
+          }, 120000);
         })
         .catch(function () {});
     }
@@ -315,7 +354,6 @@
     }
   }
 
-  // Expose optional manual preview/trigger for debugging if needed
   window.LumenUpdateScreen = {
     show: showUpdateOverlay,
     hasValidSession: hasValidSession
