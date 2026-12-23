@@ -2385,6 +2385,7 @@
         visualizerEnabled: true,
         autoOfflineSave: true,
         autoCompressUploads: true,
+        cloudDeleteEnabled: false,
         theme: 'dark',
         rightPanelOpen: true,
         // Sleep timer
@@ -3460,6 +3461,24 @@
         const track = getTrackById(trackId);
         if (!track || (track.sourceType !== 'local' && track.sourceType !== 'cloud')) return;
 
+        // Default SAFE mode: when Cloud Delete toggle is OFF, only remove offline IndexedDB copy (keep Supabase intact!)
+        if (track.sourceType === 'cloud' && !state.cloudDeleteEnabled) {
+          const hadOffline = state.localObjectUrls.has(trackId);
+          if (hadOffline) {
+            const url = state.localObjectUrls.get(trackId);
+            if (url) {
+              URL.revokeObjectURL(url);
+              state.localObjectUrls.delete(trackId);
+            }
+            await dbDelete('userTracks', trackId);
+            renderCurrentView();
+            showToast(`Removed offline copy of "${track.title}" (safe in Supabase cloud).`, 'info', 3600);
+          } else {
+            showToast(`"${track.title}" is not saved offline. Enable Cloud Delete in Settings (PIN) to delete from Supabase.`, 'warning', 4500);
+          }
+          return;
+        }
+
         if (track.sourceType === 'cloud') {
           try {
             await deleteSharedTrack(track);
@@ -3498,7 +3517,7 @@
         updateSelectionHeader();
         renderCurrentView();
         if (track.sourceType === 'cloud') notifyOtherTabs();
-        showToast(track.sourceType === 'cloud' ? `Deleted "${track.title}" from the shared library` : `Removed "${track.title}" from device storage`, 'info');
+        showToast(track.sourceType === 'cloud' ? `Deleted "${track.title}" from Supabase + offline` : `Removed "${track.title}" from device storage`, 'info');
       }
 
       async function deleteSelectedTracks(tracks, progressBtn = null) {
@@ -3507,13 +3526,33 @@
         updateSelectionHeader();
 
         const deletedIds = new Set();
+        let offlineOnlyRemoved = 0;
         let cloudDeleted = 0;
+        let skippedCloud = 0;
         let failedCount = 0;
 
         try {
           for (let i = 0; i < tracks.length; i++) {
             const track = tracks[i];
             if (progressBtn) progressBtn.textContent = `Deleting ${i + 1}/${tracks.length}...`;
+
+            // Default SAFE mode: only delete offline IndexedDB copies for cloud songs
+            if (track.sourceType === 'cloud' && !state.cloudDeleteEnabled) {
+              if (state.localObjectUrls.has(track.id)) {
+                const url = state.localObjectUrls.get(track.id);
+                if (url) {
+                  URL.revokeObjectURL(url);
+                  state.localObjectUrls.delete(track.id);
+                }
+                await dbDelete('userTracks', track.id);
+                offlineOnlyRemoved++;
+              } else {
+                skippedCloud++;
+              }
+              state.selectedTrackIds.delete(track.id);
+              continue;
+            }
+
             if (track.sourceType === 'cloud') {
               try {
                 await deleteSharedTrack(track);
@@ -3558,11 +3597,15 @@
             if (cloudDeleted > 0) notifyOtherTabs();
           }
 
-          if (failedCount === 0) {
-            state.selectionMode = false;
-            state.selectedTrackIds.clear();
+          state.selectionMode = false;
+          state.selectedTrackIds.clear();
+          if (offlineOnlyRemoved > 0 && deletedIds.size === 0 && failedCount === 0) {
+            showToast(`Removed ${offlineOnlyRemoved} offline cop${offlineOnlyRemoved === 1 ? 'y' : 'ies'} (kept safe in Supabase cloud).`, 'info', 4000);
+          } else if (skippedCloud > 0 && deletedIds.size === 0 && offlineOnlyRemoved === 0 && failedCount === 0) {
+            showToast('Cloud Delete is OFF. Enable it in Settings (PIN) to delete from Supabase.', 'warning', 4500);
+          } else if (failedCount === 0) {
             showToast(
-              `Deleted ${deletedIds.size} song${deletedIds.size === 1 ? '' : 's'}${cloudDeleted > 0 ? ' from the shared library' : ''}.`,
+              `Deleted ${deletedIds.size + offlineOnlyRemoved} song${(deletedIds.size + offlineOnlyRemoved) === 1 ? '' : 's'}${cloudDeleted > 0 ? ' from Supabase + offline' : ' offline'}.`,
               'info'
             );
           } else {
@@ -5522,6 +5565,20 @@
                       <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${state.autoCompressUploads ? 'translate-x-4' : 'translate-x-0'}"></span>
                     </span>
                   </button>
+                  <button
+                    id="settingsCloudDeleteToggle"
+                    type="button"
+                    role="switch"
+                    aria-checked="${state.cloudDeleteEnabled ? 'true' : 'false'}"
+                    class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full surface-card border ${state.cloudDeleteEnabled ? 'border-rose-500/55 bg-rose-500/15' : 'border-[var(--border-subtle)]'} text-xs font-semibold cursor-pointer transition-all"
+                    title="When OFF, Delete only removes your local offline copy. PIN required to enable Supabase delete."
+                  >
+                    <i data-lucide="${state.cloudDeleteEnabled ? 'unlock' : 'lock'}" class="w-3.5 h-3.5 ${state.cloudDeleteEnabled ? 'text-rose-400' : 'text-slate-400'}"></i>
+                    <span class="${state.cloudDeleteEnabled ? 'text-rose-300' : 'text-slate-300'} whitespace-nowrap">Cloud Delete</span>
+                    <span class="relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${state.cloudDeleteEnabled ? 'bg-gradient-to-r from-rose-500 to-orange-400' : 'bg-slate-600/70'}">
+                      <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${state.cloudDeleteEnabled ? 'translate-x-4' : 'translate-x-0'}"></span>
+                    </span>
+                  </button>
                   ${localTracks.length > 0 ? `<button id="settingsMigrateLocalBtn" class="px-3.5 py-1.5 rounded-full lumen-btn-primary text-xs font-semibold cursor-pointer">Upload ${localTracks.length} Device Song${localTracks.length === 1 ? '' : 's'} to Cloud</button>` : ''}
                 </div>
               ` : ''}
@@ -5726,6 +5783,77 @@
             settingsSaveOfflineBtn.disabled = true;
             await saveCloudTracksOffline(settingsSaveOfflineBtn, false);
             openSettingsModal();
+          });
+        }
+
+        const settingsCloudDeleteToggle = document.getElementById('settingsCloudDeleteToggle');
+        if (settingsCloudDeleteToggle) {
+          settingsCloudDeleteToggle.addEventListener('click', () => {
+            if (state.cloudDeleteEnabled) {
+              state.cloudDeleteEnabled = false;
+              showToast('Cloud Delete OFF — Delete now only removes offline copy.', 'info');
+              openSettingsModal();
+              return;
+            }
+            // Ask server-verified PIN code before allowing Supabase cloud deletion
+            openModal(`
+              <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/35 flex items-center justify-center text-rose-400">
+                    <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <h3 class="text-base font-bold leading-tight">Enable Cloud Delete</h3>
+                    <p class="text-[11px] text-slate-400">Enter PIN to allow deleting from Supabase</p>
+                  </div>
+                </div>
+                <button id="cancelDeletePinBtn" type="button" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+              <form id="deletePinForm" class="space-y-3" autocomplete="off">
+                <input
+                  id="deletePinInput"
+                  type="password"
+                  inputmode="numeric"
+                  maxlength="16"
+                  placeholder="Enter PIN code"
+                  class="w-full px-4 py-3 rounded-2xl surface-elevated text-center text-lg font-bold tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-rose-500/50"
+                  required
+                />
+                <div id="deletePinErr" class="hidden text-xs font-semibold text-rose-400 text-center"></div>
+                <div class="flex items-center justify-end gap-2 pt-1">
+                  <button id="backDeletePinBtn" type="button" class="px-4 py-2 rounded-full surface-elevated hover:bg-white/10 text-xs font-semibold cursor-pointer">Back</button>
+                  <button id="submitDeletePinBtn" type="submit" class="px-5 py-2 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer">Verify &amp; Enable</button>
+                </div>
+              </form>
+            `);
+            const pinInp = document.getElementById('deletePinInput');
+            const pinErr = document.getElementById('deletePinErr');
+            const submitBtn = document.getElementById('submitDeletePinBtn');
+            const cancelBack = () => openSettingsModal();
+            document.getElementById('cancelDeletePinBtn')?.addEventListener('click', cancelBack);
+            document.getElementById('backDeletePinBtn')?.addEventListener('click', cancelBack);
+            setTimeout(() => { if (pinInp) pinInp.focus(); }, 60);
+            document.getElementById('deletePinForm')?.addEventListener('submit', async (ev) => {
+              ev.preventDefault();
+              const pinVal = (pinInp?.value || '').trim();
+              if (!pinVal) return;
+              if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Checking...'; }
+              if (pinErr) { pinErr.classList.add('hidden'); pinErr.textContent = ''; }
+              try {
+                await lumenApi('verify-delete-pin', { pin: pinVal });
+                state.cloudDeleteEnabled = true;
+                showToast('Cloud Delete ON — Delete removes from Supabase + offline.', 'warning', 4000);
+                openSettingsModal();
+              } catch (err) {
+                if (pinErr) {
+                  pinErr.textContent = (err && err.message && !err.message.includes('Session')) ? err.message : 'Incorrect PIN code.';
+                  pinErr.classList.remove('hidden');
+                }
+                if (pinInp) { pinInp.value = ''; pinInp.focus(); }
+              } finally {
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Verify & Enable'; }
+              }
+            });
           });
         }
 
