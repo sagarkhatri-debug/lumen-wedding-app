@@ -812,7 +812,7 @@
   </div>
 
   <!-- Persistent Bottom Mini-Player -->
-  <div id="miniPlayer" class="fixed bottom-[calc(128px+env(safe-area-inset-bottom,0px))] lg:bottom-4 left-2.5 right-2.5 sm:left-4 sm:right-4 lg:left-[272px] xl:right-[336px] z-40 transition-all duration-300">
+  <div id="miniPlayer" class="fixed bottom-[calc(122px+env(safe-area-inset-bottom,0px))] lg:bottom-4 left-2.5 right-2.5 sm:left-4 sm:right-4 lg:left-[272px] xl:right-[336px] z-40 transition-all duration-300">
     <div class="max-w-5xl mx-auto glass-bar border rounded-[22px] shadow-2xl shadow-black/40 overflow-hidden">
       <!-- Thin Progress Indicator -->
       <div class="w-full h-1 bg-white/10 cursor-pointer" id="miniProgressTrack">
@@ -855,36 +855,40 @@
     </div>
   </div>
 
-  <!-- Mobile Bottom Navigation (extra bottom clearance so the floating Netlify badge never hides buttons) -->
-  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-bar border-t px-1.5 sm:px-4 pt-2 pb-[calc(60px+env(safe-area-inset-bottom,0px))] flex items-center justify-between gap-1" aria-label="Mobile navigation">
-    <button data-nav="home" class="mobile-bottom-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-medium text-slate-400 cursor-pointer whitespace-nowrap">
-      <i data-lucide="home" class="w-5 h-5 shrink-0"></i><span class="truncate">Home</span>
-    </button>
-    <button data-nav="songs" class="mobile-bottom-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-medium text-slate-400 cursor-pointer whitespace-nowrap">
-      <i data-lucide="music" class="w-5 h-5 shrink-0"></i><span class="truncate">Library</span>
-    </button>
-    <button data-nav="playlists" class="mobile-bottom-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-medium text-slate-400 cursor-pointer whitespace-nowrap">
-      <i data-lucide="list-music" class="w-5 h-5 shrink-0"></i><span class="truncate">Playlists</span>
-    </button>
-    <button data-nav="favorites" class="mobile-bottom-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-medium text-slate-400 cursor-pointer whitespace-nowrap">
-      <i data-lucide="heart" class="w-5 h-5 shrink-0"></i><span class="truncate">Favorites</span>
-    </button>
+  <!-- Mobile & Tablet Bottom Navigation with Full-Width Developer Credit Bar -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-bar border-t px-2 sm:px-4 pt-1.5 pb-[calc(10px+env(safe-area-inset-bottom,0px))] flex flex-col gap-1.5" aria-label="Mobile navigation">
+    <div class="w-full flex items-center justify-between gap-1">
+      <button data-nav="home" class="mobile-bottom-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-medium text-slate-400 cursor-pointer whitespace-nowrap">
+        <i data-lucide="home" class="w-5 h-5 shrink-0"></i><span class="truncate">Home</span>
+      </button>
+      <button data-nav="songs" class="mobile-bottom-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-medium text-slate-400 cursor-pointer whitespace-nowrap">
+        <i data-lucide="music" class="w-5 h-5 shrink-0"></i><span class="truncate">Library</span>
+      </button>
+      <button data-nav="playlists" class="mobile-bottom-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-medium text-slate-400 cursor-pointer whitespace-nowrap">
+        <i data-lucide="list-music" class="w-5 h-5 shrink-0"></i><span class="truncate">Playlists</span>
+      </button>
+      <button data-nav="favorites" class="mobile-bottom-btn flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-medium text-slate-400 cursor-pointer whitespace-nowrap">
+        <i data-lucide="heart" class="w-5 h-5 shrink-0"></i><span class="truncate">Favorites</span>
+      </button>
+    </div>
 
-    <!-- Mobile Developer Credit (bottom-left empty area next to Powered by Netlify badge) -->
+    <!-- Full-Width Mobile/Tablet Developer Credit Bar -->
     <button
       type="button"
       data-open-dev-modal
-      class="absolute left-3 bottom-[calc(11px+env(safe-area-inset-bottom,0px))] max-w-[calc(100%-175px)] flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/[0.05] hover:bg-slate-900/[0.09] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-slate-900/10 dark:border-white/10 text-left cursor-pointer transition-all"
+      class="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-900/[0.05] hover:bg-slate-900/[0.09] dark:bg-white/[0.045] dark:hover:bg-white/[0.09] border border-slate-900/10 dark:border-white/10 text-center cursor-pointer transition-all group"
       aria-label="About developer Sagar Khatri"
     >
-      <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" class="w-5 h-5 rounded-full object-cover object-top shrink-0 border border-violet-500/45 dark:border-violet-400/50" />
-      <span class="text-[9.5px] leading-[1.2] text-slate-600 dark:text-slate-400 truncate">
-        <span class="inline-flex items-center gap-0.5">Designed with
-          <span class="heart-beat text-rose-500 mx-[1px]" aria-hidden="true">
-            <svg class="w-2.5 h-2.5 fill-current" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" class="w-6 h-6 rounded-full object-cover object-top shrink-0 border border-violet-500/50 dark:border-violet-400/60 shadow-sm" />
+      <span class="text-[11px] sm:text-xs leading-tight text-slate-600 dark:text-slate-300 flex items-center justify-center gap-1 flex-wrap min-w-0">
+        <span class="inline-flex items-center gap-1 whitespace-nowrap">
+          Designed with
+          <span class="heart-beat text-rose-500" aria-hidden="true">
+            <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
           </span>
         </span>
-        <span class="block text-[10px] font-semibold text-slate-800 dark:text-slate-200 truncate">by <span class="lumen-gradient-text font-bold">Sagar Khatri</span></span>
+        <span class="opacity-45 hidden sm:inline">&bull;</span>
+        <span class="font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">Developed by <span class="lumen-gradient-text font-bold group-hover:brightness-125 transition-all">Sagar Khatri</span></span>
       </span>
     </button>
   </nav>
