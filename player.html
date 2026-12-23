@@ -3096,10 +3096,47 @@
       let isUploadingBatch = false;
       const bgCompressQueue = [];
       let isBgCompressing = false;
+      const bgCompressStats = { total: 0, done: 0, savedBytes: 0, activeTitle: '', running: false };
+
+      function updateSettingsCompressBar() {
+        const bar = document.getElementById('settingsCompressBar');
+        const label = document.getElementById('settingsCompressLabel');
+        const pctEl = document.getElementById('settingsCompressPct');
+        const subEl = document.getElementById('settingsCompressSub');
+        if (!bar && !label) return;
+        const { total, done, savedBytes, activeTitle, running } = bgCompressStats;
+        const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+        const savedMb = (savedBytes / (1024 * 1024)).toFixed(1);
+        if (bar) {
+          bar.style.width = `${running ? Math.max(8, pct) : (total > 0 ? 100 : 0)}%`;
+        }
+        if (pctEl) {
+          pctEl.textContent = running ? `${done}/${total} (${pct}%)` : (total > 0 ? `${done}/${total} Done` : 'Idle');
+          pctEl.className = `text-[11px] font-bold tabular-nums shrink-0 ${running ? 'text-cyan-400' : (total > 0 ? 'text-emerald-400' : 'text-slate-400')}`;
+        }
+        if (label) {
+          label.textContent = running
+            ? (activeTitle ? `Compressing: ${activeTitle}` : 'Compressing uploads...')
+            : (total > 0 ? 'Background compression complete' : 'Ready — compresses new uploads automatically');
+        }
+        if (subEl) {
+          subEl.textContent = running
+            ? `${bgCompressQueue.length + 1} song${bgCompressQueue.length + 1 === 1 ? '' : 's'} remaining • ${savedMb} MB saved so far`
+            : (total > 0 ? `Saved ${savedMb} MB in Supabase storage this session` : 'New songs upload fast & optimize silently in background.');
+        }
+      }
 
       function enqueueBackgroundCompress(track, sourceFile) {
         if (!track || !sourceFile || !state.autoCompressUploads) return;
+        if (!isBgCompressing && bgCompressQueue.length === 0) {
+          bgCompressStats.total = 0;
+          bgCompressStats.done = 0;
+          bgCompressStats.savedBytes = 0;
+        }
+        bgCompressStats.total += 1;
+        bgCompressStats.running = true;
         bgCompressQueue.push({ track, sourceFile });
+        updateSettingsCompressBar();
         if (!isBgCompressing) {
           setTimeout(processBackgroundCompressQueue, 1500);
         }
@@ -3113,6 +3150,8 @@
           return;
         }
         isBgCompressing = true;
+        bgCompressStats.running = true;
+        updateSettingsCompressBar();
         try {
           while (bgCompressQueue.length > 0) {
             if (isUploadingBatch) {
@@ -3122,15 +3161,29 @@
             const job = bgCompressQueue.shift();
             if (!job || !job.track || !job.sourceFile) continue;
             const { track, sourceFile } = job;
-            if (!state.tracks.some(t => t.id === track.id)) continue;
-            if (!track.cloudPath) continue;
+            if (!state.tracks.some(t => t.id === track.id) || !track.cloudPath) {
+              bgCompressStats.done += 1;
+              updateSettingsCompressBar();
+              continue;
+            }
+
+            bgCompressStats.activeTitle = track.title || 'Song';
+            updateSettingsCompressBar();
 
             try {
               const oldAudioPath = track.cloudPath;
               const result = await compressAudioFileForCloud(sourceFile, null, false);
-              if (!result.compressed || result.file.size >= sourceFile.size * 0.90) continue;
+              if (!result.compressed || result.file.size >= sourceFile.size * 0.90) {
+                bgCompressStats.done += 1;
+                updateSettingsCompressBar();
+                continue;
+              }
               // Track might have been deleted while compressing
-              if (!state.tracks.some(t => t.id === track.id)) continue;
+              if (!state.tracks.some(t => t.id === track.id)) {
+                bgCompressStats.done += 1;
+                updateSettingsCompressBar();
+                continue;
+              }
 
               const newRecord = {
                 id: track.id,
@@ -3163,6 +3216,7 @@
                   try { URL.revokeObjectURL(prevUrl); } catch {}
                 }
               }
+              bgCompressStats.savedBytes += Math.max(0, sourceFile.size - result.file.size);
               track.size = result.file.size;
               track.mimeType = 'audio/mpeg';
               track.cloudPath = cloudPaths.audioPath;
@@ -3172,11 +3226,16 @@
             } catch (err) {
               console.warn('Background compression skipped safely:', err);
             }
+            bgCompressStats.done += 1;
+            updateSettingsCompressBar();
             // Small yield between songs to keep UI completely lag-free
             await new Promise(r => setTimeout(r, 800));
           }
         } finally {
           isBgCompressing = false;
+          bgCompressStats.activeTitle = '';
+          bgCompressStats.running = bgCompressQueue.length > 0;
+          updateSettingsCompressBar();
         }
       }
 
@@ -3768,6 +3827,32 @@
           applyRowSelectionVisual(row, state.selectedTrackIds.has(row.dataset.trackRow));
         });
         updateSelectionHeader();
+      }
+
+      function renderNetworkStatusBadge() {
+        const online = navigator.onLine !== false;
+        return `
+          <button
+            type="button"
+            data-network-badge
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer transition-all shrink-0 ${online ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20' : 'bg-rose-500/15 border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20'}"
+            title="${online ? 'Connected to internet' : 'No internet connection (Offline mode)'}"
+          >
+            <i data-lucide="${online ? 'wifi' : 'wifi-off'}" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-400' : 'bg-rose-400'} shrink-0"></span>
+            <span>${online ? 'Connected' : 'Disconnected'}</span>
+          </button>
+        `;
+      }
+
+      function updateAllNetworkBadges() {
+        const online = navigator.onLine !== false;
+        document.querySelectorAll('[data-network-badge]').forEach(el => {
+          el.className = `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer transition-all shrink-0 ${online ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20' : 'bg-rose-500/15 border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20'}`;
+          el.title = online ? 'Connected to internet' : 'No internet connection (Offline mode)';
+          el.innerHTML = `<i data-lucide="${online ? 'wifi' : 'wifi-off'}" class="w-3.5 h-3.5 shrink-0"></i><span class="w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-400' : 'bg-rose-400'} shrink-0"></span><span>${online ? 'Connected' : 'Disconnected'}</span>`;
+          if (window.lucide) lucide.createIcons({ nodes: [el] });
+        });
       }
 
       function renderSelectControls(visibleTrackIds = []) {
@@ -4419,6 +4504,9 @@
                       </button>
                     ` : ''}
                   </div>
+                  <div class="mt-3 flex items-center gap-2">
+                    ${renderNetworkStatusBadge()}
+                  </div>
                 </div>
                 <div class="hidden sm:grid grid-cols-2 gap-3 shrink-0 w-44">
                   ${(featured.length > 0 ? featured : GENERATED_COVERS.map((c, i) => ({ cover: c, title: 'Add Music', id: '' }))).slice(0, 4).map(t => `
@@ -4509,10 +4597,12 @@
               </div>
             </div>
 
-            <!-- Sort Toolbar -->
-            ${state.tracks.length > 0 ? `
-              <div class="flex items-center justify-end gap-2">
-                <span class="text-xs text-slate-400">Sort:</span>
+            <!-- Sort & Network Status Toolbar -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>${renderNetworkStatusBadge()}</div>
+              ${state.tracks.length > 0 ? `
+                <div class="flex items-center gap-2">
+                  <span class="text-xs text-slate-400">Sort:</span>
                 <select id="sortSelect" class="surface-elevated rounded-full px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-violet-500/40 cursor-pointer">
                   <option value="recent" ${state.sortBy === 'recent' ? 'selected' : ''}>Recently Added</option>
                   <option value="alpha" ${state.sortBy === 'alpha' ? 'selected' : ''}>Alphabetical (Aâ€“Z)</option>
@@ -4521,6 +4611,7 @@
                 </select>
               </div>
             ` : ''}
+            </div>
 
             <!-- Track List -->
             ${tracks.length === 0 ? `
@@ -5644,6 +5735,55 @@
               </button>
             </div>
 
+            ${(() => {
+              const cloudLimitBytes = 1024 * 1024 * 1024; // Supabase free tier: 1 GB
+              const cloudUsedBytes = sharedTracks.reduce((sum, t) => sum + (Number(t.size) || 0), 0);
+              const cloudFreeBytes = Math.max(0, cloudLimitBytes - cloudUsedBytes);
+              const cloudPct = Math.min(100, (cloudUsedBytes / cloudLimitBytes) * 100);
+              const barColor = cloudPct >= 90
+                ? 'from-rose-500 to-orange-500'
+                : cloudPct >= 70
+                  ? 'from-amber-400 to-orange-500'
+                  : 'from-violet-500 via-blue-500 to-cyan-400';
+              const usedMb = (cloudUsedBytes / (1024 * 1024)).toFixed(1);
+              const freeMb = (cloudFreeBytes / (1024 * 1024)).toFixed(1);
+              return `
+                <div class="p-4 rounded-2xl surface-elevated space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="text-sm font-semibold flex items-center gap-1.5">
+                      <i data-lucide="hard-drive" class="w-4 h-4 text-cyan-400"></i>
+                      <span>Supabase Cloud Storage</span>
+                    </div>
+                    <span class="text-xs font-bold tabular-nums ${cloudPct >= 90 ? 'text-rose-400' : cloudPct >= 70 ? 'text-amber-400' : 'text-cyan-400'}">${cloudPct.toFixed(1)}% used</span>
+                  </div>
+                  <div class="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+                    <div class="h-full rounded-full bg-gradient-to-r ${barColor} transition-all duration-300" style="width: ${Math.max(cloudUsedBytes > 0 ? 1.5 : 0, cloudPct).toFixed(2)}%"></div>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-400 tabular-nums">
+                    <span>Used: <strong class="text-[var(--text-primary)]">${usedMb} MB</strong> (${sharedTracks.length} songs)</span>
+                    <span>Free: <strong class="text-emerald-400">${freeMb} MB</strong> / 1,024 MB</span>
+                  </div>
+                </div>
+              `;
+            })()}
+
+            <div class="p-4 rounded-2xl surface-elevated space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                  <i data-lucide="cpu" class="w-4 h-4 text-violet-400 shrink-0"></i>
+                  <span class="truncate">Background Compression</span>
+                </div>
+                <span id="settingsCompressPct" class="text-[11px] font-bold tabular-nums text-slate-400 shrink-0">Idle</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                <div id="settingsCompressBar" class="h-full rounded-full bg-gradient-to-r from-violet-500 via-blue-500 to-cyan-400 transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <div class="flex flex-col gap-0.5 text-[11px] text-slate-400">
+                <span id="settingsCompressLabel" class="truncate text-[var(--text-primary)] font-medium">Ready</span>
+                <span id="settingsCompressSub">New songs upload fast &amp; optimize silently in background.</span>
+              </div>
+            </div>
+
             <div class="text-[11px] text-slate-500 leading-relaxed">
               <strong>Storage:</strong> Songs upload to the shared cloud library when configured and are also kept in this device's IndexedDB for offline playback.
             </div>
@@ -5696,6 +5836,7 @@
         }
 
         const settingsLockAppBtn = document.getElementById('settingsLockAppBtn');
+        updateSettingsCompressBar();
         if (settingsLockAppBtn) {
           settingsLockAppBtn.addEventListener('click', () => {
             clearLoungeSession('locked');
@@ -6208,6 +6349,15 @@
             }
             return;
           }
+          if (e.target.closest('[data-network-badge]')) {
+            if (navigator.onLine !== false) {
+              showToast('Connected — internet access active!', 'success', 2600);
+              if (isCloudConfigured()) syncSharedLibrary(false);
+            } else {
+              showToast('Disconnected — playing saved offline songs.', 'error', 3200);
+            }
+            return;
+          }
           if (e.target.closest('[data-find-duplicates]')) {
             openDuplicateSongsModal(null);
             return;
@@ -6527,9 +6677,15 @@
           }
         });
         window.addEventListener('online', () => {
+          updateAllNetworkBadges();
+          showToast('Connected — internet access restored!', 'success', 3200);
           if (isCloudConfigured()) {
             syncSharedLibrary(false);
           }
+        });
+        window.addEventListener('offline', () => {
+          updateAllNetworkBadges();
+          showToast('Disconnected — no internet access. Playing offline songs.', 'error', 4200);
         });
         if (syncChannel) {
           syncChannel.addEventListener('message', (event) => {
