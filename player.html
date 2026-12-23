@@ -602,13 +602,13 @@
       <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-violet-500/20 text-violet-300 flex items-center justify-center">
         <i data-lucide="upload-cloud" class="w-8 h-8"></i>
       </div>
-      <h3 class="text-xl font-bold text-white">Drop Audio Files to Import</h3>
-      <p class="text-sm text-slate-400 mt-2">MP3, M4A, AAC, WAV, OGG, or FLAC. Saved to the shared cloud library when configured; otherwise saved on this device.</p>
+      <h3 class="text-xl font-bold text-white">Drop Audio or Video Songs</h3>
+      <p class="text-sm text-slate-400 mt-2">MP3, M4A, AAC, WAV, OGG, FLAC, or MP4/MOV video songs (max 20 MB — auto-converted &amp; compressed to MP3).</p>
     </div>
   </div>
 
   <!-- Hidden Native File Inputs -->
-  <input type="file" id="audioFileInput" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.webm" class="hidden" />
+  <input type="file" id="audioFileInput" multiple accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.webm,.mp4,.mov,.mkv,.m4v,.avi" class="hidden" />
   <input type="file" id="attachSingleAudioInput" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.webm" class="hidden" />
   <input type="file" id="playlistCoverInput" accept="image/*" class="hidden" />
 
@@ -1576,10 +1576,10 @@
         return out;
       }
 
-      async function compressAudioFileForCloud(file, onProgress = null) {
-        if (!file || !state.autoCompressUploads) return { file, compressed: false, originalSize: file ? file.size : 0 };
-        // Already tiny (< 1.2 MB) — skip compression to keep quality & save CPU
-        if (file.size < 1.2 * 1024 * 1024) {
+      async function compressAudioFileForCloud(file, onProgress = null, forceConvert = false) {
+        if (!file || (!forceConvert && !state.autoCompressUploads)) return { file, compressed: false, originalSize: file ? file.size : 0 };
+        // Already tiny (< 1.2 MB) — skip compression unless forcing video -> audio conversion
+        if (!forceConvert && file.size < 1.2 * 1024 * 1024) {
           return { file, compressed: false, originalSize: file.size };
         }
         const ok = await ensureLameLoaded();
@@ -1622,16 +1622,16 @@
           if (onProgress) onProgress(100);
 
           const blob = new Blob(mp3Parts, { type: 'audio/mpeg' });
-          // Only keep compressed version if it is genuinely at least 10% smaller
-          if (blob.size > 0 && blob.size < file.size * 0.90) {
+          // For videos always keep the extracted MP3; for audio only keep if >= 10% smaller
+          if (blob.size > 0 && (forceConvert || blob.size < file.size * 0.90)) {
             const baseName = String(file.name || 'song').replace(/\.[^.]+$/, '');
             const compressedFile = new File([blob], `${baseName}.mp3`, { type: 'audio/mpeg', lastModified: Date.now() });
             return { file: compressedFile, compressed: true, originalSize: file.size };
           }
           return { file, compressed: false, originalSize: file.size };
         } catch (err) {
-          console.warn('Audio compression skipped, keeping original:', err);
-          return { file, compressed: false, originalSize: file.size };
+          console.warn('Audio compression/conversion skipped:', err);
+          return { file, compressed: false, originalSize: file.size, error: err };
         } finally {
           if (decCtx && typeof decCtx.close === 'function') {
             try { await decCtx.close(); } catch {}
@@ -2230,16 +2230,28 @@
       // =========================================================================
       const ALLOWED_EXTS = ['.mp3', '.m4a', '.aac', '.wav', '.ogg', '.flac'];
       const ALLOWED_MIMES = ['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/flac', 'audio/x-flac', 'audio/webm'];
+      const ALLOWED_VIDEO_EXTS = ['.mp4', '.mov', '.mkv', '.m4v', '.avi', '.webm'];
+      const ALLOWED_VIDEO_MIMES = ['video/mp4', 'video/quicktime', 'video/x-matroska', 'video/x-m4v', 'video/x-msvideo', 'video/webm'];
+
+      function isVideoFile(file) {
+        if (!file) return false;
+        const name = (file.name || '').toLowerCase();
+        if (file.type && file.type.startsWith('video/')) return true;
+        if (file.type && ALLOWED_VIDEO_MIMES.includes(file.type)) return true;
+        // Treat .mp4 / .mov / .mkv / .m4v / .avi as video (exclude audio/webm)
+        if (name.endsWith('.webm')) return Boolean(file.type && file.type.startsWith('video/'));
+        return ALLOWED_VIDEO_EXTS.some(ext => ext !== '.webm' && name.endsWith(ext));
+      }
 
       function isValidAudioFile(file) {
         const name = (file.name || '').toLowerCase();
         const hasAllowedExt = ALLOWED_EXTS.some(ext => name.endsWith(ext));
         const hasAudioMime = file.type && (file.type.startsWith('audio/') || ALLOWED_MIMES.includes(file.type));
-        // Reject explicit non-audio types even if renamed
-        if (file.type && (file.type.startsWith('image/') || file.type.startsWith('video/') || file.type.startsWith('text/') || file.type === 'application/pdf')) {
+        // Reject explicit non-media types
+        if (file.type && (file.type.startsWith('image/') || file.type.startsWith('text/') || file.type === 'application/pdf')) {
           return false;
         }
-        return hasAllowedExt || hasAudioMime;
+        return hasAllowedExt || hasAudioMime || isVideoFile(file);
       }
 
       function cleanFilenameMeta(filename) {
@@ -3079,7 +3091,7 @@
       // 11. AUDIO IMPORT (+ ADD SONGS) WITH 25-SONG BATCH LIMIT & INDEXEDDB
       // =========================================================================
       const MAX_UPLOAD_BATCH = 25;
-      const MAX_SINGLE_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB server limit
+      const MAX_SINGLE_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB max per song/video
       let isUploadingBatch = false;
 
       function updateUploadProgressBanner(done, total, title) {
@@ -3134,7 +3146,7 @@
         }
 
         if (rejected.length > 0) {
-          showToast(`Skipped unsupported file(s): ${rejected.slice(0, 2).join(', ')}${rejected.length > 2 ? '...' : ''}. Audio files only.`, 'error');
+          showToast(`Skipped unsupported file(s): ${rejected.slice(0, 2).join(', ')}${rejected.length > 2 ? '...' : ''}. Audio or video songs only.`, 'error');
         }
         if (valid.length === 0) return;
 
@@ -3154,7 +3166,7 @@
         if (attachToTrackId) {
           const file = valid[0];
           if (file.size <= 0 || file.size > MAX_SINGLE_UPLOAD_BYTES) {
-            showToast(`"${file.name}" must be between 1 byte and 50 MB.`, 'warning', 4500);
+            showToast(`"${file.name}" is over 20 MB! Please compress it under 20 MB using any compressor app/tool and try again.`, 'warning', 6000);
             return;
           }
           const target = getTrackById(attachToTrackId);
@@ -3219,21 +3231,30 @@
             const file = batch[i];
             if (file.size <= 0 || file.size > MAX_SINGLE_UPLOAD_BYTES) {
               skippedCount++;
-              showToast(`Skipped "${file.name}" (max file size is 50 MB).`, 'warning', 4500);
+              showToast(`"${file.name}" is over 20 MB! Please compress it under 20 MB using any compressor app/tool and try again.`, 'warning', 6000);
               continue;
             }
             let objUrl = null;
             try {
               const id = `local-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
-              updateUploadProgressBanner(i, total, `Preparing ${file.name}...`);
-              const meta = await parseID3Tags(file);
-              const rawObjUrl = URL.createObjectURL(file);
-              const duration = await readAudioDuration(rawObjUrl);
-              try { URL.revokeObjectURL(rawObjUrl); } catch {}
+              const isVideo = isVideoFile(file);
+              updateUploadProgressBanner(i, total, isVideo ? 'Your video is converting into audio...' : `Preparing ${file.name}...`);
+              const meta = isVideo ? cleanFilenameMeta(file.name) : await parseID3Tags(file);
               const cover = meta.coverDataUrl || makeSvgCover(state.tracks.length + importedCount, meta.title);
 
               let uploadFile = file;
-              if (state.autoCompressUploads && isCloudConfigured()) {
+              if (isVideo) {
+                showToast('Your video is converting into audio...', 'info', 4500);
+                const comp = await compressAudioFileForCloud(file, (pct) => {
+                  updateUploadProgressBanner(i, total, `Converting video to audio (${pct}%)`);
+                }, true);
+                if (!comp.compressed) {
+                  skippedCount++;
+                  showToast(`Could not convert "${file.name}". Please use MP4 or MP3 under 20 MB.`, 'error', 5000);
+                  continue;
+                }
+                uploadFile = comp.file;
+              } else if (state.autoCompressUploads && isCloudConfigured()) {
                 updateUploadProgressBanner(i, total, `Compressing ${meta.title}...`);
                 const comp = await compressAudioFileForCloud(file, (pct) => {
                   updateUploadProgressBanner(i, total, `Compressing ${meta.title} (${pct}%)`);
@@ -3241,6 +3262,7 @@
                 uploadFile = comp.file;
               }
               objUrl = URL.createObjectURL(uploadFile);
+              const duration = await readAudioDuration(objUrl);
 
               const record = {
                 id,
@@ -5230,7 +5252,6 @@
                       <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${state.autoCompressUploads ? 'translate-x-4' : 'translate-x-0'}"></span>
                     </span>
                   </button>
-                  ${sharedTracks.length > 0 ? `<button id="settingsCompressCloudBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 text-xs font-semibold text-violet-300 inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="shrink" class="w-3.5 h-3.5"></i><span>Compress Existing Songs</span></button>` : ''}
                   ${localTracks.length > 0 ? `<button id="settingsMigrateLocalBtn" class="px-3.5 py-1.5 rounded-full lumen-btn-primary text-xs font-semibold cursor-pointer">Upload ${localTracks.length} Device Song${localTracks.length === 1 ? '' : 's'} to Cloud</button>` : ''}
                 </div>
               ` : ''}
@@ -5443,16 +5464,6 @@
               state.autoCompressUploads ? 'success' : 'info'
             );
             openSettingsModal();
-          });
-        }
-
-        const settingsCompressCloudBtn = document.getElementById('settingsCompressCloudBtn');
-        if (settingsCompressCloudBtn) {
-          settingsCompressCloudBtn.addEventListener('click', async () => {
-            settingsCompressCloudBtn.disabled = true;
-            await compressExistingCloudSongs(settingsCompressCloudBtn);
-            const mb = document.getElementById('modalBackdrop');
-            if (mb && !mb.classList.contains('hidden')) openSettingsModal();
           });
         }
 
