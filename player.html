@@ -3309,6 +3309,7 @@
         let sharedCount = 0;
         let skippedCount = 0;
         let failedCloudCount = 0;
+        const uploadedKeys = new Set();
         const total = batch.length;
 
         try {
@@ -3401,6 +3402,9 @@
                 enqueueBackgroundCompress(addedTrack, uploadFile);
               }
 
+              const normKey = normalizeTrackTitle(addedTrack.title);
+              if (normKey) uploadedKeys.add(normKey);
+
               importedCount++;
               if (cloudPaths) sharedCount++;
               updateSidebarCounts();
@@ -3434,6 +3438,14 @@
             msg = `Imported ${importedCount} song${importedCount > 1 ? 's' : ''} on this device only (cloud storage not configured).`;
           }
           showToast(msg, tone, 4800);
+
+          // Open duplicate review modal if any uploaded song shares the same name with an existing song
+          if (uploadedKeys.size > 0) {
+            const dupGroups = findDuplicateTrackGroups(uploadedKeys);
+            if (dupGroups.length > 0) {
+              setTimeout(() => openDuplicateSongsModal(Array.from(uploadedKeys)), 350);
+            }
+          }
         }
       }
 
@@ -5198,6 +5210,165 @@
             closeModal();
           });
         });
+      }
+
+      function normalizeTrackTitle(title) {
+        return String(title || '')
+          .toLowerCase()
+          .replace(/\.(mp3|m4a|aac|wav|ogg|flac|webm|mp4|mov|mkv|m4v|avi)$/i, '')
+          .replace(/\s*\(\s*\d+\s*\)\s*$/g, '')
+          .replace(/\s*[\[\(](official|audio|video|lyrics?|hd|4k|hq|m4a|mp3|full\s*song|128k|320k)[^\]\)]*[\]\)]/gi, '')
+          .replace(/[^\p{L}\p{N}]+/gu, ' ')
+          .trim();
+      }
+
+      function findDuplicateTrackGroups(filterKeysSet = null) {
+        const map = new Map();
+        for (const t of state.tracks) {
+          if (t.sourceType !== 'cloud' && t.sourceType !== 'local') continue;
+          const key = normalizeTrackTitle(t.title);
+          if (!key) continue;
+          if (filterKeysSet && !filterKeysSet.has(key)) continue;
+          if (!map.has(key)) map.set(key, []);
+          map.get(key).push(t);
+        }
+        const groups = [];
+        for (const [key, list] of map.entries()) {
+          if (list.length >= 2) {
+            list.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+            groups.push({ key, name: list[0].title, tracks: list });
+          }
+        }
+        return groups;
+      }
+
+      function openDuplicateSongsModal(filterKeys = null, keptIdsSet = null) {
+        const filterSet = Array.isArray(filterKeys) && filterKeys.length > 0 ? new Set(filterKeys) : null;
+        const keptIds = keptIdsSet || new Set();
+        const groups = findDuplicateTrackGroups(filterSet);
+
+        if (groups.length === 0) {
+          closeModal();
+          showToast('No duplicate songs left — library is clean!', 'success', 2800);
+          return;
+        }
+
+        const totalDupCopies = groups.reduce((sum, g) => sum + g.tracks.length, 0);
+        const extraCopiesCount = groups.reduce((sum, g) => sum + Math.max(0, g.tracks.length - 1), 0);
+
+        openModal(`
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <button data-close-modal type="button" class="w-8 h-8 rounded-full surface-elevated hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0" aria-label="Back">
+                <i data-lucide="arrow-left" class="w-4 h-4"></i>
+              </button>
+              <div class="min-w-0">
+                <h3 class="text-lg font-bold leading-tight truncate">Duplicate Songs Found</h3>
+                <p class="text-[11px] text-amber-400 font-medium">${totalDupCopies} matching songs across ${groups.length} name${groups.length > 1 ? 's' : ''}</p>
+              </div>
+            </div>
+            <button data-close-modal type="button" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0" aria-label="Close">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="space-y-3 max-h-[55vh] overflow-y-auto pr-0.5">
+            ${groups.map(group => `
+              <div class="rounded-2xl surface-elevated p-3 space-y-2 border border-amber-500/25">
+                <div class="flex items-center justify-between gap-2 px-1">
+                  <span class="text-xs font-bold truncate text-[var(--text-primary)]">"${escapeHtml(group.name)}"</span>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">${group.tracks.length} copies</span>
+                </div>
+                <div class="space-y-2">
+                  ${group.tracks.map((t, idx) => {
+                    const isKept = keptIds.has(t.id);
+                    const isOldest = idx === 0;
+                    return `
+                      <div class="flex items-center gap-2.5 p-2.5 rounded-xl bg-black/15 border ${isKept ? 'border-emerald-500/45' : 'border-white/10'} min-w-0">
+                        <img src="${t.cover}" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-white/10" />
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-xs font-bold truncate">${escapeHtml(t.title)}</span>
+                            <span class="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${isOldest ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30' : 'bg-violet-500/15 text-violet-300 border border-violet-500/30'}">${isOldest ? 'Original' : 'Duplicate'}</span>
+                          </div>
+                          <div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(t.artist)} &bull; ${formatTime(t.duration)}${t.size ? ` &bull; ${formatBytes(t.size)}` : ''}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            data-dup-keep="${escapeHtml(t.id)}"
+                            class="px-2.5 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer transition-all whitespace-nowrap ${isKept ? 'bg-emerald-500/25 border-emerald-500/55 text-emerald-300' : 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/35 text-emerald-400'}"
+                          >${isKept ? 'Kept' : 'Keep'}</button>
+                          <button
+                            type="button"
+                            data-dup-del="${escapeHtml(t.id)}"
+                            class="px-2.5 py-1.5 rounded-full text-[11px] font-semibold border bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-400 cursor-pointer transition-all whitespace-nowrap"
+                          >Delete</button>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+            <button data-close-modal type="button" class="px-4 py-2 rounded-full surface-elevated hover:bg-white/10 text-xs font-semibold cursor-pointer">Back</button>
+            <div class="flex items-center gap-2">
+              <button id="dupKeepAllBtn" type="button" class="px-3.5 py-2 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold cursor-pointer whitespace-nowrap">Keep All</button>
+              ${extraCopiesCount > 0 ? `<button id="dupDeleteExtrasBtn" type="button" class="px-3.5 py-2 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-400 text-xs font-semibold cursor-pointer whitespace-nowrap">Delete Extra (${extraCopiesCount})</button>` : ''}
+            </div>
+          </div>
+        `);
+
+        document.querySelectorAll('[data-dup-keep]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.dupKeep;
+            keptIds.add(id);
+            openDuplicateSongsModal(filterKeys, keptIds);
+          });
+        });
+
+        document.querySelectorAll('[data-dup-del]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.dataset.dupDel;
+            btn.disabled = true;
+            btn.textContent = '...';
+            await deleteLocalTrack(id);
+            keptIds.delete(id);
+            openDuplicateSongsModal(filterKeys, keptIds);
+          });
+        });
+
+        const keepAllBtn = document.getElementById('dupKeepAllBtn');
+        if (keepAllBtn) {
+          keepAllBtn.addEventListener('click', () => {
+            closeModal();
+            showToast('Kept all songs in your library.', 'info', 2500);
+          });
+        }
+
+        const deleteExtrasBtn = document.getElementById('dupDeleteExtrasBtn');
+        if (deleteExtrasBtn) {
+          deleteExtrasBtn.addEventListener('click', async () => {
+            deleteExtrasBtn.disabled = true;
+            deleteExtrasBtn.textContent = 'Deleting...';
+            const extras = [];
+            for (const g of groups) {
+              // Keep the oldest original copy (index 0) and any copy explicitly marked "Kept"
+              for (let i = 1; i < g.tracks.length; i++) {
+                if (!keptIds.has(g.tracks[i].id)) extras.push(g.tracks[i]);
+              }
+            }
+            if (extras.length === 0) {
+              closeModal();
+              return;
+            }
+            await deleteSelectedTracks(extras, deleteExtrasBtn);
+            closeModal();
+          });
+        }
       }
 
       function openSongDetailsModal(trackId) {
