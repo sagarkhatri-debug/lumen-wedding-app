@@ -943,34 +943,36 @@
     </button>
   </nav>
 
-  <!-- Expanded Full-Screen Now Playing Overlay -->
-  <div id="expandedPlayer" class="fixed inset-0 z-50 hidden flex-col bg-[#07080C] text-white overflow-y-auto transition-all duration-300">
-    <!-- Ambient Blurred Background (lightweight GPU-friendly blur instead of heavy 85px blur) -->
-    <div id="expandedBackdrop" class="fixed inset-0 bg-cover bg-center scale-105 blur-[22px] md:blur-[42px] opacity-28 pointer-events-none transition-opacity duration-500"></div>
-    <div class="fixed inset-0 bg-gradient-to-b from-black/50 via-[#07080C]/80 to-[#07080C] pointer-events-none"></div>
+  <!-- Expanded Now Playing Stage (fits cleanly in center column on desktop, full-screen on mobile/tablet) -->
+  <div id="expandedPlayer" class="fixed inset-y-0 left-0 right-0 lg:left-[256px] xl:right-[320px] z-50 hidden flex-col bg-[#07080C] text-white overflow-hidden lg:border-x lg:border-white/10 shadow-2xl">
+    <!-- Ambient Blurred Background (strictly clipped inside center stage) -->
+    <div id="expandedBackdrop" class="absolute inset-0 bg-cover bg-center scale-105 blur-[22px] md:blur-[42px] opacity-28 pointer-events-none transition-opacity duration-500"></div>
+    <div class="absolute inset-0 bg-gradient-to-b from-black/50 via-[#07080C]/80 to-[#07080C] pointer-events-none"></div>
 
-    <div class="relative z-10 flex flex-col min-h-full max-w-4xl w-full mx-auto px-4 sm:px-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] justify-between">
-      <!-- Top Bar (3-column grid keeps title dead-center on every mobile & tablet width) -->
-      <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <div class="flex items-center justify-start">
-          <button id="closeExpandedBtn" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer shrink-0" aria-label="Minimize Player">
-            <i data-lucide="chevron-down" class="w-5 h-5"></i>
-          </button>
+    <!-- Scrollable Inner Stage -->
+    <div id="expandedScroll" class="relative z-10 flex flex-col flex-1 min-h-0 overflow-y-auto center-slider">
+      <div class="flex flex-col min-h-full max-w-3xl w-full mx-auto px-4 sm:px-8 pb-[max(1.25rem,env(safe-area-inset-bottom))] justify-between">
+        <!-- Sticky Top Bar (Back/Minimize button stays pinned while scrolling) -->
+        <div class="sticky top-0 z-30 -mx-4 sm:-mx-8 px-4 sm:px-8 pt-[max(1rem,env(safe-area-inset-top))] pb-3 bg-gradient-to-b from-[#07080C]/95 via-[#07080C]/80 to-transparent grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <div class="flex items-center justify-start">
+            <button id="closeExpandedBtn" class="w-10 h-10 rounded-full bg-white/12 hover:bg-white/20 border border-white/10 shadow-lg flex items-center justify-center transition-colors cursor-pointer shrink-0" aria-label="Minimize Player">
+              <i data-lucide="chevron-down" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <div class="text-center min-w-0 px-1">
+            <div class="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-slate-400 font-semibold">Now Playing</div>
+            <div id="expandedAlbumTop" class="text-xs font-medium text-slate-200 truncate max-w-[160px] sm:max-w-[240px]">Lumen Originals</div>
+          </div>
+          <div class="flex items-center justify-end gap-1.5 sm:gap-2">
+            <button id="expandedSleepBtn" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/12 hover:bg-white/20 border border-white/10 flex items-center justify-center transition-colors cursor-pointer relative shrink-0" title="Sleep Timer" aria-label="Sleep Timer">
+              <i data-lucide="moon" class="w-4 h-4"></i>
+              <span id="expandedSleepDot" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-cyan-400"></span>
+            </button>
+            <button id="expandedInfoBtn" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/12 hover:bg-white/20 border border-white/10 flex items-center justify-center transition-colors cursor-pointer shrink-0" title="Song Details" aria-label="Song Details">
+              <i data-lucide="info" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
-        <div class="text-center min-w-0 px-1">
-          <div class="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-slate-400 font-semibold">Now Playing</div>
-          <div id="expandedAlbumTop" class="text-xs font-medium text-slate-200 truncate max-w-[160px] sm:max-w-[240px]">Lumen Originals</div>
-        </div>
-        <div class="flex items-center justify-end gap-1.5 sm:gap-2">
-          <button id="expandedSleepBtn" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/10 hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer relative shrink-0" title="Sleep Timer" aria-label="Sleep Timer">
-            <i data-lucide="moon" class="w-4 h-4"></i>
-            <span id="expandedSleepDot" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-cyan-400"></span>
-          </button>
-          <button id="expandedInfoBtn" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/10 hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer shrink-0" title="Song Details" aria-label="Song Details">
-            <i data-lucide="info" class="w-4 h-4"></i>
-          </button>
-        </div>
-      </div>
 
       <!-- Center: Large Artwork + Visualizer -->
       <div class="my-6 flex flex-col items-center">
@@ -1048,6 +1050,7 @@
           </button>
         </div>
       </div>
+    </div>
     </div>
   </div>
 
@@ -6185,6 +6188,10 @@
           const el = document.getElementById('expandedPlayer');
           el.classList.remove('hidden');
           el.classList.add('flex');
+          el.classList.toggle('xl:right-[320px]', state.rightPanelOpen);
+          el.classList.toggle('xl:right-0', !state.rightPanelOpen);
+          const sc = document.getElementById('expandedScroll');
+          if (sc) sc.scrollTop = 0;
           const cur = audioEl.currentTime || 0;
           const dur = audioEl.duration || 0;
           const slider = document.getElementById('expandedSeekSlider');
@@ -6202,6 +6209,26 @@
         document.getElementById('miniPlayerExpandArea').addEventListener('click', openExpanded);
         document.getElementById('sidePanelArtClick').addEventListener('click', openExpanded);
         document.getElementById('closeExpandedBtn').addEventListener('click', closeExpanded);
+        // Click/tap anywhere outside the expanded player (sidebars, backdrop, empty area) closes it cleanly
+        document.addEventListener('click', (e) => {
+          const el = document.getElementById('expandedPlayer');
+          if (!el || el.classList.contains('hidden')) return;
+          if (el.contains(e.target)) {
+            // Also allow tapping directly on empty scroll backdrop background to close
+            if (e.target.id === 'expandedScroll') closeExpanded();
+            return;
+          }
+          if (
+            e.target.closest('#miniPlayerExpandArea') ||
+            e.target.closest('#sidePanelArtClick') ||
+            e.target.closest('#modalBackdrop') ||
+            e.target.closest('#devProfileModal') ||
+            e.target.closest('#devPhotoLightbox') ||
+            e.target.closest('#contextMenu') ||
+            e.target.closest('#toastContainer')
+          ) return;
+          closeExpanded();
+        });
 
         // Expanded player extras
         document.getElementById('expandedSleepBtn').addEventListener('click', openSleepTimerModal);
@@ -6224,9 +6251,14 @@
           state.rightPanelOpen = !state.rightPanelOpen;
           const panel = document.getElementById('desktopRightPanel');
           const mini = document.getElementById('miniPlayer');
+          const expanded = document.getElementById('expandedPlayer');
           panel.classList.toggle('xl:flex', state.rightPanelOpen);
           mini.classList.toggle('xl:right-[336px]', state.rightPanelOpen);
           mini.classList.toggle('xl:right-4', !state.rightPanelOpen);
+          if (expanded) {
+            expanded.classList.toggle('xl:right-[320px]', state.rightPanelOpen);
+            expanded.classList.toggle('xl:right-0', !state.rightPanelOpen);
+          }
           startVisualizerLoop();
         });
 
