@@ -1738,13 +1738,30 @@
             headers['Authorization'] = 'Bearer ' + SUPABASE_KEY;
           }
 
-          var resp = await fetch(API_URL, {
+      function getOrCreateDeviceKey() {
+        var keyName = 'lumen_device_key_v1';
+        try {
+          var existing = localStorage.getItem(keyName);
+          if (existing && existing.length >= 8) return existing;
+          var generated = (window.crypto && typeof window.crypto.randomUUID === 'function')
+            ? window.crypto.randomUUID()
+            : ('dev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
+          localStorage.setItem(keyName, generated);
+          return generated;
+        } catch (err) {
+          return 'dev-' + Date.now().toString(36);
+        }
+      }
+
+      var resp = await fetch(API_URL, {
             method: 'POST',
             headers: headers,
             body: JSON.stringify({
               action: 'unlock',
               password: candidate,
-              remember: Boolean(rememberCheckbox.checked)
+              remember: Boolean(rememberCheckbox.checked),
+              visitorName: enteredName ? enteredName.slice(0, 48) : '',
+              deviceKey: getOrCreateDeviceKey()
             })
           });
 

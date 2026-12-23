@@ -3431,6 +3431,30 @@
         toast.addEventListener('pointercancel', endDrag);
       }
 
+      function getOrCreateDeviceKey() {
+        const keyName = 'lumen_device_key_v1';
+        try {
+          const existing = localStorage.getItem(keyName);
+          if (existing && existing.length >= 8) return existing;
+          const generated = (window.crypto && typeof window.crypto.randomUUID === 'function')
+            ? window.crypto.randomUUID()
+            : ('dev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
+          localStorage.setItem(keyName, generated);
+          return generated;
+        } catch {
+          return 'dev-' + Date.now().toString(36);
+        }
+      }
+
+      function syncVisitorNameToBackend(cleanName) {
+        if (!cleanName || typeof isCloudConfigured !== 'function' || !isCloudConfigured()) return;
+        if (typeof lumenApi !== 'function') return;
+        lumenApi('register-visitor', {
+          deviceKey: getOrCreateDeviceKey(),
+          name: cleanName
+        }).catch(() => {});
+      }
+
       function getVisitorName() {
         try { return String(localStorage.getItem('lumen_visitor_name_v1') || '').trim(); } catch { return ''; }
       }
@@ -3442,6 +3466,7 @@
           else localStorage.removeItem('lumen_visitor_name_v1');
         } catch {}
         updateProfileCircleUI();
+        if (clean) syncVisitorNameToBackend(clean);
         return clean;
       }
 
