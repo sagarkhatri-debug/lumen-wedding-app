@@ -5531,7 +5531,7 @@
                 <div class="text-sm font-semibold">Shared Cloud Music</div>
                 <span class="text-xs font-semibold ${isCloudConfigured() ? 'text-emerald-400' : 'text-amber-400'}">${isCloudConfigured() ? 'Connected' : 'Not configured'}</span>
               </div>
-              <div class="text-xs text-slate-400">${sharedTracks.length} shared song${sharedTracks.length === 1 ? '' : 's'} available â€¢ <strong class="${offlineSharedCount === sharedTracks.length && sharedTracks.length > 0 ? 'text-emerald-400' : 'text-cyan-300'}">${offlineSharedCount}/${sharedTracks.length} saved offline</strong> on this device.</div>
+              <div class="text-xs text-slate-400">${sharedTracks.length} shared song${sharedTracks.length === 1 ? '' : 's'} available &bull; <strong class="${offlineSharedCount === sharedTracks.length && sharedTracks.length > 0 ? 'text-emerald-400' : 'text-cyan-300'}">${offlineSharedCount}/${sharedTracks.length} saved offline</strong> on this device.</div>
               <div class="text-xs text-slate-400">${isCloudConfigured() ? 'New uploads are shared with every phone using this website.' : 'To enable cross-device songs, configure CLOUD_CONFIG in player.html and deploy lumen-api on Supabase.'}</div>
               ${isCloudConfigured() ? `
                 <div class="flex flex-wrap items-center gap-2 pt-1">
@@ -5551,18 +5551,6 @@
                     <span class="${state.autoOfflineSave ? 'text-cyan-300' : 'text-slate-300'} whitespace-nowrap">Auto Offline Save</span>
                     <span class="relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${state.autoOfflineSave ? 'bg-gradient-to-r from-violet-500 to-cyan-400' : 'bg-slate-600/70'}">
                       <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${state.autoOfflineSave ? 'translate-x-4' : 'translate-x-0'}"></span>
-                    </span>
-                  </button>
-                  <button
-                    id="settingsAutoCompressToggle"
-                    type="button"
-                    role="switch"
-                    aria-checked="${state.autoCompressUploads ? 'true' : 'false'}"
-                    class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full surface-card border ${state.autoCompressUploads ? 'border-violet-500/50 bg-violet-500/10' : 'border-[var(--border-subtle)]'} text-xs font-semibold cursor-pointer transition-all"
-                  >
-                    <span class="${state.autoCompressUploads ? 'text-violet-300' : 'text-slate-300'} whitespace-nowrap">Auto-Compress (80k)</span>
-                    <span class="relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${state.autoCompressUploads ? 'bg-gradient-to-r from-violet-500 to-cyan-400' : 'bg-slate-600/70'}">
-                      <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${state.autoCompressUploads ? 'translate-x-4' : 'translate-x-0'}"></span>
                     </span>
                   </button>
                   <button
@@ -5854,21 +5842,6 @@
                 if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Verify & Enable'; }
               }
             });
-          });
-        }
-
-        const settingsAutoCompressToggle = document.getElementById('settingsAutoCompressToggle');
-        if (settingsAutoCompressToggle) {
-          settingsAutoCompressToggle.addEventListener('click', () => {
-            state.autoCompressUploads = !state.autoCompressUploads;
-            savePreferences();
-            showToast(
-              state.autoCompressUploads
-                ? 'Auto-Compress ON — new uploads shrink to crisp 80 kbps MP3!'
-                : 'Auto-Compress OFF — uploads will use original file size.',
-              state.autoCompressUploads ? 'success' : 'info'
-            );
-            openSettingsModal();
           });
         }
 
