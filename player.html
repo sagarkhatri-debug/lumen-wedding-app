@@ -8581,8 +8581,16 @@
                 if (span) span.innerHTML = statusHtml;
               }
               if (ag) {
-                ag.textContent = st.linkDownloaderConfigured ? 'Link Agent ON' : 'Link Agent Pending';
-                ag.className = `px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 ${st.linkDownloaderConfigured ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`;
+                if (!st.linkDownloaderConfigured) {
+                  ag.textContent = 'Link Agent Pending';
+                  ag.className = 'px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 bg-amber-500/20 text-amber-300';
+                } else if (st.linkDownloaderLive) {
+                  ag.textContent = 'Link Agent LIVE';
+                  ag.className = 'px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 bg-emerald-500/20 text-emerald-300';
+                } else {
+                  ag.textContent = 'Link Agent Offline';
+                  ag.className = 'px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 bg-rose-500/20 text-rose-300';
+                }
               }
             })
             .catch(() => {
@@ -9159,7 +9167,7 @@
               </div>
               <div class="min-w-0">
                 <h3 class="text-sm sm:text-base font-bold leading-tight">Search &amp; Import from Link</h3>
-                <p class="text-[11px] text-slate-400 leading-snug mt-0.5">Paste YouTube, Instagram, TikTok, SoundCloud or MP3 link</p>
+                <p class="text-[11px] text-slate-400 leading-snug mt-0.5">Paste YouTube, Instagram, TikTok, MP3 link — or type a song name</p>
               </div>
             </div>
             <button data-close-modal type="button" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -9179,7 +9187,7 @@
                   autocapitalize="off"
                   spellcheck="false"
                   value="${escapeHtml(cleanPrefill)}"
-                  placeholder="Paste song link here..."
+                  placeholder="Paste link or type song name..."
                   aria-label="Paste song link"
                   class="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none py-1"
                 />
@@ -9277,8 +9285,8 @@
         const runResolveLink = async () => {
           if (isResolving) return;
           const url = (urlInput?.value || '').trim();
-          if (!url || !/^https?:\/\//i.test(url)) {
-            showLinkStatus('Please paste a valid link starting with https://', 'error');
+          if (!url || url.length < 2) {
+            showLinkStatus('Paste a YouTube/Instagram/TikTok/MP3 link or type a song name.', 'error');
             urlInput?.focus();
             return;
           }
@@ -9287,7 +9295,7 @@
             return;
           }
           setBusy(true);
-          showLinkStatus('Checking link & searching for the full song match...', 'info');
+          showLinkStatus(/^https?:\/\//i.test(url) ? 'Checking link & finding full song match...' : 'Searching full song matches...', 'info');
           try {
             const info = await lumenApi('resolve-song-link', { url });
             const matches = Array.isArray(info.candidates) ? info.candidates : [];
@@ -9296,14 +9304,15 @@
               artist: info.rawArtist || 'Unknown Artist',
               album: 'Shared Library',
               duration: 0,
-              artwork: info.thumbnail || ''
+              artwork: info.thumbnail || '',
+              fromCatalog: false
             };
 
             const renderConfirmStep = (picked) => {
               bodyEl.innerHTML = `
-                ${info.isShortClip ? `
+                ${(info.isShortClip || info.isCorruptFallback) ? `
                   <div class="text-xs rounded-2xl px-3.5 py-2.5 border border-amber-400/45 bg-amber-500/15 text-amber-700 dark:text-amber-200 leading-relaxed break-words">
-                    Short clip / ${escapeHtml(info.platform)} link detected — confirm if this is the full song you want!
+                    ${info.isCorruptFallback ? 'Link looked incomplete/corrupt — we searched the closest full song! Confirm if this is the right song.' : `Short clip / ${escapeHtml(info.platform)} link detected — confirm if this is the FULL song you want!`}
                   </div>
                 ` : ''}
                 <div class="flex items-center gap-3 p-3 sm:p-3.5 rounded-2xl surface-elevated border border-white/10">
@@ -9311,7 +9320,10 @@
                   <div class="min-w-0 flex-1">
                     <div class="text-sm font-bold leading-snug line-clamp-2 break-words">${escapeHtml(picked.title)}</div>
                     <div class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(picked.artist)}${picked.duration ? ` &bull; ${formatTime(picked.duration)}` : ''}</div>
-                    <div class="inline-block text-[10px] text-cyan-600 dark:text-cyan-300 mt-1 uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/30">${escapeHtml(info.platform)}</div>
+                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                      <span class="inline-block text-[10px] text-cyan-600 dark:text-cyan-300 uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/30">${escapeHtml(info.platform)}</span>
+                      ${picked.fromCatalog ? `<span class="inline-block text-[10px] text-emerald-600 dark:text-emerald-300 uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30">Full Song Match</span>` : ''}
+                    </div>
                   </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -9365,7 +9377,13 @@
                   const dlResp = await fetch(getCloudApiUrl(), {
                     method: 'POST',
                     headers: { ...getCloudAuthHeaders(), 'Content-Type': 'application/json', 'x-lumen-token': token },
-                    body: JSON.stringify({ action: 'download-song-link', url })
+                    body: JSON.stringify({
+                      action: 'download-song-link',
+                      url: /^https?:\/\//i.test(url) ? url : '',
+                      title: finalTitle,
+                      artist: finalArtist,
+                      preferFullSong: Boolean(info.isShortClip || info.isCorruptFallback || picked.fromCatalog || !/^https?:\/\//i.test(url))
+                    })
                   });
                   if (!dlResp.ok) {
                     const errJson = await dlResp.json().catch(() => null);
