@@ -2078,7 +2078,7 @@
         if (!forceRefresh && track.signedUrl && track.signedUrlExpiresAt && track.signedUrlExpiresAt - 60000 > now) {
           return track.signedUrl;
         }
-        const data = await lumenApi('sign-read', { audioPath: track.cloudPath });
+        const data = await lumenApi('sign-read', { audioPath: track.cloudPath, storage: track.storageProvider || 'supabase' });
         track.signedUrl = data.signedUrl;
         track.signedUrlExpiresAt = data.signedUrlExpiresAt || (now + 3600 * 1000);
         return track.signedUrl;
@@ -2349,7 +2349,8 @@
           size: record.size,
           mimeType,
           addedAt: record.addedAt,
-          uploadedBy: record.uploadedBy || getVisitorName()
+          uploadedBy: record.uploadedBy || getVisitorName(),
+          storage: init.storage || 'supabase'
         };
         let committed = null;
         let lastCommitErr = null;
@@ -2370,7 +2371,8 @@
           audioPath: committed.audioPath,
           metadataPath: committed.metadataPath,
           signedUrl: committed.signedUrl || null,
-          signedUrlExpiresAt: committed.signedUrlExpiresAt || 0
+          signedUrlExpiresAt: committed.signedUrlExpiresAt || 0,
+          storageProvider: committed.storage || init.storage || 'supabase'
         };
       }
 
@@ -2380,7 +2382,8 @@
         }
         await lumenApi('delete', {
           audioPath: track.cloudPath,
-          metadataPath: track.metadataPath
+          metadataPath: track.metadataPath,
+          storage: track.storageProvider || 'supabase'
         });
       }
 
@@ -2408,6 +2411,7 @@
             mimeType: metadata.mimeType || 'audio/mpeg',
             addedAt: metadata.addedAt || Date.now(),
             uploadedBy: metadata.uploadedBy || '',
+            storageProvider: metadata.storage || 'supabase',
             license: 'Shared Cloud Audio (Private)',
             cloudPath: metadata.audioPath,
             metadataPath: metadata.metadataPath || `${metadata.id}.json`,
