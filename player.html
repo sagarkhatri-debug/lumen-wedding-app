@@ -2224,6 +2224,7 @@
 
               const oldExt = ((track.cloudPath.match(/\.([a-z0-9]+)$/i) || [])[1] || 'mp3').toLowerCase();
               const oldAudioPath = track.cloudPath;
+              const oldStorageProvider = track.storageProvider || 'supabase';
               const srcFile = new File([srcBlob], `${track.id}.${oldExt}`, { type: srcBlob.type || track.mimeType || 'audio/mpeg' });
               const result = await compressAudioFileForCloud(srcFile, (pct) => {
                 updateUploadProgressBanner(i, targets.length, `Compressing ${track.title} (${pct}%)`);
@@ -2246,7 +2247,8 @@
                 mimeType: 'audio/mpeg',
                 coverDataUrl: track.cover,
                 audioBlob: result.file,
-                addedAt: track.addedAt || Date.now()
+                addedAt: track.addedAt || Date.now(),
+                uploadedBy: track.uploadedBy || getVisitorName()
               };
 
               const cloudPaths = await uploadSharedTrack(result.file, newRecord, true);
@@ -2255,7 +2257,7 @@
 
               // If old object was .m4a (now replaced by .mp3), remove old .m4a cleanly after commit succeeded
               if (oldAudioPath && oldAudioPath !== cloudPaths.audioPath) {
-                lumenApi('delete-object', { audioPath: oldAudioPath }).catch(() => {});
+                lumenApi('delete-object', { audioPath: oldAudioPath, storage: oldStorageProvider }).catch(() => {});
               }
 
               // Update local IndexedDB & live object URL
@@ -2274,6 +2276,7 @@
               track.metadataPath = cloudPaths.metadataPath;
               track.signedUrl = cloudPaths.signedUrl || track.signedUrl;
               track.signedUrlExpiresAt = cloudPaths.signedUrlExpiresAt || track.signedUrlExpiresAt;
+              track.storageProvider = cloudPaths.storageProvider || track.storageProvider || 'supabase';
               compressedCount++;
             } catch (err) {
               failedCount++;
@@ -2312,12 +2315,12 @@
         let putOk = false;
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
+            const putHeaders = init.storage === 'backup'
+              ? { 'Content-Type': mimeType }
+              : { 'Content-Type': mimeType, 'x-upsert': (replace || attempt > 0) ? 'true' : 'false' };
             const uploadResp = await fetch(init.uploadUrl, {
               method: 'PUT',
-              headers: {
-                'Content-Type': mimeType,
-                'x-upsert': (replace || attempt > 0) ? 'true' : 'false'
-              },
+              headers: putHeaders,
               body: file
             });
             if (uploadResp.ok) {
@@ -4742,6 +4745,7 @@
 
             try {
               const oldAudioPath = track.cloudPath;
+              const oldStorageProvider = track.storageProvider || 'supabase';
               const result = await compressAudioFileForCloud(sourceFile, null, false);
               if (!result.compressed || result.file.size >= sourceFile.size * 0.90) {
                 bgCompressStats.done += 1;
@@ -4766,7 +4770,8 @@
                 mimeType: 'audio/mpeg',
                 coverDataUrl: track.cover,
                 audioBlob: result.file,
-                addedAt: track.addedAt || Date.now()
+                addedAt: track.addedAt || Date.now(),
+                uploadedBy: track.uploadedBy || getVisitorName()
               };
 
               const cloudPaths = await uploadSharedTrack(result.file, newRecord, true);
@@ -4774,7 +4779,7 @@
               newRecord.metadataPath = cloudPaths.metadataPath;
 
               if (oldAudioPath && oldAudioPath !== cloudPaths.audioPath) {
-                lumenApi('delete-object', { audioPath: oldAudioPath }).catch(() => {});
+                lumenApi('delete-object', { audioPath: oldAudioPath, storage: oldStorageProvider }).catch(() => {});
               }
 
               await dbPut('userTracks', newRecord);
@@ -4793,6 +4798,7 @@
               track.metadataPath = cloudPaths.metadataPath;
               track.signedUrl = cloudPaths.signedUrl || track.signedUrl;
               track.signedUrlExpiresAt = cloudPaths.signedUrlExpiresAt || track.signedUrlExpiresAt;
+              track.storageProvider = cloudPaths.storageProvider || track.storageProvider || 'supabase';
             } catch (err) {
               console.warn('Background compression skipped safely:', err);
             }
