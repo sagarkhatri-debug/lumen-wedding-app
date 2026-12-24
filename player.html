@@ -8410,7 +8410,25 @@
                   </div>
                   <div id="adminBackupStatusRow" class="pt-2 border-t border-white/10 text-[10.5px] text-slate-400 flex items-center justify-between gap-2">
                     <span class="truncate">Checking live backup connection...</span>
-                    <span id="adminLinkAgentBadge" class="px-2 py-0.5 rounded-full bg-white/10 text-slate-300 text-[9.5px] font-bold shrink-0">Agent</span>
+                  </div>
+                </div>
+
+                <div id="adminLinkAgentCard" class="p-4 rounded-2xl surface-elevated space-y-2 border border-white/10 transition-all">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="text-sm font-semibold flex items-center gap-2 min-w-0">
+                      <span id="adminLinkAgentIconWrap" class="w-7 h-7 rounded-xl bg-slate-500/20 text-slate-300 flex items-center justify-center shrink-0">
+                        <i data-lucide="link-2" class="w-3.5 h-3.5"></i>
+                      </span>
+                      <span class="truncate">Link Downloader Agent</span>
+                      <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
+                    </div>
+                    <span id="adminLinkAgentBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-slate-300 text-[10px] font-bold shrink-0">
+                      <span id="adminLinkAgentDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+                      <span id="adminLinkAgentBadgeText">Checking...</span>
+                    </span>
+                  </div>
+                  <div id="adminLinkAgentMsg" class="text-[11px] text-slate-400 leading-relaxed">
+                    Checking live connection for YouTube, Instagram, TikTok &amp; song-name downloads...
                   </div>
                 </div>
 
@@ -8546,6 +8564,11 @@
               const bFreeEl = document.getElementById('adminBackupFree');
               const row = document.getElementById('adminBackupStatusRow');
               const ag = document.getElementById('adminLinkAgentBadge');
+              const agText = document.getElementById('adminLinkAgentBadgeText');
+              const agDot = document.getElementById('adminLinkAgentDot');
+              const agIconWrap = document.getElementById('adminLinkAgentIconWrap');
+              const agMsg = document.getElementById('adminLinkAgentMsg');
+              const agCard = document.getElementById('adminLinkAgentCard');
               if (bTitleEl && st.backupConfigured && st.backupProvider) {
                 bTitleEl.textContent = st.backupProvider;
               }
@@ -8582,14 +8605,26 @@
               }
               if (ag) {
                 if (!st.linkDownloaderConfigured) {
-                  ag.textContent = 'Link Agent Pending';
-                  ag.className = 'px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 bg-amber-500/20 text-amber-300';
+                  if (agCard) agCard.className = 'p-4 rounded-2xl surface-elevated space-y-2 border border-amber-400/35 transition-all';
+                  if (agIconWrap) agIconWrap.className = 'w-7 h-7 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0';
+                  ag.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 text-[10px] font-bold shrink-0';
+                  if (agDot) agDot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+                  if (agText) agText.textContent = 'Not Configured';
+                  if (agMsg) agMsg.textContent = 'Not connected yet. Start Lumen Link Agent on PC to enable YouTube, Instagram & TikTok imports.';
                 } else if (st.linkDownloaderLive) {
-                  ag.textContent = 'Link Agent LIVE';
-                  ag.className = 'px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 bg-emerald-500/20 text-emerald-300';
+                  if (agCard) agCard.className = 'p-4 rounded-2xl surface-elevated space-y-2 border border-emerald-400/40 transition-all';
+                  if (agIconWrap) agIconWrap.className = 'w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0';
+                  ag.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 text-[10px] font-bold shrink-0';
+                  if (agDot) agDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse shrink-0';
+                  if (agText) agText.textContent = 'Working • Live';
+                  if (agMsg) agMsg.innerHTML = `<strong class="text-emerald-500 dark:text-emerald-300">Active!</strong> YouTube, Instagram, TikTok &amp; song-name downloads are working normally.`;
                 } else {
-                  ag.textContent = 'Link Agent Offline';
-                  ag.className = 'px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 bg-rose-500/20 text-rose-300';
+                  if (agCard) agCard.className = 'p-4 rounded-2xl surface-elevated space-y-2 border border-rose-500/40 transition-all';
+                  if (agIconWrap) agIconWrap.className = 'w-7 h-7 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0';
+                  ag.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-600 dark:text-rose-300 text-[10px] font-bold shrink-0';
+                  if (agDot) agDot.className = 'w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)] shrink-0';
+                  if (agText) agText.textContent = 'Offline';
+                  if (agMsg) agMsg.innerHTML = `<strong class="text-rose-500 dark:text-rose-300">Not working right now.</strong> PC Link Agent is offline or sleeping. Direct MP3 links &amp; uploads still work 24/7.`;
                 }
               }
             })
@@ -8597,6 +8632,18 @@
               const row = document.getElementById('adminBackupStatusRow');
               const span = row ? row.querySelector('span') : null;
               if (span) span.innerHTML = `Status: <strong class="text-rose-400">Could not check backup status</strong>`;
+              const ag = document.getElementById('adminLinkAgentBadge');
+              const agText = document.getElementById('adminLinkAgentBadgeText');
+              const agDot = document.getElementById('adminLinkAgentDot');
+              const agIconWrap = document.getElementById('adminLinkAgentIconWrap');
+              const agMsg = document.getElementById('adminLinkAgentMsg');
+              const agCard = document.getElementById('adminLinkAgentCard');
+              if (agCard) agCard.className = 'p-4 rounded-2xl surface-elevated space-y-2 border border-rose-500/40 transition-all';
+              if (agIconWrap) agIconWrap.className = 'w-7 h-7 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0';
+              if (ag) ag.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-600 dark:text-rose-300 text-[10px] font-bold shrink-0';
+              if (agDot) agDot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+              if (agText) agText.textContent = 'Error';
+              if (agMsg) agMsg.textContent = 'Could not check Link Agent status right now.';
             });
         }
         if (settingsLockAppBtn) {
