@@ -297,6 +297,18 @@
       animation-duration: 0.18s;
     }
 
+    /* Mobile responsiveness & 300ms-tap-delay polish */
+    button, a, [role="button"] { touch-action: manipulation; }
+    #themePickerMenu {
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    @supports (height: 100dvh) {
+      #expandedPlayer { height: 100dvh; }
+      #themePickerMenu { max-height: calc(100dvh - 96px); }
+    }
+
     /* Slide-down Theme Picker Popover */
     #themePickerMenu {
       position: fixed;
@@ -2741,76 +2753,102 @@
         let lastErr = '';
         let totalRemainingBytes = targets.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
         let downloadedBytes = 0;
+        let completedCount = 0;
+        let lastUiRenderAt = 0;
         const startedAt = Date.now();
-        try {
-          for (let i = 0; i < targets.length; i++) {
-            const track = targets[i];
-            // Skip gracefully if song was deleted while downloading
-            if (!state.tracks.some(t => t.id === track.id)) continue;
-            const estBytes = Math.max(0, Number(track.size) || 2 * 1024 * 1024);
-            const remainingCount = targets.length - i;
-            const elapsedSec = Math.max(0.5, (Date.now() - startedAt) / 1000);
+        const isLowRam = document.documentElement.classList.contains('low-ram');
+        const concurrency = isLowRam ? 2 : 3;
+        let nextIndex = 0;
+
+        const maybeRenderProgress = (force = false) => {
+          const now = Date.now();
+          if (force || (now - lastUiRenderAt) > 1200) {
+            lastUiRenderAt = now;
+            renderCurrentView();
+          }
+        };
+
+        const downloadOneTrack = async (track) => {
+          if (!state.tracks.some(t => t.id === track.id)) return;
+          const estBytes = Math.max(0, Number(track.size) || 2 * 1024 * 1024);
+          let objUrl = null;
+          try {
+            let blob = null;
+            let lastFetchErr = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+              try {
+                let signedUrl = await getPlayableCloudUrl(track, attempt > 0);
+                let resp = await fetch(signedUrl);
+                if (resp.status === 400 || resp.status === 403) {
+                  signedUrl = await getPlayableCloudUrl(track, true);
+                  resp = await fetch(signedUrl);
+                }
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                blob = await resp.blob();
+                break;
+              } catch (fetchErr) {
+                lastFetchErr = fetchErr;
+                if (attempt === 0) await new Promise(r => setTimeout(r, 450));
+              }
+            }
+            if (!blob) throw lastFetchErr || new Error('Download failed');
+            objUrl = URL.createObjectURL(blob);
+            const record = {
+              id: track.id,
+              title: track.title,
+              artist: track.artist,
+              album: track.album,
+              genre: track.genre || 'Shared Audio',
+              duration: track.duration || 0,
+              size: blob.size || track.size || 0,
+              mimeType: blob.type || track.mimeType || 'audio/mpeg',
+              coverDataUrl: track.cover,
+              audioBlob: blob,
+              addedAt: track.addedAt || Date.now(),
+              uploadedBy: track.uploadedBy || '',
+              cloudPath: track.cloudPath,
+              metadataPath: track.metadataPath || null
+            };
+            const ok = await dbPut('userTracks', record);
+            if (!ok) throw new Error('Storage full or blocked');
+            state.localObjectUrls.set(track.id, objUrl);
+            downloadedBytes += (blob.size || estBytes);
+            totalRemainingBytes = Math.max(0, totalRemainingBytes - estBytes);
+            saved++;
+            maybeRenderProgress(false);
+          } catch (err) {
+            if (objUrl) {
+              try { URL.revokeObjectURL(objUrl); } catch {}
+            }
+            totalRemainingBytes = Math.max(0, totalRemainingBytes - estBytes);
+            console.error(`Failed to cache "${track.title}" offline:`, err);
+            failedIds.add(track.id);
+            lastErr = err && err.message ? err.message : String(err);
+          } finally {
+            completedCount++;
+            const remainingCount = Math.max(0, targets.length - completedCount);
+            const elapsedSec = Math.max(0.4, (Date.now() - startedAt) / 1000);
             let etaText = 'calculating...';
             if (downloadedBytes > 0) {
               const speedBps = downloadedBytes / elapsedSec;
               if (speedBps > 1000) etaText = formatEta(totalRemainingBytes / speedBps);
             }
-            updateOfflineDownloadBanner(i, targets.length, track.title, remainingCount, totalRemainingBytes, etaText);
-            if (btnEl) btnEl.textContent = `Saving ${i + 1}/${targets.length}...`;
-            let objUrl = null;
-            try {
-              let blob = null;
-              let lastFetchErr = null;
-              for (let attempt = 0; attempt < 2; attempt++) {
-                try {
-                  let signedUrl = await getPlayableCloudUrl(track, attempt > 0);
-                  let resp = await fetch(signedUrl);
-                  if (resp.status === 400 || resp.status === 403) {
-                    signedUrl = await getPlayableCloudUrl(track, true);
-                    resp = await fetch(signedUrl);
-                  }
-                  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                  blob = await resp.blob();
-                  break;
-                } catch (fetchErr) {
-                  lastFetchErr = fetchErr;
-                  if (attempt === 0) await new Promise(r => setTimeout(r, 600));
-                }
-              }
-              if (!blob) throw lastFetchErr || new Error('Download failed');
-              objUrl = URL.createObjectURL(blob);
-              const record = {
-                id: track.id,
-                title: track.title,
-                artist: track.artist,
-                album: track.album,
-                genre: track.genre || 'Shared Audio',
-                duration: track.duration || 0,
-                size: blob.size || track.size || 0,
-                mimeType: blob.type || track.mimeType || 'audio/mpeg',
-                coverDataUrl: track.cover,
-                audioBlob: blob,
-                addedAt: track.addedAt || Date.now(),
-                cloudPath: track.cloudPath,
-                metadataPath: track.metadataPath || null
-              };
-              const ok = await dbPut('userTracks', record);
-              if (!ok) throw new Error('Storage full or blocked');
-              state.localObjectUrls.set(track.id, objUrl);
-              downloadedBytes += (blob.size || estBytes);
-              totalRemainingBytes = Math.max(0, totalRemainingBytes - estBytes);
-              saved++;
-              renderCurrentView();
-            } catch (err) {
-              if (objUrl) {
-                try { URL.revokeObjectURL(objUrl); } catch {}
-              }
-              totalRemainingBytes = Math.max(0, totalRemainingBytes - estBytes);
-              console.error(`Failed to cache "${track.title}" offline:`, err);
-              failedIds.add(track.id);
-              lastErr = err && err.message ? err.message : String(err);
-            }
+            updateOfflineDownloadBanner(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText);
+            if (btnEl) btnEl.textContent = `Saving ${completedCount}/${targets.length}...`;
           }
+        };
+
+        try {
+          updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalRemainingBytes, 'starting...');
+          const workers = Array.from({ length: Math.min(concurrency, targets.length) }, async () => {
+            while (nextIndex < targets.length) {
+              const idx = nextIndex++;
+              const tr = targets[idx];
+              if (tr) await downloadOneTrack(tr);
+            }
+          });
+          await Promise.all(workers);
+          maybeRenderProgress(true);
           if (saved > 0 && navigator.storage && navigator.storage.persist) {
             navigator.storage.persist().catch(() => {});
           }
@@ -3641,10 +3679,12 @@
       function syncToastContainerPosition() {
         const container = document.getElementById('toastContainer');
         if (!container) return;
-        const header = document.querySelector('header');
+        const selHeader = document.getElementById('selectionHeader');
+        const defaultHeader = document.querySelector('header');
+        const activeHeader = (selHeader && !selHeader.classList.contains('hidden')) ? selHeader : defaultHeader;
         const isMobile = window.innerWidth < 640;
-        if (header) {
-          const rect = header.getBoundingClientRect();
+        if (activeHeader) {
+          const rect = activeHeader.getBoundingClientRect();
           const topPx = Math.max(12, Math.round(rect.bottom + (isMobile ? 8 : 10)));
           container.style.top = `${topPx}px`;
         } else {

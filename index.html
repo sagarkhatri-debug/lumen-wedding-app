@@ -1397,6 +1397,28 @@
             />
           </div>
 
+          <div id="relativeNameWrap" class="input-wrap" style="display:none;margin-top:12px;">
+            <span class="input-lead-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+            </span>
+            <input
+              id="relativeNameInput"
+              class="pwd-input"
+              style="padding-right:18px;"
+              type="text"
+              name="lumen-relative-name"
+              placeholder="Bride / Groom relative name"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Relative name of bride or groom"
+            />
+          </div>
+
           <div id="statusMessage" class="error-msg" role="alert" aria-live="polite"></div>
 
           <div class="remember-row">
@@ -1572,6 +1594,8 @@
       var lockIconOpen = document.getElementById('lockIconOpen');
       var checking = false;
       var VISITOR_NAME_KEY = 'lumen_visitor_name_v1';
+      var relativeNameWrap = document.getElementById('relativeNameWrap');
+      var relativeNameInput = document.getElementById('relativeNameInput');
       var lastWarnedName = '';
 
       function isLikelyFakeName(raw) {
@@ -1706,12 +1730,17 @@
             headers['Authorization'] = 'Bearer ' + SUPABASE_KEY;
           }
 
+          var relNameVal = (relativeNameWrap && relativeNameWrap.style.display !== 'none' && relativeNameInput)
+            ? relativeNameInput.value.trim()
+            : '';
+
           var resp = await fetch(API_URL, {
             method: 'POST',
             headers: headers,
             body: JSON.stringify({
               action: 'unlock-by-name',
               name: enteredName.slice(0, 48),
+              relativeName: relNameVal.slice(0, 48),
               remember: Boolean(rememberCheckbox.checked),
               deviceKey: getOrCreateDeviceKey()
             })
@@ -1761,14 +1790,32 @@
           }
 
           resetButton(spin);
-          if (resp.status === 422 && data && data.needsConfirm && data.suggestedName && visitorNameInput) {
-            visitorNameInput.value = data.suggestedName;
-            try { localStorage.setItem(VISITOR_NAME_KEY, data.suggestedName); } catch (err) {}
-            triggerError(data.error || ('You mean "' + data.suggestedName + '"? Tap Continue again to confirm.'));
-            visitorNameInput.focus();
-            visitorNameInput.select();
+          if ((resp.status === 428 || (data && data.needsRelative)) && relativeNameWrap && relativeNameInput) {
+            relativeNameWrap.style.display = 'flex';
+            triggerError((data && data.error) ? data.error : 'Your name is not in the list. Enter any relative name of the bride or groom (Bride = Dhulan, Groom = Dhula).');
+            relativeNameInput.focus();
+          } else if (resp.status === 422 && data && data.needsConfirm && data.suggestedName) {
+            if (data.confirmField === 'relative' && relativeNameInput) {
+              relativeNameWrap.style.display = 'flex';
+              relativeNameInput.value = data.suggestedName;
+              triggerError(data.error || ('You mean relative "' + data.suggestedName + '"? Tap Continue again to confirm.'));
+              relativeNameInput.focus();
+              relativeNameInput.select();
+            } else if (visitorNameInput) {
+              visitorNameInput.value = data.suggestedName;
+              try { localStorage.setItem(VISITOR_NAME_KEY, data.suggestedName); } catch (err) {}
+              triggerError(data.error || ('You mean "' + data.suggestedName + '"? Tap Continue again to confirm.'));
+              visitorNameInput.focus();
+              visitorNameInput.select();
+            }
+          } else if (resp.status === 409 && data && data.duplicateName) {
+            triggerError(data.error || 'This name is already registered. Please add your father\'s name with your name.');
+            if (visitorNameInput) {
+              visitorNameInput.focus();
+              visitorNameInput.select();
+            }
           } else if (resp.status === 403) {
-            triggerError((data && data.error) ? data.error : 'You are not in the list. Enter any relative name of the bride or groom (Bride = Dhulan, Groom = Dhula).');
+            triggerError((data && data.error) ? data.error : 'Access denied. Please enter your real name.');
             if (visitorNameInput) visitorNameInput.select();
           } else if (resp.status === 429) {
             var mins = data && data.retryAfterSec ? Math.ceil(data.retryAfterSec / 60) : 15;
