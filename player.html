@@ -53,6 +53,9 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preload" href="./update-overlay.js" as="script" />
+  <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
+  <link rel="prefetch" href="./vendor/lame.min.js" as="script" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -383,21 +386,43 @@
       animation: lumenLiquidDrift 18s ease-in-out infinite;
     }
 
-    /* Optical Liquid Glass double-bevel surfaces (high-contrast frosted tint) */
-    html[data-theme="liquid-glass"] .surface-card,
+    /* Optical Liquid Glass double-bevel surfaces (scroll-optimized 60fps frosted UI) */
     html[data-theme="liquid-glass"] .surface-secondary,
-    html[data-theme="liquid-glass"] .surface-elevated,
     html[data-theme="liquid-glass"] .glass-bar,
     html[data-theme="liquid-glass"] #themePickerMenu,
     html[data-theme="liquid-glass"] #modalBox {
-      backdrop-filter: blur(30px) saturate(195%) brightness(0.96);
-      -webkit-backdrop-filter: blur(30px) saturate(195%) brightness(0.96);
+      backdrop-filter: blur(22px) saturate(185%) brightness(0.96);
+      -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(0.96);
       border: 1px solid rgba(255, 255, 255, 0.28) !important;
       box-shadow:
-        0 18px 46px -12px rgba(4, 8, 24, 0.50),
+        0 16px 42px -12px rgba(4, 8, 24, 0.48),
         inset 0 1.5px 1px rgba(255, 255, 255, 0.46),
         inset 1px 0 0 rgba(255, 255, 255, 0.18),
         inset 0 -1px 1px rgba(125, 211, 252, 0.22);
+    }
+
+    html[data-theme="liquid-glass"] .surface-card,
+    html[data-theme="liquid-glass"] .surface-elevated {
+      border: 1px solid rgba(255, 255, 255, 0.28) !important;
+      box-shadow:
+        0 12px 30px -12px rgba(4, 8, 24, 0.42),
+        inset 0 1px 0 rgba(255, 255, 255, 0.42),
+        inset 0 -1px 0 rgba(125, 211, 252, 0.16);
+    }
+
+    /* Smooth 60fps scrolling helpers */
+    #mainScrollArea {
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      scroll-behavior: smooth;
+    }
+    [data-track-row] {
+      content-visibility: auto;
+      contain-intrinsic-size: 0 66px;
+      contain: layout style;
+    }
+    body.is-scrolling .surface-card::after {
+      display: none !important;
     }
 
     html[data-theme="liquid-glass"] .surface-card {
@@ -8591,6 +8616,21 @@
         window.addEventListener('online', () => {
           setTimeout(() => silentBackendHousekeeping(true), 1500);
         });
+
+        // Mark body while actively scrolling to suspend decorative hover sheen for 60fps scroll
+        const scrollAreaEl = document.getElementById('mainScrollArea');
+        let scrollIdleTimer = null;
+        const markScrolling = () => {
+          if (!document.body.classList.contains('is-scrolling')) {
+            document.body.classList.add('is-scrolling');
+          }
+          clearTimeout(scrollIdleTimer);
+          scrollIdleTimer = setTimeout(() => {
+            document.body.classList.remove('is-scrolling');
+          }, 140);
+        };
+        scrollAreaEl?.addEventListener('scroll', markScrolling, { passive: true });
+        window.addEventListener('scroll', markScrolling, { passive: true });
         document.getElementById('sidebarNewPlaylistBtn').addEventListener('click', openCreatePlaylistModal);
 
         document.getElementById('toggleRightPanelBtn').addEventListener('click', () => {
