@@ -8327,7 +8327,8 @@
 
             ${state.isPermanentAdmin ? (() => {
               const cloudLimitBytes = 1024 * 1024 * 1024; // Supabase free tier: 1 GB
-              const cloudUsedBytes = sharedTracks.reduce((sum, t) => sum + (Number(t.size) || 0), 0);
+              const supabaseOnlyTracks = sharedTracks.filter(t => t.storageProvider !== 'backup');
+              const cloudUsedBytes = supabaseOnlyTracks.reduce((sum, t) => sum + (Number(t.size) || 0), 0);
               const cloudFreeBytes = Math.max(0, cloudLimitBytes - cloudUsedBytes);
               const cloudPct = Math.min(100, (cloudUsedBytes / cloudLimitBytes) * 100);
               const barColor = cloudPct >= 90
@@ -8337,25 +8338,58 @@
                   : 'from-violet-500 via-blue-500 to-cyan-400';
               const usedMb = (cloudUsedBytes / (1024 * 1024)).toFixed(1);
               const freeMb = (cloudFreeBytes / (1024 * 1024)).toFixed(1);
+
+              const backupLimitBytes = 10 * 1024 * 1024 * 1024; // Backblaze B2 / R2 free tier: 10 GB
+              const backupOnlyTracks = sharedTracks.filter(t => t.storageProvider === 'backup');
+              const backupUsedBytes = backupOnlyTracks.reduce((sum, t) => sum + (Number(t.size) || 0), 0);
+              const backupFreeBytes = Math.max(0, backupLimitBytes - backupUsedBytes);
+              const backupPct = Math.min(100, (backupUsedBytes / backupLimitBytes) * 100);
+              const backupBarColor = backupPct >= 90
+                ? 'from-rose-500 to-orange-500'
+                : backupPct >= 70
+                  ? 'from-amber-400 to-orange-500'
+                  : 'from-emerald-400 via-teal-400 to-cyan-400';
+              const backupUsedLabel = backupUsedBytes >= 1024 * 1024 * 1024
+                ? `${(backupUsedBytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+                : `${(backupUsedBytes / (1024 * 1024)).toFixed(1)} MB`;
+              const backupFreeLabel = `${(backupFreeBytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
               return `
                 <div class="p-4 rounded-2xl surface-elevated space-y-2.5">
                   <div class="flex items-center justify-between gap-2">
-                    <div class="text-sm font-semibold flex items-center gap-1.5">
-                      <i data-lucide="hard-drive" class="w-4 h-4 text-cyan-400"></i>
-                      <span>Supabase Cloud Storage</span>
-                      <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35">ADMIN</span>
+                    <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                      <i data-lucide="hard-drive" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                      <span class="truncate">Supabase Cloud Storage</span>
+                      <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
                     </div>
-                    <span class="text-xs font-bold tabular-nums ${cloudPct >= 90 ? 'text-rose-400' : cloudPct >= 70 ? 'text-amber-400' : 'text-cyan-400'}">${cloudPct.toFixed(1)}% used</span>
+                    <span id="adminSupaPct" class="text-xs font-bold tabular-nums shrink-0 ${cloudPct >= 90 ? 'text-rose-400' : cloudPct >= 70 ? 'text-amber-400' : 'text-cyan-400'}">${cloudPct.toFixed(1)}% used</span>
                   </div>
                   <div class="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
-                    <div class="h-full rounded-full bg-gradient-to-r ${barColor} transition-all duration-300" style="width: ${Math.max(cloudUsedBytes > 0 ? 1.5 : 0, cloudPct).toFixed(2)}%"></div>
+                    <div id="adminSupaBar" class="h-full rounded-full bg-gradient-to-r ${barColor} transition-all duration-300" style="width: ${Math.max(cloudUsedBytes > 0 ? 1.5 : 0, cloudPct).toFixed(2)}%"></div>
                   </div>
                   <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-400 tabular-nums">
-                    <span>Used: <strong class="text-[var(--text-primary)]">${usedMb} MB</strong> (${sharedTracks.length} songs)</span>
-                    <span>Free: <strong class="text-emerald-400">${freeMb} MB</strong> / 1,024 MB</span>
+                    <span id="adminSupaUsed">Used: <strong class="text-[var(--text-primary)]">${usedMb} MB</strong> (${supabaseOnlyTracks.length} songs)</span>
+                    <span id="adminSupaFree">Free: <strong class="text-emerald-400">${freeMb} MB</strong> / 1,024 MB</span>
+                  </div>
+                </div>
+
+                <div class="p-4 rounded-2xl surface-elevated space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                      <i data-lucide="database" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                      <span id="adminBackupTitle" class="truncate">Backblaze B2 Storage</span>
+                      <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
+                    </div>
+                    <span id="adminBackupPct" class="text-xs font-bold tabular-nums shrink-0 ${backupPct >= 90 ? 'text-rose-400' : backupPct >= 70 ? 'text-amber-400' : 'text-emerald-400'}">${backupPct.toFixed(1)}% used</span>
+                  </div>
+                  <div class="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+                    <div id="adminBackupBar" class="h-full rounded-full bg-gradient-to-r ${backupBarColor} transition-all duration-300" style="width: ${Math.max(backupUsedBytes > 0 ? 1.5 : 0, backupPct).toFixed(2)}%"></div>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-400 tabular-nums">
+                    <span id="adminBackupUsed">Used: <strong class="text-[var(--text-primary)]">${backupUsedLabel}</strong> (${backupOnlyTracks.length} songs)</span>
+                    <span id="adminBackupFree">Free: <strong class="text-emerald-400">${backupFreeLabel}</strong> / 10 GB</span>
                   </div>
                   <div id="adminBackupStatusRow" class="pt-2 border-t border-white/10 text-[10.5px] text-slate-400 flex items-center justify-between gap-2">
-                    <span class="truncate">Backup Storage (10 GB Free): checking...</span>
+                    <span class="truncate">Checking live backup connection...</span>
                     <span id="adminLinkAgentBadge" class="px-2 py-0.5 rounded-full bg-white/10 text-slate-300 text-[9.5px] font-bold shrink-0">Agent</span>
                   </div>
                 </div>
@@ -8453,21 +8487,89 @@
           updateSettingsCompressBar();
           lumenApi('storage-status', { deviceKey: getOrCreateDeviceKey(), name: getVisitorName() })
             .then((st) => {
+              if (!st || !st.ok) return;
+              // Live Supabase server-side metrics
+              const supaLimit = Number(st.supabaseLimitBytes) || (1024 * 1024 * 1024);
+              const supaUsed = Math.max(0, Number(st.supabaseUsedBytes) || 0);
+              const supaFree = Math.max(0, supaLimit - supaUsed);
+              const supaPct = Math.min(100, (supaUsed / supaLimit) * 100);
+              const supaPctEl = document.getElementById('adminSupaPct');
+              const supaBarEl = document.getElementById('adminSupaBar');
+              const supaUsedEl = document.getElementById('adminSupaUsed');
+              const supaFreeEl = document.getElementById('adminSupaFree');
+              if (supaPctEl) {
+                supaPctEl.textContent = `${supaPct.toFixed(1)}% used`;
+                supaPctEl.className = `text-xs font-bold tabular-nums shrink-0 ${supaPct >= 90 ? 'text-rose-400' : supaPct >= 70 ? 'text-amber-400' : 'text-cyan-400'}`;
+              }
+              if (supaBarEl) {
+                const sGrad = supaPct >= 90 ? 'from-rose-500 to-orange-500' : supaPct >= 70 ? 'from-amber-400 to-orange-500' : 'from-violet-500 via-blue-500 to-cyan-400';
+                supaBarEl.className = `h-full rounded-full bg-gradient-to-r ${sGrad} transition-all duration-300`;
+                supaBarEl.style.width = `${Math.max(supaUsed > 0 ? 1.5 : 0, supaPct).toFixed(2)}%`;
+              }
+              if (supaUsedEl) {
+                const sCount = Number.isFinite(st.supabaseSongCount) ? st.supabaseSongCount : sharedTracks.filter(t => t.storageProvider !== 'backup').length;
+                supaUsedEl.innerHTML = `Used: <strong class="text-[var(--text-primary)]">${(supaUsed / (1024 * 1024)).toFixed(1)} MB</strong> (${sCount} songs)`;
+              }
+              if (supaFreeEl) {
+                supaFreeEl.innerHTML = `Free: <strong class="text-emerald-400">${(supaFree / (1024 * 1024)).toFixed(1)} MB</strong> / 1,024 MB`;
+              }
+
+              // Live Backblaze B2 / Backup S3 metrics (10 GB Free)
+              const bLimit = Number(st.backupLimitBytes) || (10 * 1024 * 1024 * 1024);
+              const bUsed = Math.max(0, Number(st.backupUsedBytes) || 0);
+              const bFree = Math.max(0, bLimit - bUsed);
+              const bPct = Math.min(100, (bUsed / bLimit) * 100);
+              const bTitleEl = document.getElementById('adminBackupTitle');
+              const bPctEl = document.getElementById('adminBackupPct');
+              const bBarEl = document.getElementById('adminBackupBar');
+              const bUsedEl = document.getElementById('adminBackupUsed');
+              const bFreeEl = document.getElementById('adminBackupFree');
               const row = document.getElementById('adminBackupStatusRow');
               const ag = document.getElementById('adminLinkAgentBadge');
-              if (row && st && st.ok) {
-                const label = st.backupConfigured
-                  ? `Backup: <strong class="text-emerald-400">${escapeHtml(st.backupProvider)}</strong>`
-                  : `Backup (10 GB Free): <strong class="text-amber-300">Ready to connect (Backblaze B2 / R2)</strong>`;
-                const span = row.querySelector('span');
-                if (span) span.innerHTML = label;
+              if (bTitleEl && st.backupConfigured && st.backupProvider) {
+                bTitleEl.textContent = st.backupProvider;
               }
-              if (ag && st && st.ok) {
+              if (bPctEl) {
+                bPctEl.textContent = `${bPct.toFixed(1)}% used`;
+                bPctEl.className = `text-xs font-bold tabular-nums shrink-0 ${bPct >= 90 ? 'text-rose-400' : bPct >= 70 ? 'text-amber-400' : 'text-emerald-400'}`;
+              }
+              if (bBarEl) {
+                const bGrad = bPct >= 90 ? 'from-rose-500 to-orange-500' : bPct >= 70 ? 'from-amber-400 to-orange-500' : 'from-emerald-400 via-teal-400 to-cyan-400';
+                bBarEl.className = `h-full rounded-full bg-gradient-to-r ${bGrad} transition-all duration-300`;
+                bBarEl.style.width = `${Math.max(bUsed > 0 ? 1.5 : 0, bPct).toFixed(2)}%`;
+              }
+              if (bUsedEl) {
+                const bUsedText = bUsed >= 1024 * 1024 * 1024 ? `${(bUsed / (1024 * 1024 * 1024)).toFixed(2)} GB` : `${(bUsed / (1024 * 1024)).toFixed(1)} MB`;
+                const bSongs = Number(st.backupSongCount) || 0;
+                const bFiles = Number(st.backupFileCount) || 0;
+                bUsedEl.innerHTML = `Used: <strong class="text-[var(--text-primary)]">${bUsedText}</strong> (${bSongs} songs${bFiles > bSongs ? `, ${bFiles} files` : ''})`;
+              }
+              if (bFreeEl) {
+                bFreeEl.innerHTML = `Free: <strong class="text-emerald-400">${(bFree / (1024 * 1024 * 1024)).toFixed(2)} GB</strong> / ${(bLimit / (1024 * 1024 * 1024)).toFixed(0)} GB`;
+              }
+              if (row) {
+                const missingList = Array.isArray(st.backupMissing) ? st.backupMissing : [];
+                let statusHtml = '';
+                if (st.backupConfigured && st.backupHealthOk) {
+                  statusHtml = `Status: <strong class="text-emerald-400">Connected &bull; Auto-switch at 920 MB</strong>`;
+                } else if (st.backupConfigured && !st.backupHealthOk) {
+                  statusHtml = `Status: <strong class="text-rose-400">Error: ${escapeHtml(st.backupError || 'Check B2 keys/region')}</strong>`;
+                } else {
+                  statusHtml = `Status: <strong class="text-amber-300">Not connected${missingList.length ? ` (Missing: ${escapeHtml(missingList.join(', '))})` : ''}</strong>`;
+                }
+                const span = row.querySelector('span');
+                if (span) span.innerHTML = statusHtml;
+              }
+              if (ag) {
                 ag.textContent = st.linkDownloaderConfigured ? 'Link Agent ON' : 'Link Agent Pending';
                 ag.className = `px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 ${st.linkDownloaderConfigured ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`;
               }
             })
-            .catch(() => {});
+            .catch(() => {
+              const row = document.getElementById('adminBackupStatusRow');
+              const span = row ? row.querySelector('span') : null;
+              if (span) span.innerHTML = `Status: <strong class="text-rose-400">Could not check backup status</strong>`;
+            });
         }
         if (settingsLockAppBtn) {
           settingsLockAppBtn.addEventListener('click', () => {
