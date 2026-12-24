@@ -55,7 +55,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./update-overlay.js" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
+  <link rel="preload" href="./icons/icon-192.png" as="image" />
+  <link rel="preload" href="./icons/cover-1.jpg" as="image" />
   <link rel="prefetch" href="./vendor/lame.min.js" as="script" />
+  <link rel="prefetch" href="./icons/cover-2.jpg" as="image" />
+  <link rel="prefetch" href="./icons/cover-3.jpg" as="image" />
+  <link rel="prefetch" href="./icons/cover-4.jpg" as="image" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -8631,6 +8636,28 @@
         };
         scrollAreaEl?.addEventListener('scroll', markScrolling, { passive: true });
         window.addEventListener('scroll', markScrolling, { passive: true });
+
+        // Preload / warm all app shell & UI assets quietly in background for old unlocked users
+        const warmAppAssets = () => {
+          const urls = [
+            './manifest.webmanifest',
+            './update-overlay.js',
+            './icons/icon-192.png',
+            './icons/cover-1.jpg',
+            './icons/cover-2.jpg',
+            './icons/cover-3.jpg',
+            './icons/cover-4.jpg',
+            './icons/sagar-profile.jpg'
+          ];
+          urls.forEach((u) => {
+            try { fetch(u, { cache: 'force-cache' }).catch(() => {}); } catch {}
+          });
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(warmAppAssets, { timeout: 2500 });
+        } else {
+          setTimeout(warmAppAssets, 1600);
+        }
         document.getElementById('sidebarNewPlaylistBtn').addEventListener('click', openCreatePlaylistModal);
 
         document.getElementById('toggleRightPanelBtn').addEventListener('click', () => {
