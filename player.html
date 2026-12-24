@@ -8559,6 +8559,38 @@
             startMissingNameReminder();
           }
         }, 1200);
+
+        // Silent backend auto cache reset & background refresh (zero visible interruption)
+        let lastSilentRefreshAt = Date.now();
+        let lastBgHiddenAt = 0;
+        function silentBackendHousekeeping(forceSync = false) {
+          if (!navigator.onLine) return;
+          // 1) Silently prune stale old SW caches without touching IndexedDB songs/playlists/session
+          try {
+            if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+              navigator.serviceWorker.controller.postMessage({ type: 'PRUNE_OLD_CACHES' });
+            }
+          } catch {}
+          // 2) Silently refresh cloud metadata & signed play URLs in background
+          const now = Date.now();
+          if ((forceSync || (now - lastSilentRefreshAt) > 150000) && typeof isCloudConfigured === 'function' && isCloudConfigured() && !isUploadingBatch && !isSyncingCloud) {
+            lastSilentRefreshAt = now;
+            try { syncSharedLibrary(false).catch(() => {}); } catch {}
+          }
+        }
+        setTimeout(() => silentBackendHousekeeping(false), 8000);
+        setInterval(() => {
+          if (!document.hidden && navigator.onLine) silentBackendHousekeeping(false);
+        }, 180000);
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) { lastBgHiddenAt = Date.now(); return; }
+          if (navigator.onLine && lastBgHiddenAt && (Date.now() - lastBgHiddenAt) > 120000) {
+            silentBackendHousekeeping(true);
+          }
+        });
+        window.addEventListener('online', () => {
+          setTimeout(() => silentBackendHousekeeping(true), 1500);
+        });
         document.getElementById('sidebarNewPlaylistBtn').addEventListener('click', openCreatePlaylistModal);
 
         document.getElementById('toggleRightPanelBtn').addEventListener('click', () => {
@@ -8751,6 +8783,17 @@
             if (state.isBulkDeleting) return;
             closeModal();
             return;
+          }
+
+          // Tap outside songs while in Multi-Select mode to close selection cleanly
+          if (
+            state.selectionMode &&
+            !state.isBulkDeleting &&
+            !isManualCachingOffline &&
+            !suppressNextSelectClick &&
+            !e.target.closest('[data-track-row], [data-toggle-select-row], [data-select-track], [data-enter-select], [data-select-all-btn], #selectionHeader, #modalBox, #contextMenu, #toastContainer, #themePickerMenu, #miniPlayer, #expandedPlayer')
+          ) {
+            exitSelectionMode();
           }
 
           // Nav buttons

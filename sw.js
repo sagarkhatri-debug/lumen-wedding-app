@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v64';
+const CACHE_NAME = 'lumen-music-shell-v65';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -36,8 +36,13 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  if (!event.data) return;
+  if (event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  } else if (event.data.type === 'PRUNE_OLD_CACHES') {
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).catch(() => {});
   }
 });
 
