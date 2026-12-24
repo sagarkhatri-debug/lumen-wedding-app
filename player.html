@@ -8622,15 +8622,18 @@
             refreshPermanentAdminStatus();
             startMissingNameReminder();
           }
-          // Verify old unlocked users against the backend allowed-names list
+          // Verify old unlocked users against the backend allowed-names list (Permanent Admin ID #1 is always exempt)
           if (navigator.onLine && typeof isCloudConfigured === 'function' && isCloudConfigured() && existingName) {
-            lumenApi('check-access', { name: existingName, deviceKey: getOrCreateDeviceKey() })
-              .then((res) => {
-                if (res && res.allowed === false) {
-                  clearLoungeSession('locked');
-                }
-              })
-              .catch(() => {});
+            refreshPermanentAdminStatus().then((isAdmin) => {
+              if (isAdmin) return;
+              lumenApi('check-access', { name: existingName, deviceKey: getOrCreateDeviceKey() })
+                .then((res) => {
+                  if (res && res.allowed === false) {
+                    clearLoungeSession('locked');
+                  }
+                })
+                .catch(() => {});
+            }).catch(() => {});
           }
         }, 1200);
 
