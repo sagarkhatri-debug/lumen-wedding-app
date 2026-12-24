@@ -1753,12 +1753,18 @@
           }
 
           resetButton(spin);
-          if (resp.status === 429) {
+          if (resp.status === 422 && data && data.needsConfirm && data.suggestedName && visitorNameInput) {
+            visitorNameInput.value = data.suggestedName;
+            try { localStorage.setItem(VISITOR_NAME_KEY, data.suggestedName); } catch (err) {}
+            triggerError(data.error || ('You mean "' + data.suggestedName + '"? Tap Continue again to confirm.'));
+            visitorNameInput.focus();
+            visitorNameInput.select();
+          } else if (resp.status === 403) {
+            triggerError((data && data.error) ? data.error : 'You are not in the list. Enter any relative name of the bride or groom (Bride = Dhulan, Groom = Dhula).');
+            if (visitorNameInput) visitorNameInput.select();
+          } else if (resp.status === 429) {
             var mins = data && data.retryAfterSec ? Math.ceil(data.retryAfterSec / 60) : 15;
             triggerError('Too many attempts. Try again in ' + mins + ' min.');
-          } else if (resp.status === 401) {
-            triggerError('Incorrect password. Please try again.');
-            if (visitorNameInput) visitorNameInput.select();
           } else if (resp.status === 404) {
             triggerError('Security API not deployed yet. Deploy lumen-api on Supabase.');
           } else {

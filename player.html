@@ -8622,6 +8622,16 @@
             refreshPermanentAdminStatus();
             startMissingNameReminder();
           }
+          // Verify old unlocked users against the backend allowed-names list
+          if (navigator.onLine && typeof isCloudConfigured === 'function' && isCloudConfigured() && existingName) {
+            lumenApi('check-access', { name: existingName, deviceKey: getOrCreateDeviceKey() })
+              .then((res) => {
+                if (res && res.allowed === false) {
+                  clearLoungeSession('locked');
+                }
+              })
+              .catch(() => {});
+          }
         }, 1200);
 
         // Silent backend auto cache reset & background refresh (zero visible interruption)
