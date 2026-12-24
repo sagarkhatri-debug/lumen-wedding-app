@@ -1370,13 +1370,13 @@
             </svg>
           </div>
           <div>
-            <h2 id="gateTitle" class="gate-title">Private Lounge Access</h2>
-            <p class="gate-desc">To enter inside please enter password</p>
+            <h2 id="gateTitle" class="gate-title">Welcome to Lumen Music</h2>
+            <p class="gate-desc">Please enter your name to continue</p>
           </div>
         </div>
 
         <form id="unlockForm" autocomplete="off" novalidate>
-          <div class="input-wrap" style="margin-bottom:12px;">
+          <div class="input-wrap">
             <span class="input-lead-icon" aria-hidden="true">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
@@ -1393,41 +1393,8 @@
               autocomplete="off"
               spellcheck="false"
               aria-label="Enter your name"
-            />
-          </div>
-
-          <div class="input-wrap">
-            <span class="input-lead-icon" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="7.5" cy="15.5" r="5.5"></circle>
-                <path d="m21 2-9.6 9.6"></path>
-                <path d="m15.5 7.5 3 3L22 7l-3-3"></path>
-              </svg>
-            </span>
-            <input
-              id="passwordInput"
-              class="pwd-input"
-              type="password"
-              name="lumen-access-key"
-              placeholder="Enter password"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              aria-label="Password"
               required
             />
-            <button id="togglePwdBtn" type="button" class="toggle-pwd-btn" title="Show password" aria-label="Show or hide password">
-              <svg id="eyeShow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
-                <circle cx="12" cy="12" r="3"></circle>
-              </svg>
-              <svg id="eyeHide" style="display:none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
-                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
-                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
-                <line x1="2" x2="22" y1="2" y2="22"></line>
-              </svg>
-            </button>
           </div>
 
           <div id="statusMessage" class="error-msg" role="alert" aria-live="polite"></div>
@@ -1595,10 +1562,7 @@
       // UI controls
       var form = document.getElementById('unlockForm');
       var card = document.getElementById('gateCard');
-      var pwdInput = document.getElementById('passwordInput');
-      var togglePwdBtn = document.getElementById('togglePwdBtn');
-      var eyeShow = document.getElementById('eyeShow');
-      var eyeHide = document.getElementById('eyeHide');
+      var visitorNameInput = document.getElementById('visitorNameInput');
       var statusMsg = document.getElementById('statusMessage');
       var unlockBtn = document.getElementById('unlockBtn');
       var unlockBtnText = document.getElementById('unlockBtnText');
@@ -1607,6 +1571,22 @@
       var lockIconClosed = document.getElementById('lockIconClosed');
       var lockIconOpen = document.getElementById('lockIconOpen');
       var checking = false;
+      var VISITOR_NAME_KEY = 'lumen_visitor_name_v1';
+      var lastWarnedName = '';
+
+      function isLikelyFakeName(raw) {
+        var clean = String(raw || '').trim();
+        var lettersOnly = clean.replace(/[^a-zA-Z]/g, '');
+        if (lettersOnly.length < 2) return true;
+        if (/^([a-zA-Z])\1{2,}$/.test(lettersOnly)) return true; // aaa, xxxx
+        if (/[0-9]{2,}/.test(clean)) return true;
+        if (/[^a-zA-Z\s'.-]/.test(clean)) return true;
+        var low = lettersOnly.toLowerCase();
+        var junk = ['asdf', 'qwer', 'qwerty', 'zxcv', 'abc', 'abcd', 'xyz', 'test', 'testing', 'demo', 'user', 'admin', 'guest', 'none', 'null', 'fake', 'bot', 'hello', 'hi', 'hey', 'lol', 'bro', 'sis', 'name', 'someone', 'unknown', 'na', 'nil', 'aaa', 'bbb', 'xxx', 'yyy', 'zzz', '123', 'asd', 'fgh', 'jkl'];
+        if (junk.indexOf(low) !== -1) return true;
+        if (!/[aeiouy]/i.test(lettersOnly) && lettersOnly.length >= 4) return true; // keyboard mash consonants
+        return false;
+      }
 
       function setStatus(text, isSuccess) {
         statusMsg.textContent = text || '';
@@ -1617,7 +1597,7 @@
       function resetButton(spinEl) {
         if (spinEl && spinEl.parentNode) spinEl.remove();
         unlockBtn.disabled = false;
-        unlockBtnText.textContent = 'Unlock & Enter';
+        unlockBtnText.textContent = 'Continue';
         unlockBtnArrow.style.display = 'block';
       }
 
@@ -1632,26 +1612,17 @@
       try {
         var reason = new URLSearchParams(window.location.search).get('reason');
         if (reason === 'expired') {
-          setStatus('Session expired. Please enter password again.', false);
+          setStatus('Session expired. Please enter your name again.', false);
         } else if (reason === 'locked') {
-          setStatus('Lounge locked securely.', true);
+          setStatus('Logged out safely.', true);
         }
       } catch (e) {}
 
-      togglePwdBtn.addEventListener('click', function () {
-        var show = pwdInput.type === 'password';
-        pwdInput.type = show ? 'text' : 'password';
-        eyeShow.style.display = show ? 'none' : 'block';
-        eyeHide.style.display = show ? 'block' : 'none';
-        togglePwdBtn.title = show ? 'Hide password' : 'Show password';
-        pwdInput.focus();
-      });
-
-      var NAME_GATE_KEY = 'lumen_name_gate_count_v1';
-      var NAME_GATE_DONE_KEY = 'lumen_name_gate_done_v1';
-      var VISITOR_NAME_KEY = 'lumen_visitor_name_v1';
-      var NAME_GATE_MAX = 5;
-      var visitorNameInput = document.getElementById('visitorNameInput');
+      // Clean up legacy nisha gate keys if present
+      try {
+        localStorage.removeItem('lumen_name_gate_count_v1');
+        localStorage.removeItem('lumen_name_gate_done_v1');
+      } catch (err) {}
 
       // Pre-fill saved visitor name if present
       try {
@@ -1659,11 +1630,7 @@
         if (visitorNameInput && savedVisitor) visitorNameInput.value = savedVisitor;
       } catch (err) {}
 
-      function matchesRestrictedName(raw) {
-        var cleaned = String(raw || '').trim().toLowerCase().replace(/[^a-z]+/g, ' ').trim();
-        if (!cleaned) return false;
-        return cleaned === 'nisha' || /\bnisha\b/.test(cleaned) || cleaned.replace(/\s+/g, '') === 'nisha';
-      }
+      if (unlockBtnText) unlockBtnText.textContent = 'Continue';
 
       if (visitorNameInput) {
         visitorNameInput.addEventListener('input', function () {
@@ -1673,72 +1640,6 @@
           }
         });
       }
-
-      pwdInput.addEventListener('input', function () {
-        if (card.classList.contains('is-error')) card.classList.remove('is-error');
-        if (statusMsg.classList.contains('visible') && !statusMsg.classList.contains('is-success')) {
-          setStatus('', false);
-        }
-      });
-
-      form.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        if (checking) return;
-
-        // Always save entered name locally so upload/playlist popups can show it
-        var enteredName = visitorNameInput ? visitorNameInput.value.trim() : '';
-        if (enteredName) {
-          try { localStorage.setItem(VISITOR_NAME_KEY, enteredName.slice(0, 48)); } catch (err) {}
-        }
-
-        // 5-time frontend name gate — permanently self-disables once 5 attempts finish
-        var gateDone = false;
-        try { gateDone = localStorage.getItem(NAME_GATE_DONE_KEY) === '1'; } catch (err) {}
-        if (!gateDone && visitorNameInput && matchesRestrictedName(enteredName)) {
-          var gateCount = 0;
-          try { gateCount = Number(localStorage.getItem(NAME_GATE_KEY) || 0) || 0; } catch (err) {}
-          if (gateCount < NAME_GATE_MAX) {
-            gateCount += 1;
-            try {
-              localStorage.setItem(NAME_GATE_KEY, String(gateCount));
-              if (gateCount >= NAME_GATE_MAX) {
-                localStorage.setItem(NAME_GATE_DONE_KEY, '1');
-                localStorage.removeItem(NAME_GATE_KEY);
-              }
-            } catch (err) {}
-            triggerError('Sorry, you are not eligible to enter right now because a temporary issue occurred. Please contact the Owner or Admin of this web app.');
-            return;
-          }
-        }
-
-        var candidate = pwdInput.value;
-        if (!candidate) {
-          triggerError('Please enter password to continue.');
-          pwdInput.focus();
-          return;
-        }
-
-        if (!navigator.onLine) {
-          triggerError('Internet required to verify password.');
-          return;
-        }
-
-        checking = true;
-        unlockBtn.disabled = true;
-        unlockBtnText.textContent = 'Verifying...';
-        unlockBtnArrow.style.display = 'none';
-        var spin = document.createElement('span');
-        spin.className = 'spinner';
-        unlockBtn.prepend(spin);
-
-        try {
-          var headers = {
-            'Content-Type': 'application/json',
-            'apikey': SUPABASE_KEY
-          };
-          if (SUPABASE_KEY.indexOf('eyJ') === 0) {
-            headers['Authorization'] = 'Bearer ' + SUPABASE_KEY;
-          }
 
       function getOrCreateDeviceKey() {
         var keyName = 'lumen_device_key_v1';
@@ -1755,14 +1656,58 @@
         }
       }
 
-      var resp = await fetch(API_URL, {
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (checking) return;
+
+        var enteredName = visitorNameInput ? visitorNameInput.value.trim() : '';
+        if (!enteredName) {
+          triggerError('Please enter your real name to continue.');
+          if (visitorNameInput) visitorNameInput.focus();
+          return;
+        }
+
+        // Soft warning for irrelevant / non-human names — allows confirming on second tap
+        var lowerEntered = enteredName.toLowerCase();
+        if (isLikelyFakeName(enteredName) && lastWarnedName !== lowerEntered) {
+          lastWarnedName = lowerEntered;
+          triggerError('Please enter your real name. (Tap Continue again if you still want to use this name.)');
+          if (visitorNameInput) visitorNameInput.focus();
+          return;
+        }
+        lastWarnedName = '';
+
+        try { localStorage.setItem(VISITOR_NAME_KEY, enteredName.slice(0, 48)); } catch (err) {}
+
+        if (!navigator.onLine) {
+          triggerError('Internet required to enter.');
+          return;
+        }
+
+        checking = true;
+        unlockBtn.disabled = true;
+        unlockBtnText.textContent = 'Entering...';
+        unlockBtnArrow.style.display = 'none';
+        var spin = document.createElement('span');
+        spin.className = 'spinner';
+        unlockBtn.prepend(spin);
+
+        try {
+          var headers = {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_KEY
+          };
+          if (SUPABASE_KEY.indexOf('eyJ') === 0) {
+            headers['Authorization'] = 'Bearer ' + SUPABASE_KEY;
+          }
+
+          var resp = await fetch(API_URL, {
             method: 'POST',
             headers: headers,
             body: JSON.stringify({
-              action: 'unlock',
-              password: candidate,
+              action: 'unlock-by-name',
+              name: enteredName.slice(0, 48),
               remember: Boolean(rememberCheckbox.checked),
-              visitorName: enteredName ? enteredName.slice(0, 48) : '',
               deviceKey: getOrCreateDeviceKey()
             })
           });
@@ -1787,7 +1732,7 @@
                 localStorage.removeItem(EXP_KEY);
               } catch (err) {}
             }
-            pwdInput.value = '';
+            if (visitorNameInput) visitorNameInput.blur();
             spin.remove();
             card.classList.remove('is-error');
             card.classList.add('is-unlocked');
@@ -1813,7 +1758,7 @@
             triggerError('Too many attempts. Try again in ' + mins + ' min.');
           } else if (resp.status === 401) {
             triggerError('Incorrect password. Please try again.');
-            pwdInput.select();
+            if (visitorNameInput) visitorNameInput.select();
           } else if (resp.status === 404) {
             triggerError('Security API not deployed yet. Deploy lumen-api on Supabase.');
           } else {
@@ -1833,7 +1778,7 @@
 
       // Focus input nicely on desktop
       if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
-        setTimeout(function () { pwdInput.focus(); }, 250);
+        setTimeout(function () { if (visitorNameInput) visitorNameInput.focus(); }, 250);
       }
 
       // Developer Profile Modal & Lightbox interactions
