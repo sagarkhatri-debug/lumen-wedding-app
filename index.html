@@ -1613,6 +1613,11 @@
         var reason = new URLSearchParams(window.location.search).get('reason');
         if (reason === 'expired') {
           setStatus('Session expired. Please enter your name again.', false);
+        } else if (reason === 'reverify') {
+          setStatus('Please verify your name to continue.', false);
+        } else if (reason === 'removed') {
+          try { localStorage.removeItem(VISITOR_NAME_KEY); } catch (err) {}
+          setStatus('Please enter your real name to log in again.', false);
         } else if (reason === 'locked') {
           setStatus('Logged out safely.', true);
         }
@@ -1717,6 +1722,9 @@
 
           if (resp.ok && data && data.ok && typeof data.token === 'string') {
             var expStr = String(data.expiresAt || (Date.now() + 12 * 3600 * 1000));
+            if (data.name && typeof data.name === 'string') {
+              try { localStorage.setItem(VISITOR_NAME_KEY, data.name.slice(0, 48)); } catch (err) {}
+            }
             try {
               sessionStorage.setItem(TOKEN_KEY, data.token);
               sessionStorage.setItem(EXP_KEY, expStr);

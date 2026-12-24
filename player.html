@@ -1992,13 +1992,36 @@
       }
 
       function clearLoungeSession(reason = 'locked') {
+        if (window.__lumenLockingOut) return;
+        window.__lumenLockingOut = true;
+        try {
+          if (typeof stopMissingNameReminder === 'function') stopMissingNameReminder();
+        } catch {}
+        try {
+          if (typeof mashupState !== 'undefined' && mashupState.active && typeof stopMashup === 'function') {
+            stopMashup(true);
+          }
+        } catch {}
         try {
           audioEl.pause();
-          audioEl.src = '';
+          audioEl.removeAttribute('src');
+          audioEl.load();
+        } catch {}
+        try {
+          if (typeof closeModal === 'function') closeModal();
         } catch {}
         try { sessionStorage.removeItem(LOUNGE_TOKEN_KEY); sessionStorage.removeItem(LOUNGE_EXP_KEY); } catch {}
         try { localStorage.removeItem(LOUNGE_TOKEN_KEY); localStorage.removeItem(LOUNGE_EXP_KEY); } catch {}
-        window.location.replace(`./index.html?reason=${encodeURIComponent(reason)}`);
+        if (reason === 'removed' || reason === 'reverify') {
+          try { localStorage.removeItem('lumen_visitor_name_v1'); } catch {}
+        }
+        try {
+          document.documentElement.style.transition = 'opacity 0.16s ease';
+          document.documentElement.style.opacity = '0';
+        } catch {}
+        setTimeout(() => {
+          window.location.replace(`./index.html?reason=${encodeURIComponent(reason)}`);
+        }, 170);
       }
 
       function getCloudApiUrl() {
@@ -3752,7 +3775,24 @@
         }
       }
 
-      async function openAdminVisitorsModal() {
+      const ADMIN_SEEN_USERS_KEY = 'lumen_admin_seen_user_ids_v1';
+
+      function getAdminSeenUserIds() {
+        try {
+          const raw = localStorage.getItem(ADMIN_SEEN_USERS_KEY);
+          if (!raw) return null;
+          const arr = JSON.parse(raw);
+          return Array.isArray(arr) ? new Set(arr.map(Number)) : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function saveAdminSeenUserIds(set) {
+        try { localStorage.setItem(ADMIN_SEEN_USERS_KEY, JSON.stringify(Array.from(set))); } catch {}
+      }
+
+      async function notifyAdminNewUsers() {
         if (!state.isPermanentAdmin) return;
         try {
           const res = await lumenApi('list-visitors', {
@@ -3760,35 +3800,170 @@
             name: getVisitorName()
           });
           const rows = Array.isArray(res && res.visitors) ? res.visitors : [];
+          const currentIds = new Set(rows.map(r => Number(r.id)));
+          const seen = getAdminSeenUserIds();
+          if (seen === null) {
+            saveAdminSeenUserIds(currentIds);
+            return;
+          }
+          const newOnes = rows.filter(r => !seen.has(Number(r.id)) && !r.is_admin);
+          if (newOnes.length === 1) {
+            showToast(`New user joined: #${Number(newOnes[0].id)} ${newOnes[0].name}`, 'success', 5500);
+          } else if (newOnes.length > 1) {
+            showToast(`${newOnes.length} new users joined! (${newOnes.slice(0, 3).map(r => r.name).join(', ')})`, 'success', 6000);
+          }
+        } catch {}
+      }
+
+      async function openAdminVisitorsModal(activeTab = 'users', uploaderFilter = 'all', searchTerm = '') {
+        if (!state.isPermanentAdmin) return;
+        try {
+          const res = await lumenApi('list-visitors', {
+            deviceKey: getOrCreateDeviceKey(),
+            name: getVisitorName()
+          });
+          const rows = Array.isArray(res && res.visitors) ? res.visitors : [];
+          const seen = getAdminSeenUserIds() || new Set();
+          const newUserIds = new Set(rows.filter(r => !r.is_admin && !seen.has(Number(r.id))).map(r => Number(r.id)));
+          // Mark all currently viewed users as seen
+          saveAdminSeenUserIds(new Set(rows.map(r => Number(r.id))));
+
+          const cloudSongs = state.tracks.filter(t => t.sourceType === 'cloud');
+          const uploaderCounts = new Map();
+          cloudSongs.forEach(t => {
+            const label = (t.uploadedBy || '').trim() || 'Earlier uploads';
+            uploaderCounts.set(label, (uploaderCounts.get(label) || 0) + 1);
+          });
+          const filterTerm = String(searchTerm || '').trim().toLowerCase();
+          const filteredSongs = cloudSongs.filter(t => {
+            const label = (t.uploadedBy || '').trim() || 'Earlier uploads';
+            if (uploaderFilter !== 'all' && label !== uploaderFilter) return false;
+            if (filterTerm && !String(t.title || '').toLowerCase().includes(filterTerm) && !label.toLowerCase().includes(filterTerm)) return false;
+            return true;
+          });
+
           openModal(`
-            <div class="flex items-center justify-between mb-4">
-              <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center">
+            <div class="flex items-center justify-between mb-3.5">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-300 flex items-center justify-center shrink-0">
                   <i data-lucide="crown" class="w-4 h-4"></i>
                 </div>
                 <div>
-                  <h3 class="text-base font-bold leading-tight">Registered Users</h3>
-                  <p class="text-[11px] text-slate-400">${rows.length} user${rows.length === 1 ? '' : 's'} registered</p>
+                  <h3 class="text-base font-bold leading-tight">Admin Control Panel</h3>
+                  <p class="text-[11px] text-slate-400">${rows.length} user${rows.length === 1 ? '' : 's'} &bull; ${cloudSongs.length} cloud songs</p>
                 </div>
               </div>
               <button data-close-modal type="button" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
-            <div class="space-y-2 max-h-[55vh] overflow-y-auto pr-1 modal-slider">
-              ${rows.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">No users registered yet.</p>` : rows.map(r => `
-                <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl surface-elevated border ${r.is_admin ? 'border-amber-400/45' : 'border-white/5'}">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${r.is_admin ? 'bg-amber-500/25 text-amber-300' : 'bg-white/10 text-slate-300'}">#${Number(r.id)}</span>
-                    <span class="text-sm font-semibold truncate">${escapeHtml(r.name || 'Unnamed')}</span>
-                  </div>
-                  ${r.is_admin ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-[10px] font-bold text-amber-300 shrink-0">ADMIN</span>` : `<span class="text-[10px] text-slate-400 shrink-0">${new Date(r.created_at).toLocaleDateString()}</span>`}
-                </div>
-              `).join('')}
+
+            <div class="flex items-center gap-2 mb-3.5">
+              <button id="adminTabUsersBtn" type="button" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition-all ${activeTab === 'users' ? 'bg-amber-400 text-[#1A1206]' : 'surface-elevated text-slate-300'}">Users (${rows.length})</button>
+              <button id="adminTabUploadsBtn" type="button" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition-all ${activeTab === 'uploads' ? 'bg-amber-400 text-[#1A1206]' : 'surface-elevated text-slate-300'}">Song Uploads (${cloudSongs.length})</button>
             </div>
-            <div class="mt-4 flex justify-end">
+
+            ${activeTab === 'users' ? `
+              <div class="space-y-2 max-h-[50vh] overflow-y-auto pr-1 modal-slider">
+                ${rows.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">No users registered yet.</p>` : rows.map(r => {
+                  const isNew = newUserIds.has(Number(r.id));
+                  const userSongCount = uploaderCounts.get(String(r.name || '').trim()) || 0;
+                  return `
+                  <div class="flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl surface-elevated border ${r.is_admin ? 'border-amber-400/50' : (isNew ? 'border-emerald-400/50' : 'border-white/10')}">
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums shrink-0 ${r.is_admin ? 'bg-amber-500/25 text-amber-300' : 'bg-white/10 text-slate-300'}">#${Number(r.id)}</span>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-sm font-semibold truncate flex items-center gap-1.5">
+                          <span class="truncate">${escapeHtml(r.name || 'Unnamed')}</span>
+                          ${isNew ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 text-[9px] font-extrabold shrink-0">NEW</span>` : ''}
+                        </div>
+                        <div class="text-[10px] text-slate-400">${new Date(r.created_at).toLocaleDateString()} &bull; ${userSongCount} upload${userSongCount === 1 ? '' : 's'}</div>
+                      </div>
+                    </div>
+                    ${r.is_admin
+                      ? `<span class="px-2 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-[10px] font-bold text-amber-300 shrink-0">ADMIN</span>`
+                      : `<button type="button" data-admin-remove-user="${Number(r.id)}" data-admin-remove-name="${escapeHtml(r.name || 'User')}" class="px-2.5 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-400 text-[10.5px] font-bold cursor-pointer shrink-0">Remove</button>`}
+                  </div>
+                `;
+                }).join('')}
+              </div>
+            ` : `
+              <div class="space-y-2.5">
+                <input id="adminUploadSearchInput" type="text" value="${escapeHtml(searchTerm)}" placeholder="Filter by song or user name..." class="w-full px-3.5 py-2 rounded-xl surface-elevated text-xs text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400/45" />
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                  <button type="button" data-admin-uploader-filter="all" class="shrink-0 px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${uploaderFilter === 'all' ? 'bg-amber-400 text-[#1A1206]' : 'surface-elevated text-slate-300'}">All (${cloudSongs.length})</button>
+                  ${Array.from(uploaderCounts.entries()).sort((a, b) => b[1] - a[1]).map(([who, cnt]) => `
+                    <button type="button" data-admin-uploader-filter="${escapeHtml(who)}" class="shrink-0 px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${uploaderFilter === who ? 'bg-amber-400 text-[#1A1206]' : 'surface-elevated text-slate-300'}">${escapeHtml(who)} (${cnt})</button>
+                  `).join('')}
+                </div>
+                <div class="space-y-1.5 max-h-[42vh] overflow-y-auto pr-1 modal-slider">
+                  ${filteredSongs.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">No matching songs.</p>` : filteredSongs.slice(0, 120).map(t => {
+                    const who = (t.uploadedBy || '').trim() || 'Earlier uploads';
+                    return `
+                    <div class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl surface-elevated border border-white/5">
+                      <div class="min-w-0 flex-1">
+                        <div class="text-xs font-semibold truncate">${escapeHtml(t.title)}</div>
+                        <div class="text-[10px] text-slate-400 truncate">${escapeHtml(t.artist || 'Unknown Artist')}</div>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${t.uploadedBy ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/35' : 'bg-white/10 text-slate-400'}">${escapeHtml(who)}</span>
+                    </div>`;
+                  }).join('')}
+                </div>
+              </div>
+            `}
+
+            <div class="mt-4 flex justify-between items-center gap-2">
+              <button id="adminRefreshPanelBtn" type="button" class="px-3.5 py-2 rounded-full surface-elevated text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Refresh</span></button>
               <button id="adminVisitorsBackBtn" type="button" class="px-4 py-2 rounded-full surface-elevated text-xs font-semibold cursor-pointer">Back to Settings</button>
             </div>
           `);
+
+          document.getElementById('adminTabUsersBtn')?.addEventListener('click', () => openAdminVisitorsModal('users', uploaderFilter, searchTerm));
+          document.getElementById('adminTabUploadsBtn')?.addEventListener('click', () => openAdminVisitorsModal('uploads', uploaderFilter, searchTerm));
+          document.getElementById('adminRefreshPanelBtn')?.addEventListener('click', () => openAdminVisitorsModal(activeTab, uploaderFilter, searchTerm));
           document.getElementById('adminVisitorsBackBtn')?.addEventListener('click', openSettingsModal);
+
+          document.querySelectorAll('[data-admin-uploader-filter]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              openAdminVisitorsModal('uploads', btn.getAttribute('data-admin-uploader-filter') || 'all', searchTerm);
+            });
+          });
+          const sInp = document.getElementById('adminUploadSearchInput');
+          if (sInp) {
+            let sTimer = null;
+            sInp.addEventListener('input', () => {
+              clearTimeout(sTimer);
+              const val = sInp.value;
+              sTimer = setTimeout(() => openAdminVisitorsModal('uploads', uploaderFilter, val), 220);
+            });
+          }
+
+          document.querySelectorAll('[data-admin-remove-user]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const targetId = Number(btn.getAttribute('data-admin-remove-user') || 0);
+              const targetName = btn.getAttribute('data-admin-remove-name') || 'this user';
+              if (!targetId || targetId <= 1) return;
+              if (btn.dataset.armed !== '1') {
+                btn.dataset.armed = '1';
+                btn.textContent = 'Confirm?';
+                setTimeout(() => { if (btn.isConnected && btn.dataset.armed === '1') { btn.dataset.armed = '0'; btn.textContent = 'Remove'; } }, 3000);
+                return;
+              }
+              btn.disabled = true;
+              btn.textContent = '...';
+              try {
+                await lumenApi('remove-visitor', {
+                  deviceKey: getOrCreateDeviceKey(),
+                  name: getVisitorName(),
+                  targetId
+                });
+                showToast(`Removed #${targetId} ${targetName}. They will be asked to re-verify.`, 'info', 3600);
+                openAdminVisitorsModal('users', uploaderFilter, searchTerm);
+              } catch (err) {
+                showToast(err && err.message ? err.message : 'Could not remove user.', 'error');
+                btn.disabled = false;
+                btn.textContent = 'Remove';
+              }
+            });
+          });
         } catch (err) {
           showToast(err && err.message ? err.message : 'Admin access denied.', 'error');
         }
@@ -3815,6 +3990,11 @@
       }
 
       function setVisitorName(name) {
+        const existing = getVisitorName();
+        // Permanent name lock on frontend for non-admin users who already have a registered name
+        if (!state.isPermanentAdmin && existing) {
+          return existing;
+        }
         const clean = String(name || '').trim().slice(0, 48);
         try {
           if (clean) localStorage.setItem('lumen_visitor_name_v1', clean);
@@ -4105,9 +4285,12 @@
               <button id="profileRemovePhotoBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-400 text-xs font-semibold cursor-pointer ${pendingPhoto ? '' : 'hidden'}">Remove</button>
             </div>
             <div class="w-full space-y-1.5 pt-1">
-              <label for="profileNameInput" class="block text-xs font-semibold text-slate-400 px-1">Your Name</label>
-              <input id="profileNameInput" type="text" maxlength="48" value="${escapeHtml(currentName)}" placeholder="Enter your name" class="w-full px-4 py-2.5 rounded-2xl surface-elevated text-sm text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50" />
-              <p class="text-[11px] text-slate-400 px-1">Your name shows in popups when you upload songs or create playlists.</p>
+              <div class="flex items-center justify-between px-1">
+                <label for="profileNameInput" class="block text-xs font-semibold text-slate-400">Your Name</label>
+                ${(!state.isPermanentAdmin && currentName) ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35">Locked</span>` : ''}
+              </div>
+              <input id="profileNameInput" type="text" maxlength="48" value="${escapeHtml(currentName)}" placeholder="Enter your name" ${(!state.isPermanentAdmin && currentName) ? 'readonly' : ''} class="w-full px-4 py-2.5 rounded-2xl surface-elevated text-sm text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50 ${(!state.isPermanentAdmin && currentName) ? 'opacity-75 cursor-not-allowed' : ''}" />
+              <p class="text-[11px] text-slate-400 px-1">${(!state.isPermanentAdmin && currentName) ? 'Your name is permanently locked to this device. You can still change your photo anytime.' : 'Your name shows in popups when you upload songs or create playlists.'}</p>
             </div>
             <div class="w-full flex justify-end gap-2 pt-2">
               <button data-close-modal type="button" class="surface-elevated px-4 py-2 rounded-full text-xs font-semibold cursor-pointer">Cancel</button>
@@ -4172,16 +4355,19 @@
         });
 
         document.getElementById('profileSaveBtn')?.addEventListener('click', () => {
+          const isNameReadOnly = Boolean(nameInput && nameInput.hasAttribute('readonly'));
           const rawVal = nameInput ? nameInput.value.trim() : '';
-          const lowVal = rawVal.toLowerCase();
-          if (rawVal && isLikelyFakeName(rawVal) && lastWarnedPlayerName !== lowVal) {
-            lastWarnedPlayerName = lowVal;
-            showToast('Please enter your real name! (Tap Save again if you still want to keep it.)', 'warning', 4500);
-            if (nameInput) nameInput.focus();
-            return;
+          if (!isNameReadOnly) {
+            const lowVal = rawVal.toLowerCase();
+            if (rawVal && isLikelyFakeName(rawVal) && lastWarnedPlayerName !== lowVal) {
+              lastWarnedPlayerName = lowVal;
+              showToast('Please enter your real name! (Tap Save again if you still want to keep it.)', 'warning', 4500);
+              if (nameInput) nameInput.focus();
+              return;
+            }
+            lastWarnedPlayerName = '';
           }
-          lastWarnedPlayerName = '';
-          const savedName = setVisitorName(rawVal);
+          const savedName = isNameReadOnly ? getVisitorName() : setVisitorName(rawVal);
           setVisitorPhoto(pendingPhoto);
           closeModal();
           showToast(savedName ? `Profile updated for ${savedName}!` : 'Profile updated!', 'success', 2200);
@@ -7932,13 +8118,13 @@
             <div class="p-3.5 rounded-2xl surface-elevated space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <div>
-                  <div class="text-sm font-semibold">Your Display Name</div>
-                  <div class="text-xs text-slate-400">Shown in popups when you upload songs or create playlists</div>
+                  <div class="text-sm font-semibold flex items-center gap-1.5">Your Display Name ${(!state.isPermanentAdmin && getVisitorName()) ? `<span class="text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35">Permanent</span>` : ''}</div>
+                  <div class="text-xs text-slate-400">${(!state.isPermanentAdmin && getVisitorName()) ? 'Permanently linked to this device — cannot be changed' : 'Shown in popups when you upload songs or create playlists'}</div>
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <input id="settingsVisitorNameInput" type="text" maxlength="48" value="${escapeHtml(getVisitorName())}" placeholder="Enter your name" class="flex-1 min-w-0 px-3.5 py-2 rounded-xl surface-card text-xs text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/45" />
-                <button id="settingsSaveNameBtn" type="button" class="px-4 py-2 rounded-xl lumen-btn-primary text-xs font-semibold cursor-pointer shrink-0">Save</button>
+                <input id="settingsVisitorNameInput" type="text" maxlength="48" value="${escapeHtml(getVisitorName())}" placeholder="Enter your name" ${(!state.isPermanentAdmin && getVisitorName()) ? 'readonly' : ''} class="flex-1 min-w-0 px-3.5 py-2 rounded-xl surface-card text-xs text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/45 ${(!state.isPermanentAdmin && getVisitorName()) ? 'opacity-75 cursor-not-allowed' : ''}" />
+                ${(!state.isPermanentAdmin && getVisitorName()) ? '' : `<button id="settingsSaveNameBtn" type="button" class="px-4 py-2 rounded-xl lumen-btn-primary text-xs font-semibold cursor-pointer shrink-0">Save</button>`}
               </div>
             </div>
 
@@ -8617,25 +8803,42 @@
         updateProfileCircleUI();
         setTimeout(() => {
           const existingName = getVisitorName();
-          if (existingName) syncVisitorNameToBackend(existingName);
-          else {
-            refreshPermanentAdminStatus();
+          // Always verify Permanent Admin first (ID #1 Sagar Khatri is always exempt from re-verify!)
+          if (navigator.onLine && typeof isCloudConfigured === 'function' && isCloudConfigured()) {
+            lumenApi('check-access', { name: existingName, deviceKey: getOrCreateDeviceKey() })
+              .then((res) => {
+                if (res && res.isAdmin === true) {
+                  state.isPermanentAdmin = true;
+                  const btn = document.getElementById('profileCircleBtn');
+                  if (btn) {
+                    btn.classList.add('ring-2', 'ring-amber-400/80');
+                    btn.classList.remove('ring-rose-500/80', 'animate-pulse');
+                  }
+                  if (res.name && !existingName) {
+                    try { localStorage.setItem('lumen_visitor_name_v1', res.name); } catch {}
+                    updateProfileCircleUI();
+                  }
+                  notifyAdminNewUsers();
+                  return;
+                }
+                if (res && res.allowed === false) {
+                  clearLoungeSession(res.reason || 'reverify');
+                  return;
+                }
+                if (res && res.name) {
+                  try { localStorage.setItem('lumen_visitor_name_v1', res.name); } catch {}
+                  updateProfileCircleUI();
+                } else if (!existingName) {
+                  startMissingNameReminder();
+                }
+              })
+              .catch(() => {
+                if (!existingName) startMissingNameReminder();
+              });
+          } else if (!existingName) {
             startMissingNameReminder();
           }
-          // Verify old unlocked users against the backend allowed-names list (Permanent Admin ID #1 is always exempt)
-          if (navigator.onLine && typeof isCloudConfigured === 'function' && isCloudConfigured() && existingName) {
-            refreshPermanentAdminStatus().then((isAdmin) => {
-              if (isAdmin) return;
-              lumenApi('check-access', { name: existingName, deviceKey: getOrCreateDeviceKey() })
-                .then((res) => {
-                  if (res && res.allowed === false) {
-                    clearLoungeSession('locked');
-                  }
-                })
-                .catch(() => {});
-            }).catch(() => {});
-          }
-        }, 1200);
+        }, 900);
 
         // Silent backend auto cache reset & background refresh (zero visible interruption)
         let lastSilentRefreshAt = Date.now();
@@ -8653,6 +8856,18 @@
           if ((forceSync || (now - lastSilentRefreshAt) > 150000) && typeof isCloudConfigured === 'function' && isCloudConfigured() && !isUploadingBatch && !isSyncingCloud) {
             lastSilentRefreshAt = now;
             try { syncSharedLibrary(false).catch(() => {}); } catch {}
+            // Check if Admin removed this device OR notify Admin of newly joined users
+            try {
+              if (state.isPermanentAdmin) {
+                notifyAdminNewUsers();
+              } else {
+                lumenApi('check-access', { name: getVisitorName(), deviceKey: getOrCreateDeviceKey() })
+                  .then((res) => {
+                    if (res && res.allowed === false) clearLoungeSession('removed');
+                  })
+                  .catch(() => {});
+              }
+            } catch {}
           }
         }
         setTimeout(() => silentBackendHousekeeping(false), 8000);
