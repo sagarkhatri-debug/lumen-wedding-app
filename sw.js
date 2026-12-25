@@ -158,13 +158,20 @@ function formatSwEta(sec) {
   return s > 0 ? `${m}m ${s}s left` : `${m}m left`;
 }
 
+function makeProgressBar(pct) {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct || 0)));
+  const totalBlocks = 12;
+  const filled = Math.round((clamped / 100) * totalBlocks);
+  return '█'.repeat(filled) + '░'.repeat(totalBlocks - filled) + ` ${clamped}%`;
+}
+
 async function showSwBgNotif(title, body, final = false) {
   try {
     if (!self.registration || !self.registration.showNotification) return;
     if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') return;
     await self.registration.showNotification(title, {
       body,
-      tag: 'lumen-bg-dl',
+      tag: 'lumen-offline-sync',
       icon: './icons/icon-192.png',
       badge: './icons/icon-192.png',
       silent: !final,
@@ -212,7 +219,7 @@ async function runBgDownloadBatch(rawTracks) {
 
     await showSwBgNotif(
       `LUMEN MUSIC — Saving Offline (0/${total})`,
-      `${pending[0].title} • ${total} remaining • ${(remainingBytes / (1024 * 1024)).toFixed(1)} MB`
+      `${makeProgressBar(0)}\n${pending[0].title} • ${total} left • ${(remainingBytes / (1024 * 1024)).toFixed(1)} MB`
     );
 
     const downloadOne = async (tr) => {
@@ -266,12 +273,13 @@ async function runBgDownloadBatch(rawTracks) {
       const etaText = speedBps > 1000 ? formatSwEta(remainingBytes / speedBps) : '';
       const remCount = Math.max(0, total - done);
       const nowMs = Date.now();
-      if (done === total || (nowMs - lastNotifAt) >= 1400) {
+      if (done === total || (nowMs - lastNotifAt) >= 900) {
         lastNotifAt = nowMs;
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
         const leftMb = (remainingBytes / (1024 * 1024)).toFixed(1);
         await showSwBgNotif(
           `LUMEN MUSIC — Saving Offline (${done}/${total})`,
-          `${tr.title} • ${remCount} remaining • ${leftMb} MB left${etaText ? ` • ${etaText}` : ''}`
+          `${makeProgressBar(pct)}\n${tr.title} • ${remCount} left • ${leftMb} MB${etaText ? ` • ${etaText}` : ''}`
         );
         // Periodically checkpoint remaining queue in case Android kills SW in deep Doze
         if (remCount > 0) {
@@ -306,7 +314,7 @@ async function runBgDownloadBatch(rawTracks) {
     if (saved > 0) {
       await showSwBgNotif(
         'LUMEN MUSIC — All Songs Saved!',
-        `${saved} song${saved === 1 ? '' : 's'} ready for offline playback.`,
+        `${makeProgressBar(100)}\n${saved} song${saved === 1 ? '' : 's'} ready for offline playback.`,
         true
       );
     }

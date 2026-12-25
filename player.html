@@ -2681,7 +2681,7 @@
         if (!document.hidden && !isCachingOffline) closeBgDownloadNotification();
       });
 
-      function updateOfflineDownloadBanner(done, total, title, remainingCount, remainingBytes, etaText) {
+      function updateOfflineDownloadBanner(done, total, title, remainingCount, remainingBytes, etaText, skipOsNotif = false) {
         const container = document.getElementById('toastContainer');
         if (!container) return;
         let banner = document.getElementById('offlineSaveBanner');
@@ -2731,11 +2731,15 @@
         if (fillEl) fillEl.style.width = `${pct}%`;
         const metaStr = `${remainingCount} remaining • ${mbLeft} MB left${etaText ? ` • ${etaText}` : ''}`;
         if (metaEl) metaEl.textContent = metaStr;
-        // Mirror live progress into the OS notification panel whenever granted (foreground & background!)
-        showBgDownloadNotification(
-          `LUMEN MUSIC — Saving Offline (${done}/${total})`,
-          `${title ? `${title} • ` : ''}${metaStr}`
-        );
+        // Mirror live progress into the OS notification panel (single unified tag) unless SW already owns it
+        if (!skipOsNotif) {
+          const filled = Math.round((pct / 100) * 12);
+          const bar = '█'.repeat(filled) + '░'.repeat(12 - filled) + ` ${pct}%`;
+          showBgDownloadNotification(
+            `LUMEN MUSIC — Saving Offline (${done}/${total})`,
+            `${bar}\n${title ? `${title} • ` : ''}${metaStr}`
+          );
+        }
       }
 
       function removeOfflineDownloadBanner() {
@@ -2765,7 +2769,7 @@
                 }
               } catch {}
             }
-            updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '');
+            updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '', true);
           } else if (d.type === 'BG_DL_DONE') {
             isCachingOffline = false;
             isManualCachingOffline = false;
@@ -2865,7 +2869,7 @@
         // Prefer Service Worker thread so downloads KEEP running when app is minimized or screen locked!
         if (!isManual && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
           const totalBytes = targets.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
-          updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalBytes, 'background...');
+          updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalBytes, 'background...', true);
           const startedSw = await dispatchToServiceWorkerBgDownload(targets);
           if (startedSw) {
             return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline, delegatedToSw: true };
