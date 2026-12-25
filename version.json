@@ -1,27 +1,27 @@
 {
-  "version": "91",
-  "minVersion": "91",
-  "updatedAt": "2026-12-25T11:06:00+05:00",
+  "version": "92",
+  "minVersion": "92",
+  "updatedAt": "2026-12-25T11:12:00+05:00",
   "changelog": [
+    {
+      "version": 92,
+      "title": "Service Worker Background Downloads",
+      "note": "Downloads now run inside the Service Worker thread so they keep going when minimized or locked, and auto-resume if paused by Android."
+    },
     {
       "version": 91,
       "title": "Faster Background Offline Downloads",
-      "note": "Up to 6x parallel downloads (4x low-RAM), smallest-first queue, Wake Lock, 3x retry & 25s timeout so background saving finishes fast."
+      "note": "Up to 6x parallel downloads, smallest-first queue, Wake Lock & 3x auto-retry."
     },
     {
       "version": 90,
       "title": "Visible Version Badge",
-      "note": "Shows the live app version right next to Connected on Home and All Songs — tap it anytime to update."
+      "note": "Shows the live app version right next to Connected on Home and All Songs."
     },
     {
       "version": 89,
       "title": "Fix Samsung Internet \"Site can't be reached\"",
-      "note": "Fixed Service Worker redirected-response bug on /player and bypassed SW for force-update reloads."
-    },
-    {
-      "version": 88,
-      "title": "Faster Mobile Update Engine",
-      "note": "Checks updates immediately on mobile open without waiting for slow window.load."
+      "note": "Fixed Service Worker redirected-response bug on /player."
     }
   ]
 }

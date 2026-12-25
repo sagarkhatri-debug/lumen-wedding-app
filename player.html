@@ -53,7 +53,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=91" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=92" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2742,6 +2742,83 @@
         }
       }
 
+      // Listen for Service Worker background download progress (keeps downloading even when minimized/locked!)
+      let swBgListenersBound = false;
+      function bindSwBgDownloadListeners() {
+        if (swBgListenersBound || !('serviceWorker' in navigator)) return;
+        swBgListenersBound = true;
+        navigator.serviceWorker.addEventListener('message', async (event) => {
+          const d = event.data;
+          if (!d || typeof d !== 'object') return;
+          if (d.type === 'BG_DL_PROGRESS') {
+            isCachingOffline = true;
+            if (d.trackId && !state.localObjectUrls.has(d.trackId)) {
+              try {
+                const rec = await dbGet('userTracks', d.trackId);
+                if (rec && rec.audioBlob) {
+                  state.localObjectUrls.set(d.trackId, URL.createObjectURL(rec.audioBlob));
+                }
+              } catch {}
+            }
+            updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '');
+          } else if (d.type === 'BG_DL_DONE') {
+            isCachingOffline = false;
+            isManualCachingOffline = false;
+            removeOfflineDownloadBanner();
+            // Reload any blobs downloaded while app was minimized/locked
+            try {
+              const allSaved = await dbGetAll('userTracks');
+              for (const rec of allSaved) {
+                if (rec && rec.id && rec.audioBlob && !state.localObjectUrls.has(rec.id)) {
+                  state.localObjectUrls.set(rec.id, URL.createObjectURL(rec.audioBlob));
+                }
+              }
+            } catch {}
+            if (d.saved > 0) {
+              showToast(`Saved ${d.saved} song${d.saved === 1 ? '' : 's'} offline! Works without internet now.`, 'success');
+              if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+            }
+            updateSelectionHeader();
+            renderCurrentView();
+          }
+        });
+      }
+
+      async function dispatchToServiceWorkerBgDownload(targets) {
+        if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return false;
+        bindSwBgDownloadListeners();
+        // Ensure every track has a fresh signedUrl (valid for 1 hour) before handing to SW
+        const payload = [];
+        for (const tr of targets) {
+          try {
+            const url = tr.signedUrl && tr.signedUrlExpiresAt > (Date.now() + 300000)
+              ? tr.signedUrl
+              : await getPlayableCloudUrl(tr, false);
+            if (!url) continue;
+            payload.push({
+              id: tr.id,
+              title: tr.title,
+              artist: tr.artist,
+              album: tr.album,
+              genre: tr.genre || 'Shared Audio',
+              duration: tr.duration || 0,
+              size: Number(tr.size) || 2 * 1024 * 1024,
+              mimeType: tr.mimeType || 'audio/mpeg',
+              cover: tr.cover || '',
+              addedAt: tr.addedAt || Date.now(),
+              uploadedBy: tr.uploadedBy || '',
+              uploadSource: tr.uploadSource || '',
+              cloudPath: tr.cloudPath,
+              metadataPath: tr.metadataPath || null,
+              signedUrl: url
+            });
+          } catch {}
+        }
+        if (payload.length === 0) return false;
+        navigator.serviceWorker.controller.postMessage({ type: 'START_BG_DOWNLOAD', tracks: payload });
+        return true;
+      }
+
       async function saveCloudTracksOffline(btnEl = null, silentIfEmpty = false, targetTrackIds = null) {
         const idFilter = targetTrackIds ? new Set(targetTrackIds) : null;
         const scopedTracks = idFilter
@@ -2780,6 +2857,15 @@
         isCachingOffline = true;
         if (isManual) isManualCachingOffline = true;
         updateSelectionHeader();
+        // Prefer Service Worker thread so downloads KEEP running when app is minimized or screen locked!
+        if (!isManual && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
+          const totalBytes = targets.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
+          updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalBytes, 'background...');
+          const startedSw = await dispatchToServiceWorkerBgDownload(targets);
+          if (startedSw) {
+            return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline, delegatedToSw: true };
+          }
+        }
         const prevBtnText = btnEl ? btnEl.textContent : '';
         let saved = 0;
         const failedIds = new Set();
@@ -5469,7 +5555,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '91';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '92';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -8364,7 +8450,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v91 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v92 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -8584,7 +8670,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=91_' + Date.now().toString(36));
+              location.replace('./player?_u=92_' + Date.now().toString(36));
             }
           });
         }
@@ -9533,7 +9619,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=91_' + Date.now().toString(36));
+              location.replace('./player?_u=92_' + Date.now().toString(36));
             }
             return;
           }
@@ -9959,6 +10045,12 @@
         setTimeout(hideSplash, 260);
 
         // Sync shared cloud library & any device-only songs in the background
+        bindSwBgDownloadListeners();
+        try {
+          if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.controller.postMessage({ type: 'RESUME_BG_DOWNLOAD' });
+          }
+        } catch {}
         if (isCloudConfigured()) {
           syncSharedLibrary(false).catch(() => {});
         }
@@ -10145,6 +10237,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=91"></script>
+  <script src="./update-overlay.js?v=92"></script>
 </body>
 </html>
