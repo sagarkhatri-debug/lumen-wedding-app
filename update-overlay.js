@@ -2,11 +2,12 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '92';
+  var APP_VERSION = '93';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
   var RELOAD_VER_KEY = 'lumen_sw_reloaded_ver';
+  var ACKED_VER_KEY = 'lumen_acked_version_v1';
   var SESSION_TOKEN_KEY = 'lumen_lounge_token';
   var SESSION_EXP_KEY = 'lumen_lounge_exp';
   var MIN_SHOW_MS = 1200;
@@ -49,12 +50,27 @@
     }
   }
 
+  function getAckedVersion() {
+    try {
+      var v = localStorage.getItem(ACKED_VER_KEY);
+      return v ? String(v).trim() : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function setAckedVersion(ver) {
+    if (!ver) return;
+    try { localStorage.setItem(ACKED_VER_KEY, String(ver).trim()); } catch (e) {}
+  }
+
   function markUpdateReloadDone(ver) {
     var nowStr = String(Date.now());
     try { sessionStorage.setItem(RELOAD_GUARD_KEY, nowStr); } catch (e) {}
     try { localStorage.setItem(RELOAD_GUARD_KEY, nowStr); } catch (e) {}
     if (ver) {
       try { sessionStorage.setItem(RELOAD_VER_KEY, String(ver)); } catch (e) {}
+      setAckedVersion(ver);
     }
   }
 
@@ -228,10 +244,17 @@
     }
   }
 
-  function showMandatoryUpdateGate(remoteVer, changelogArr) {
+  function showMandatoryUpdateGate(remoteVer, changelogArr, fromVerOverride) {
     if (window.__lumenLockingOut || isFinishing) return;
+    if (!document.body) {
+      document.addEventListener('DOMContentLoaded', function () {
+        showMandatoryUpdateGate(remoteVer, changelogArr, fromVerOverride);
+      }, { once: true });
+      return;
+    }
     pendingRemoteVer = String(remoteVer);
-    var curNum = Number(APP_VERSION) || 0;
+    var fromVerStr = String(fromVerOverride || getAckedVersion() || APP_VERSION);
+    var curNum = Number(fromVerStr) || 0;
     var remNum = Number(remoteVer) || 0;
     var list = Array.isArray(changelogArr) ? changelogArr : [];
     var missed = list.filter(function (item) {
@@ -239,9 +262,12 @@
       return Number.isFinite(iv) && iv > curNum && iv <= remNum;
     });
     if (missed.length === 0) {
+      missed = list.slice(0, 1);
+    }
+    if (missed.length === 0) {
       missed = [{ version: remNum || remoteVer, title: 'Latest Update', note: 'Performance, stability, and new features.' }];
     }
-    var isBigBundle = missed.length >= 2 || (remNum - curNum) >= 2;
+    var isBigBundle = missed.length >= 2 || (curNum > 0 && (remNum - curNum) >= 2);
     pendingGateData = { remoteVer: pendingRemoteVer, missed: missed, isBigBundle: isBigBundle };
 
     injectStyles();
@@ -278,7 +304,7 @@
       '  </div>',
       '  <div class="lumen-upd-badge"><span class="lumen-upd-dot"></span><span>' + (isBigBundle ? (missed.length + ' Updates Combined') : 'Update Required') + '</span></div>',
       '  <h2 class="lumen-upd-title">' + (isBigBundle ? 'Big Update Available!' : 'New Update Available') + '</h2>',
-      '  <div class="lumen-upd-ver-pill">v' + escapeText(APP_VERSION) + ' &rarr; v' + escapeText(pendingRemoteVer) + '</div>',
+      '  <div class="lumen-upd-ver-pill">v' + escapeText(fromVerStr || APP_VERSION) + ' &rarr; v' + escapeText(pendingRemoteVer) + '</div>',
       '  <p class="lumen-upd-status">' + (isBigBundle ? ('You missed ' + missed.length + ' updates. We combined them into one fast update — please update the app to continue.') : 'Update the app to continue using LUMEN MUSIC with the latest features.') + '</p>',
       '  <div class="lumen-upd-list">' + itemsHtml + '</div>',
       '  <button id="lumenMandatoryUpdateBtn" type="button" class="lumen-upd-btn">Update the App</button>',
@@ -294,6 +320,7 @@
       btn.addEventListener('click', function () {
         btn.disabled = true;
         btn.textContent = 'Updating...';
+        setAckedVersion(pendingRemoteVer);
         try {
           var audios = document.querySelectorAll('audio');
           for (var i = 0; i < audios.length; i++) audios[i].pause();
@@ -422,13 +449,31 @@
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (data) {
         var remoteVer = data && data.version ? String(data.version).trim() : '';
-        var curNum = Number(APP_VERSION) || 0;
         var remNum = Number(remoteVer) || 0;
-        var needsUpdate = Boolean(remoteVer && remoteVer !== APP_VERSION && (remNum === 0 || remNum > curNum));
+        var ackedVer = getAckedVersion();
+        var isNewVisitor = !ackedVer && !hasValidSession();
+        // Brand-new visitor signing up for the first time: record current version silently
+        if (isNewVisitor && remoteVer) {
+          setAckedVersion(remoteVer);
+          ackedVer = remoteVer;
+        }
+        // Existing user who hasn't acknowledged the latest version yet (even if SW silently fetched new HTML!):
+        var baseVer = ackedVer || String(Math.max(0, remNum - 1));
+        var baseNum = Number(baseVer) || 0;
+        var appNum = Number(APP_VERSION) || 0;
+        var needsUpdate = Boolean(
+          remoteVer && (
+            (remNum > appNum) ||
+            (hasValidSession() && remNum > baseNum) ||
+            (ackedVer && remNum > Number(ackedVer))
+          )
+        );
         if (needsUpdate) {
-          showMandatoryUpdateGate(remoteVer, data && data.changelog);
+          var fromVer = (ackedVer && Number(ackedVer) < remNum) ? ackedVer : (appNum < remNum ? APP_VERSION : String(Math.max(1, remNum - 1)));
+          showMandatoryUpdateGate(remoteVer, data && data.changelog, fromVer);
           return { updated: false, gateShown: true, version: remoteVer };
         }
+        if (remoteVer && !ackedVer) setAckedVersion(remoteVer);
         if (manual) {
           showUpdateOverlay('Refreshing app cache...');
           return clearAllAppCachesAndUpdateSW().then(function () {

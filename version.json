@@ -1,12 +1,17 @@
 {
-  "version": "92",
-  "minVersion": "92",
-  "updatedAt": "2026-12-25T11:12:00+05:00",
+  "version": "93",
+  "minVersion": "93",
+  "updatedAt": "2026-12-25T11:17:00+05:00",
   "changelog": [
+    {
+      "version": 93,
+      "title": "Guaranteed Update Gate",
+      "note": "Now tracks your acknowledged version so the mandatory Update Available screen always appears until you tap Update the App."
+    },
     {
       "version": 92,
       "title": "Service Worker Background Downloads",
-      "note": "Downloads now run inside the Service Worker thread so they keep going when minimized or locked, and auto-resume if paused by Android."
+      "note": "Downloads run inside the Service Worker thread when minimized or locked, with auto-resume."
     },
     {
       "version": 91,
@@ -17,11 +22,6 @@
       "version": 90,
       "title": "Visible Version Badge",
       "note": "Shows the live app version right next to Connected on Home and All Songs."
-    },
-    {
-      "version": 89,
-      "title": "Fix Samsung Internet \"Site can't be reached\"",
-      "note": "Fixed Service Worker redirected-response bug on /player."
     }
   ]
 }
