@@ -1,9 +1,11 @@
-const CACHE_NAME = 'lumen-music-shell-v1.0.1';
+const CACHE_NAME = 'lumen-music-shell-v1.0.2';
 const CRITICAL_ASSETS = [
   './',
   './player',
   './update-overlay.js',
-  './manifest.webmanifest'
+  './manifest.webmanifest',
+  './vendor/tailwind.min.js',
+  './vendor/lucide.min.js'
 ];
 const STATIC_ASSETS = [
   './icons/icon-192.png',

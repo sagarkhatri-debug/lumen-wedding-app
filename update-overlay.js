@@ -1,8 +1,8 @@
-/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.0.1) */
+/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.0.2) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.1';
+  var APP_VERSION = '1.0.2';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -507,44 +507,45 @@
       return Promise.resolve({ updated: false, version: APP_VERSION });
     }
     versionCheckInFlight = true;
-    return fetch('./version.json?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { return r && r.ok ? r.json() : null; })
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var fetchTimer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 5000) : null;
+    return fetch('./version.json?t=' + Date.now(), ctrl ? { cache: 'no-store', signal: ctrl.signal } : { cache: 'no-store' })
+      .then(function (r) {
+        if (fetchTimer) clearTimeout(fetchTimer);
+        return r && r.ok ? r.json() : null;
+      })
       .then(function (data) {
         var remoteVer = data && data.version ? String(data.version).trim() : '';
         var ackedVer = getAckedVersion();
+        // If this loaded page ALREADY runs remoteVer or newer, never re-trigger the update gate
+        if (remoteVer && compareVer(remoteVer, APP_VERSION) <= 0) {
+          if (ackedVer !== remoteVer) setAckedVersion(remoteVer);
+          if (manual) {
+            showUpdateOverlay('Refreshing app cache...');
+            return clearAllAppCachesAndUpdateSW().then(function () {
+              finishUpdateAndReturn(remoteVer || APP_VERSION);
+              return { updated: true, version: remoteVer || APP_VERSION };
+            });
+          }
+          return { updated: false, version: remoteVer };
+        }
         var isNewVisitor = !ackedVer && !hasValidSession();
-        // Brand-new visitor signing up for the first time: record current version silently
         if (isNewVisitor && remoteVer) {
           setAckedVersion(remoteVer);
           ackedVer = remoteVer;
         }
-        // Existing user who hasn't acknowledged the latest version yet (even if SW silently fetched new HTML!):
-        var baseVer = ackedVer || prevSeriesFallback(remoteVer);
-        var needsUpdate = Boolean(
-          remoteVer && (
-            (compareVer(remoteVer, APP_VERSION) > 0) ||
-            (hasValidSession() && compareVer(remoteVer, baseVer) > 0) ||
-            (ackedVer && compareVer(remoteVer, ackedVer) > 0)
-          )
-        );
+        var needsUpdate = Boolean(remoteVer && compareVer(remoteVer, APP_VERSION) > 0);
         if (needsUpdate) {
           var fromVer = (ackedVer && compareVer(ackedVer, remoteVer) < 0)
             ? ackedVer
-            : (compareVer(APP_VERSION, remoteVer) < 0 ? APP_VERSION : prevSeriesFallback(remoteVer));
+            : APP_VERSION;
           showMandatoryUpdateGate(remoteVer, data && data.changelog, fromVer);
           return { updated: false, gateShown: true, version: remoteVer };
-        }
-        if (remoteVer && !ackedVer) setAckedVersion(remoteVer);
-        if (manual) {
-          showUpdateOverlay('Refreshing app cache...');
-          return clearAllAppCachesAndUpdateSW().then(function () {
-            finishUpdateAndReturn(remoteVer || APP_VERSION);
-            return { updated: true, version: remoteVer || APP_VERSION };
-          });
         }
         return { updated: false, version: remoteVer || APP_VERSION };
       })
       .catch(function () {
+        if (fetchTimer) clearTimeout(fetchTimer);
         if (manual) {
           showUpdateOverlay('Refreshing app cache...');
           return clearAllAppCachesAndUpdateSW().then(function () {

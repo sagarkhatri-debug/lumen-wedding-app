@@ -50,7 +50,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.0.1" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.2" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -58,9 +58,9 @@
   <link rel="prefetch" href="./icons/cover-2.jpg" as="image" />
   <link rel="prefetch" href="./icons/cover-3.jpg" as="image" />
   <link rel="prefetch" href="./icons/cover-4.jpg" as="image" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <script src="./vendor/tailwind.min.js"></script>
+  <script src="./vendor/lucide.min.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -1837,15 +1837,24 @@
           clearLoungeSession('expired');
           throw new Error('Session missing.');
         }
-        const response = await fetch(getCloudApiUrl(), {
-          method: 'POST',
-          headers: {
-            ...getCloudAuthHeaders(),
-            'Content-Type': 'application/json',
-            'x-lumen-token': token
-          },
-          body: JSON.stringify({ action, ...payload })
-        });
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutMs = (action === 'upload-init' || action === 'upload-commit' || action === 'list' || action === 'storage-status') ? 25000 : 15000;
+        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, timeoutMs) : null;
+        let response;
+        try {
+          response = await fetch(getCloudApiUrl(), {
+            method: 'POST',
+            headers: {
+              ...getCloudAuthHeaders(),
+              'Content-Type': 'application/json',
+              'x-lumen-token': token
+            },
+            body: JSON.stringify({ action, ...payload }),
+            signal: ctrl ? ctrl.signal : undefined
+          });
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
         let data = null;
         try { data = await response.json(); } catch {}
         if (response.status === 401 && action !== 'verify-delete-pin') {
@@ -3323,8 +3332,16 @@
 
       function openDB() {
         return new Promise((resolve) => {
+          let settled = false;
+          const finish = (res) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(idbTimer);
+            resolve(res);
+          };
+          const idbTimer = setTimeout(() => finish(null), 3000);
           try {
-            if (!window.indexedDB) { resolve(null); return; }
+            if (!window.indexedDB) { finish(null); return; }
             const req = indexedDB.open(DB_NAME, DB_VERSION);
             req.onupgradeneeded = (e) => {
               const d = e.target.result;
@@ -3338,10 +3355,11 @@
                 d.createObjectStore('appState', { keyPath: 'key' });
               }
             };
-            req.onsuccess = (e) => { db = e.target.result; resolve(db); };
-            req.onerror = () => resolve(null);
+            req.onsuccess = (e) => { db = e.target.result; finish(db); };
+            req.onerror = () => finish(null);
+            req.onblocked = () => finish(null);
           } catch (err) {
-            resolve(null);
+            finish(null);
           }
         });
       }
@@ -9431,7 +9449,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.1_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.2_' + Date.now().toString(36));
             }
           });
         }
@@ -10914,6 +10932,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.1"></script>
+  <script src="./update-overlay.js?v=1.0.2"></script>
 </body>
 </html>
