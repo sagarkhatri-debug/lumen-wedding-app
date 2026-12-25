@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v88';
+const CACHE_NAME = 'lumen-music-shell-v89';
 const CRITICAL_ASSETS = [
   './',
   './player',
@@ -20,10 +20,22 @@ const STATIC_ASSETS = [
   './vendor/lame.min.js'
 ];
 
+// Strip the redirected flag so Chrome & Samsung Internet never throw ERR_FAILED on navigate
+async function stripRedirect(resp) {
+  if (!resp || !resp.redirected) return resp;
+  const buf = await resp.arrayBuffer();
+  return new Response(buf, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers: new Headers(resp.headers)
+  });
+}
+
 async function cacheFreshUrl(cache, url) {
-  const resp = await fetch(new Request(url, { cache: 'reload', redirect: 'follow' }));
+  const resp = await fetch(url, { cache: 'reload', redirect: 'follow' });
   if (resp && resp.status === 200 && resp.type === 'basic') {
-    await cache.put(url, resp.clone());
+    const clean = await stripRedirect(resp);
+    await cache.put(url, clean.clone());
   }
 }
 
@@ -59,18 +71,18 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Network-first with a 3.5s cache fallback for HTML, routes, updater, and manifest.
-// Never cache version.json or cross-origin audio/API requests (Supabase / Backblaze B2).
+// Safe network-first Service Worker for Chrome, Samsung Internet & TWA APK.
+// 1) Never intercepts version.json or ?_u= force-update navigations (browser fetches natively).
+// 2) Strips redirected flag from cached/fetched responses to prevent Samsung Internet ERR_FAILED.
+// 3) Never caches cross-origin audio/API requests (Supabase / Backblaze B2).
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
   const p = reqUrl.pathname;
-  if (p.endsWith('/version.json')) {
-    event.respondWith(fetch(new Request(event.request.url, { cache: 'no-store' })));
-    return;
-  }
+  if (p.endsWith('/version.json')) return;
+  if (event.request.mode === 'navigate' && reqUrl.searchParams.has('_u')) return;
 
   const isFreshRequest = event.request.mode === 'navigate' ||
     p === '/' ||
@@ -81,50 +93,28 @@ self.addEventListener('fetch', (event) => {
     p.endsWith('.webmanifest');
 
   if (isFreshRequest) {
-    // Explicit force-update reload (?_u=...) must ALWAYS hit fresh network, never stale cache!
-    if (reqUrl.searchParams.has('_u')) {
-      event.respondWith(
-        fetch(new Request(event.request.url, { cache: 'no-store', redirect: 'follow' })).then((resp) => {
-          if (resp && resp.status === 200 && resp.type === 'basic') {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(reqUrl.pathname, clone)).catch(() => {});
-          }
-          return resp;
-        }).catch(() => caches.match(event.request, { ignoreSearch: true }).then((c) => c || caches.match('./player') || caches.match('./')))
-      );
-      return;
-    }
-
-    event.respondWith(
-      new Promise((resolve) => {
-        let settled = false;
-        const finish = (resp) => {
-          if (settled) return;
-          settled = true;
-          resolve(resp);
-        };
-
-        const timer = setTimeout(() => {
-          caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-            if (cached) finish(cached);
-          });
-        }, 6500);
-
-        fetch(new Request(event.request.url, { cache: 'no-store', redirect: 'follow' })).then((resp) => {
-          clearTimeout(timer);
-          if (resp && resp.status === 200 && resp.type === 'basic') {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
-          }
-          finish(resp);
-        }).catch(() => {
-          clearTimeout(timer);
-          caches.match(event.request, { ignoreSearch: true }).then((c) =>
-            finish(c || caches.match('./player') || caches.match('./'))
-          );
+    event.respondWith((async () => {
+      try {
+        const netResp = await fetch(event.request.url, { cache: 'no-store', redirect: 'follow' });
+        if (netResp && netResp.status === 200) {
+          const clean = await stripRedirect(netResp);
+          const clone = clean.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(reqUrl.pathname, clone)).catch(() => {});
+          return clean;
+        }
+        return await stripRedirect(netResp);
+      } catch {
+        const cached = await caches.match(reqUrl.pathname, { ignoreSearch: true })
+          || await caches.match(event.request, { ignoreSearch: true })
+          || await caches.match('./player')
+          || await caches.match('./');
+        if (cached) return await stripRedirect(cached);
+        return new Response('Offline — please check internet and refresh.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' }
         });
-      })
-    );
+      }
+    })());
     return;
   }
 

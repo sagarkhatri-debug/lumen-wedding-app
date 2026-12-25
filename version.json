@@ -1,12 +1,17 @@
 {
-  "version": "88",
-  "minVersion": "88",
-  "updatedAt": "2026-12-25T10:35:00+05:00",
+  "version": "89",
+  "minVersion": "89",
+  "updatedAt": "2026-12-25T10:41:00+05:00",
   "changelog": [
+    {
+      "version": 89,
+      "title": "Fix Samsung Internet \"Site can't be reached\"",
+      "note": "Fixed Service Worker redirected-response bug on /player and bypassed SW for force-update reloads."
+    },
     {
       "version": 88,
       "title": "Faster Mobile Update Engine",
-      "note": "Checks updates immediately on mobile open and never falls back to stale cache after tapping Update."
+      "note": "Checks updates immediately on mobile open without waiting for slow window.load."
     },
     {
       "version": 87,
@@ -17,16 +22,6 @@
       "version": 86,
       "title": "Mandatory Update Gate",
       "note": "Clear update prompt combines every missed update into one fast tap."
-    },
-    {
-      "version": 85,
-      "title": "Upload Source & Admin Log",
-      "note": "Tracks uploader & app source (VidMate, Snaptube, WhatsApp, etc.) with Admin pop-ups."
-    },
-    {
-      "version": 84,
-      "title": "Cleaner & Faster App",
-      "note": "Removed old link-download code for faster startup and smoother scrolling."
     }
   ]
 }
