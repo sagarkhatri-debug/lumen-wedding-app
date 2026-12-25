@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v87';
+const CACHE_NAME = 'lumen-music-shell-v88';
 const CRITICAL_ASSETS = [
   './',
   './player',
@@ -81,6 +81,20 @@ self.addEventListener('fetch', (event) => {
     p.endsWith('.webmanifest');
 
   if (isFreshRequest) {
+    // Explicit force-update reload (?_u=...) must ALWAYS hit fresh network, never stale cache!
+    if (reqUrl.searchParams.has('_u')) {
+      event.respondWith(
+        fetch(new Request(event.request.url, { cache: 'no-store', redirect: 'follow' })).then((resp) => {
+          if (resp && resp.status === 200 && resp.type === 'basic') {
+            const clone = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(reqUrl.pathname, clone)).catch(() => {});
+          }
+          return resp;
+        }).catch(() => caches.match(event.request, { ignoreSearch: true }).then((c) => c || caches.match('./player') || caches.match('./')))
+      );
+      return;
+    }
+
     event.respondWith(
       new Promise((resolve) => {
         let settled = false;
@@ -94,9 +108,9 @@ self.addEventListener('fetch', (event) => {
           caches.match(event.request, { ignoreSearch: true }).then((cached) => {
             if (cached) finish(cached);
           });
-        }, 3500);
+        }, 6500);
 
-        fetch(new Request(event.request.url, { cache: 'no-cache', redirect: 'follow' })).then((resp) => {
+        fetch(new Request(event.request.url, { cache: 'no-store', redirect: 'follow' })).then((resp) => {
           clearTimeout(timer);
           if (resp && resp.status === 200 && resp.type === 'basic') {
             const clone = resp.clone();

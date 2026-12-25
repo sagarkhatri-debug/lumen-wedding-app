@@ -1,8 +1,13 @@
 {
-  "version": "87",
-  "minVersion": "87",
-  "updatedAt": "2026-12-25T10:29:00+05:00",
+  "version": "88",
+  "minVersion": "88",
+  "updatedAt": "2026-12-25T10:35:00+05:00",
   "changelog": [
+    {
+      "version": 88,
+      "title": "Faster Mobile Update Engine",
+      "note": "Checks updates immediately on mobile open and never falls back to stale cache after tapping Update."
+    },
     {
       "version": 87,
       "title": "APK Compatibility Restored",
@@ -22,11 +27,6 @@
       "version": 84,
       "title": "Cleaner & Faster App",
       "note": "Removed old link-download code for faster startup and smoother scrolling."
-    },
-    {
-      "version": 83,
-      "title": "Instant Mobile Auto-Update",
-      "note": "Added live version checking and Settings Update App button."
     }
   ]
 }

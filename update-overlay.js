@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '87';
+  var APP_VERSION = '88';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -472,10 +472,12 @@
   }
 
   function init() {
-    if (!('serviceWorker' in navigator)) {
-      window.addEventListener('load', function () { runVersionCheck(false); });
-      return;
+    // Check version.json IMMEDIATELY (don't wait for slow mobile window.load!)
+    if (navigator.onLine) {
+      runVersionCheck(false);
     }
+
+    if (!('serviceWorker' in navigator)) return;
     var okProto = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     if (!okProto) return;
 
@@ -497,7 +499,7 @@
               document.visibilityState === 'visible' &&
               navigator.onLine &&
               !window.__lumenLockingOut &&
-              (Date.now() - lastHiddenAt) > 5000
+              (Date.now() - lastHiddenAt) > 3000
             ) {
               reg.update().catch(function () {});
               runVersionCheck(false);
@@ -520,17 +522,17 @@
               reg.update().catch(function () {});
               runVersionCheck(false);
             }
-          }, 90000);
+          }, 60000);
         })
         .catch(function () {
           runVersionCheck(false);
         });
     }
 
-    if (document.readyState === 'complete') {
+    if (document.readyState !== 'loading') {
       checkAndRegister();
     } else {
-      window.addEventListener('load', checkAndRegister);
+      document.addEventListener('DOMContentLoaded', checkAndRegister);
     }
   }
 
