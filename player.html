@@ -53,7 +53,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=90" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=91" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2760,7 +2760,9 @@
           if (!silentIfEmpty) showToast('Offline save is already in progress...', 'info');
           return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline: 0 };
         }
-        const targets = scopedTracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id));
+        const targets = scopedTracks
+          .filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id))
+          .sort((a, b) => (Number(a.size) || 2 * 1024 * 1024) - (Number(b.size) || 2 * 1024 * 1024));
         const alreadyOffline = idFilter ? (scopedTracks.length - targets.length) : 0;
         if (targets.length === 0) {
           if (!silentIfEmpty) {
@@ -2786,14 +2788,22 @@
         let downloadedBytes = 0;
         let completedCount = 0;
         let lastUiRenderAt = 0;
+        let lastNotifAt = 0;
         const startedAt = Date.now();
         const isLowRam = document.documentElement.classList.contains('low-ram');
-        const concurrency = isLowRam ? 2 : 3;
+        const concurrency = isLowRam ? 4 : 6;
         let nextIndex = 0;
+        let wakeLockSentinel = null;
+        try {
+          if ('wakeLock' in navigator && navigator.wakeLock && !document.hidden) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+          }
+        } catch {}
 
         const maybeRenderProgress = (force = false) => {
+          if (document.hidden && !force) return;
           const now = Date.now();
-          if (force || (now - lastUiRenderAt) > 1200) {
+          if (force || (now - lastUiRenderAt) > 2500) {
             lastUiRenderAt = now;
             renderCurrentView();
           }
@@ -2806,20 +2816,24 @@
           try {
             let blob = null;
             let lastFetchErr = null;
-            for (let attempt = 0; attempt < 2; attempt++) {
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+              const abortTimer = ac ? setTimeout(() => ac.abort(), 25000) : null;
               try {
                 let signedUrl = await getPlayableCloudUrl(track, attempt > 0);
-                let resp = await fetch(signedUrl);
+                let resp = await fetch(signedUrl, ac ? { signal: ac.signal } : undefined);
                 if (resp.status === 400 || resp.status === 403) {
                   signedUrl = await getPlayableCloudUrl(track, true);
-                  resp = await fetch(signedUrl);
+                  resp = await fetch(signedUrl, ac ? { signal: ac.signal } : undefined);
                 }
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 blob = await resp.blob();
                 break;
               } catch (fetchErr) {
                 lastFetchErr = fetchErr;
-                if (attempt === 0) await new Promise(r => setTimeout(r, 450));
+                if (attempt < 2) await new Promise(r => setTimeout(r, 400 * (attempt + 1)));
+              } finally {
+                if (abortTimer) clearTimeout(abortTimer);
               }
             }
             if (!blob) throw lastFetchErr || new Error('Download failed');
@@ -2837,6 +2851,7 @@
               audioBlob: blob,
               addedAt: track.addedAt || Date.now(),
               uploadedBy: track.uploadedBy || '',
+              uploadSource: track.uploadSource || '',
               cloudPath: track.cloudPath,
               metadataPath: track.metadataPath || null
             };
@@ -2864,7 +2879,11 @@
               const speedBps = downloadedBytes / elapsedSec;
               if (speedBps > 1000) etaText = formatEta(totalRemainingBytes / speedBps);
             }
-            updateOfflineDownloadBanner(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText);
+            const nowMs = Date.now();
+            if (completedCount === targets.length || (nowMs - lastNotifAt) >= 1200) {
+              lastNotifAt = nowMs;
+              updateOfflineDownloadBanner(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText);
+            }
             if (btnEl) btnEl.textContent = `Saving ${completedCount}/${targets.length}...`;
           }
         };
@@ -2902,6 +2921,9 @@
           }
           return { saved, failed: failedIds.size, failedIds, alreadyOffline };
         } finally {
+          if (wakeLockSentinel) {
+            try { await wakeLockSentinel.release(); } catch {}
+          }
           isCachingOffline = false;
           if (isManual) isManualCachingOffline = false;
           removeOfflineDownloadBanner();
@@ -5447,7 +5469,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '90';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '91';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -8342,7 +8364,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v90 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v91 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -8562,7 +8584,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=90_' + Date.now().toString(36));
+              location.replace('./player?_u=91_' + Date.now().toString(36));
             }
           });
         }
@@ -9511,7 +9533,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=90_' + Date.now().toString(36));
+              location.replace('./player?_u=91_' + Date.now().toString(36));
             }
             return;
           }
@@ -10123,6 +10145,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=90"></script>
+  <script src="./update-overlay.js?v=91"></script>
 </body>
 </html>

@@ -1,11 +1,16 @@
 {
-  "version": "90",
-  "minVersion": "90",
-  "updatedAt": "2026-12-25T10:49:00+05:00",
+  "version": "91",
+  "minVersion": "91",
+  "updatedAt": "2026-12-25T11:06:00+05:00",
   "changelog": [
     {
+      "version": 91,
+      "title": "Faster Background Offline Downloads",
+      "note": "Up to 6x parallel downloads (4x low-RAM), smallest-first queue, Wake Lock, 3x retry & 25s timeout so background saving finishes fast."
+    },
+    {
       "version": 90,
-      "title": "Visible Version Badge (v90)",
+      "title": "Visible Version Badge",
       "note": "Shows the live app version right next to Connected on Home and All Songs — tap it anytime to update."
     },
     {
@@ -17,16 +22,6 @@
       "version": 88,
       "title": "Faster Mobile Update Engine",
       "note": "Checks updates immediately on mobile open without waiting for slow window.load."
-    },
-    {
-      "version": 87,
-      "title": "APK Compatibility Restored",
-      "note": "Restored exact manifest and headers so the existing LUMEN MUSIC APK works without reinstalling."
-    },
-    {
-      "version": 86,
-      "title": "Mandatory Update Gate",
-      "note": "Clear update prompt combines every missed update into one fast tap."
     }
   ]
 }
