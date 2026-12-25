@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="prefetch" href="./player.html" as="document" />
-  <link rel="preload" href="./update-overlay.js?v=96" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=97" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -751,9 +751,10 @@
       margin: 8px 2px 0;
       font-size: 12.5px;
       font-weight: 600;
+      line-height: 1.45;
       color: #FB7185;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 6px;
       opacity: 0;
       transform: translateY(-4px);
@@ -772,6 +773,22 @@
     }
 
     html:not(.dark) .error-msg.is-success { color: #047857; }
+
+    .error-msg.is-duplicate-tip {
+      margin-top: 10px;
+      padding: 11px 13px;
+      border-radius: 13px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: #FDE68A;
+      font-weight: 600;
+    }
+
+    html:not(.dark) .error-msg.is-duplicate-tip {
+      background: rgba(245, 158, 11, 0.11);
+      border-color: rgba(217, 119, 6, 0.42);
+      color: #92400E;
+    }
 
     .remember-row {
       margin: 10px 0 18px;
@@ -1397,28 +1414,6 @@
             />
           </div>
 
-          <div id="relativeNameWrap" class="input-wrap" style="display:none;margin-top:12px;">
-            <span class="input-lead-icon" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                <circle cx="9" cy="7" r="4"></circle>
-                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
-                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-              </svg>
-            </span>
-            <input
-              id="relativeNameInput"
-              class="pwd-input"
-              style="padding-right:18px;"
-              type="text"
-              name="lumen-relative-name"
-              placeholder="Bride / Groom relative name"
-              autocomplete="off"
-              spellcheck="false"
-              aria-label="Relative name of bride or groom"
-            />
-          </div>
-
           <div id="statusMessage" class="error-msg" role="alert" aria-live="polite"></div>
 
           <div class="remember-row">
@@ -1594,8 +1589,6 @@
       var lockIconOpen = document.getElementById('lockIconOpen');
       var checking = false;
       var VISITOR_NAME_KEY = 'lumen_visitor_name_v1';
-      var relativeNameWrap = document.getElementById('relativeNameWrap');
-      var relativeNameInput = document.getElementById('relativeNameInput');
       var lastWarnedName = '';
 
       function isLikelyFakeName(raw) {
@@ -1614,6 +1607,7 @@
 
       function setStatus(text, isSuccess) {
         statusMsg.textContent = text || '';
+        statusMsg.classList.remove('is-duplicate-tip');
         statusMsg.classList.toggle('visible', Boolean(text));
         statusMsg.classList.toggle('is-success', Boolean(isSuccess));
       }
@@ -1730,17 +1724,12 @@
             headers['Authorization'] = 'Bearer ' + SUPABASE_KEY;
           }
 
-          var relNameVal = (relativeNameWrap && relativeNameWrap.style.display !== 'none' && relativeNameInput)
-            ? relativeNameInput.value.trim()
-            : '';
-
           var resp = await fetch(API_URL, {
             method: 'POST',
             headers: headers,
             body: JSON.stringify({
               action: 'unlock-by-name',
               name: enteredName.slice(0, 48),
-              relativeName: relNameVal.slice(0, 48),
               remember: Boolean(rememberCheckbox.checked),
               deviceKey: getOrCreateDeviceKey()
             })
@@ -1784,35 +1773,23 @@
                 goInstall = (new URLSearchParams(window.location.search || '').get('install') === '1') ||
                   sessionStorage.getItem('lumen_pending_install') === '1';
               } catch (e) {}
-              window.location.replace(goInstall ? './player.html?install=1' : './player.html');
+              window.location.replace(goInstall ? './player?install=1' : './player');
             }, 380);
             return;
           }
 
           resetButton(spin);
-          if ((resp.status === 428 || (data && data.needsRelative)) && relativeNameWrap && relativeNameInput) {
-            relativeNameWrap.style.display = 'flex';
-            triggerError((data && data.error) ? data.error : 'Your name is not in the list. Enter any relative name of the bride or groom (Bride = Dhulan, Groom = Dhula).');
-            relativeNameInput.focus();
-          } else if (resp.status === 422 && data && data.needsConfirm && data.suggestedName) {
-            if (data.confirmField === 'relative' && relativeNameInput) {
-              relativeNameWrap.style.display = 'flex';
-              relativeNameInput.value = data.suggestedName;
-              triggerError(data.error || ('You mean relative "' + data.suggestedName + '"? Tap Continue again to confirm.'));
-              relativeNameInput.focus();
-              relativeNameInput.select();
-            } else if (visitorNameInput) {
-              visitorNameInput.value = data.suggestedName;
-              try { localStorage.setItem(VISITOR_NAME_KEY, data.suggestedName); } catch (err) {}
-              triggerError(data.error || ('You mean "' + data.suggestedName + '"? Tap Continue again to confirm.'));
-              visitorNameInput.focus();
-              visitorNameInput.select();
-            }
-          } else if (resp.status === 409 && data && data.duplicateName) {
-            triggerError(data.error || 'This name is already registered. Please add your father\'s name with your name.');
+          if (resp.status === 409 && data && data.duplicateName) {
+            var baseName = (data && data.existingName) ? data.existingName : enteredName;
+            var tipMsg = (data && data.error)
+              ? data.error
+              : ('Aap ke jesa naam "' + baseName + '" already registered hai! Apne naam ke sath apne papa ka naam lagayein — jaise "' + baseName + ' Mahesh" ya "' + baseName + ' Kumar" — phir Continue dabaein.');
+            triggerError(tipMsg);
+            statusMsg.classList.add('is-duplicate-tip');
             if (visitorNameInput) {
               visitorNameInput.focus();
-              visitorNameInput.select();
+              var endPos = visitorNameInput.value.length;
+              try { visitorNameInput.setSelectionRange(endPos, endPos); } catch (e) {}
             }
           } else if (resp.status === 403) {
             triggerError((data && data.error) ? data.error : 'Access denied. Please enter your real name.');
@@ -2057,6 +2034,6 @@
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=96"></script>
+  <script src="./update-overlay.js?v=97"></script>
 </body>
 </html>

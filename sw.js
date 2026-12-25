@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v96';
+const CACHE_NAME = 'lumen-music-shell-v97';
 const CRITICAL_ASSETS = [
   './',
   './player',
@@ -61,6 +61,9 @@ self.addEventListener('activate', (event) => {
 // =========================================================================
 let bgRunning = false;
 let bgCancel = false;
+let bgLastBeatAt = 0;
+let bgTotalCount = 0;
+let bgDoneCount = 0;
 
 function openMainMusicDB() {
   return new Promise((resolve, reject) => {
@@ -190,6 +193,9 @@ async function runBgDownloadBatch(rawTracks) {
 
   bgRunning = true;
   bgCancel = false;
+  bgLastBeatAt = Date.now();
+  bgTotalCount = 0;
+  bgDoneCount = 0;
   let musicDb = null;
   try {
     musicDb = await openMainMusicDB();
@@ -206,6 +212,7 @@ async function runBgDownloadBatch(rawTracks) {
 
     await saveBgQueue(pending);
     const total = pending.length;
+    bgTotalCount = total;
     let remainingBytes = pending.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
     let done = 0;
     let saved = 0;
@@ -215,6 +222,7 @@ async function runBgDownloadBatch(rawTracks) {
     let lastNotifAt = 0;
     const startedAt = Date.now();
     const completedIds = new Set();
+    const expiredIds = new Set();
     const concurrency = 4;
 
     await showSwBgNotif(
@@ -231,6 +239,10 @@ async function runBgDownloadBatch(rawTracks) {
         const timer = ac ? setTimeout(() => ac.abort(), 25000) : null;
         try {
           const resp = await fetch(tr.signedUrl, ac ? { signal: ac.signal } : undefined);
+          if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+            expiredIds.add(tr.id);
+            break;
+          }
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           const blob = await resp.blob();
           if (!blob || blob.size <= 0) throw new Error('Empty audio');
@@ -267,6 +279,8 @@ async function runBgDownloadBatch(rawTracks) {
       if (!ok) failed++;
       remainingBytes = Math.max(0, remainingBytes - est);
       done++;
+      bgDoneCount = done;
+      bgLastBeatAt = Date.now();
 
       const elapsedSec = Math.max(0.5, (Date.now() - startedAt) / 1000);
       const speedBps = downloadedBytes > 0 ? downloadedBytes / elapsedSec : 0;
@@ -308,20 +322,36 @@ async function runBgDownloadBatch(rawTracks) {
     });
     await Promise.all(workers);
 
-    if (saved + failed >= total) {
-      await saveBgQueue([]);
-    }
-    if (saved > 0) {
+    const leftover = pending.filter((item) => !completedIds.has(item.id));
+    await saveBgQueue(leftover);
+    if (leftover.length > 0 && expiredIds.size > 0) {
       await showSwBgNotif(
-        'LUMEN MUSIC — All Songs Saved!',
-        `${makeProgressBar(100)}\n${saved} song${saved === 1 ? '' : 's'} ready for offline playback.`,
+        'LUMEN MUSIC — Refreshing Links...',
+        `${saved} saved so far • Reopen app briefly to refresh ${leftover.length} expired download link${leftover.length === 1 ? '' : 's'}.`,
         true
       );
+      await postToClients({
+        type: 'BG_DL_NEED_RESIGN',
+        trackIds: leftover.map((x) => x.id),
+        saved,
+        failed,
+        total
+      });
+    } else {
+      if (saved > 0) {
+        const finTitle = leftover.length === 0 ? 'LUMEN MUSIC — All Songs Saved!' : 'LUMEN MUSIC — Offline Sync Paused';
+        const finBody = leftover.length === 0
+          ? `${makeProgressBar(100)}\n${saved} song${saved === 1 ? '' : 's'} ready for offline playback.`
+          : `${makeProgressBar(Math.round((done / Math.max(1, total)) * 100))}\n${saved} saved • ${leftover.length} remaining (resumes when unlocked).`;
+        await showSwBgNotif(finTitle, finBody, true);
+      }
+      await postToClients({ type: 'BG_DL_DONE', saved, failed, total, remainingCount: leftover.length });
     }
-    await postToClients({ type: 'BG_DL_DONE', saved, failed, total });
   } finally {
     if (musicDb) { try { musicDb.close(); } catch {} }
     bgRunning = false;
+    bgTotalCount = 0;
+    bgDoneCount = 0;
   }
 }
 
@@ -346,6 +376,13 @@ self.addEventListener('message', (event) => {
     }
   } else if (type === 'STOP_BG_DOWNLOAD') {
     bgCancel = true;
+  } else if (type === 'GET_BG_STATUS') {
+    const payload = { type: 'BG_DL_STATUS', running: bgRunning, lastBeatAt: bgLastBeatAt, done: bgDoneCount, total: bgTotalCount };
+    if (event.source && typeof event.source.postMessage === 'function') {
+      try { event.source.postMessage(payload); } catch {}
+    } else {
+      event.waitUntil(postToClients(payload));
+    }
   }
 });
 

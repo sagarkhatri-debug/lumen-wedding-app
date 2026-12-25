@@ -1,8 +1,13 @@
 {
-  "version": "96",
-  "minVersion": "96",
-  "updatedAt": "2026-12-25T11:30:00+05:00",
+  "version": "97",
+  "minVersion": "97",
+  "updatedAt": "2026-12-25T16:15:00+05:00",
   "changelog": [
+    {
+      "version": 97,
+      "title": "Self-Heal Guardian Agent & Open Entry",
+      "note": "Added an automatic Self-Heal Guardian Agent (visible live to Admin), fixed stalled background & auto-offline downloads on Android 15+, and opened login to everyone by unique name."
+    },
     {
       "version": 96,
       "title": "Critical Startup & Click Fix",
