@@ -1134,8 +1134,8 @@
           <span>Add Songs</span>
         </button>
         <button id="sidebarImportLinkBtn" type="button" class="w-full surface-elevated hover:border-cyan-400/50 rounded-2xl py-2 px-3.5 font-semibold text-xs flex items-center justify-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all">
-          <i data-lucide="link" class="w-3.5 h-3.5 text-cyan-400"></i>
-          <span>Import from Link</span>
+          <span id="sidebarLinkStatusDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+          <span id="sidebarLinkBtnLabel">Import from Link</span>
         </button>
       </div>
 
@@ -3203,6 +3203,9 @@
         selectionMode: false,
         selectedTrackIds: new Set(),
         currentViewTrackIds: [],
+        // Live Link Agent status (null = checking, true = online, false = offline)
+        linkAgentLive: null,
+        linkAgentConfigured: false,
         isBulkDeleting: false,
         // Real 10-slider Web Audio DJ & Bass FX state
         fx: {
@@ -6215,9 +6218,10 @@
                       <i data-lucide="upload-cloud" class="w-4 h-4"></i>
                       <span>+ Add Your Songs</span>
                     </button>
-                    <button type="button" data-open-import-link class="surface-elevated hover:border-cyan-400/50 px-5 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer transition-all">
-                      <i data-lucide="link" class="w-4 h-4 text-cyan-400"></i>
-                      <span>Paste Song Link</span>
+                    <button type="button" data-open-import-link class="surface-elevated ${state.linkAgentLive === false ? 'border-amber-400/55 hover:border-amber-400' : 'hover:border-cyan-400/50'} px-5 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer transition-all">
+                      <span class="w-2 h-2 rounded-full shrink-0 ${state.linkAgentLive === true ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse' : (state.linkAgentLive === false ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse' : 'bg-slate-400')}"></span>
+                      <i data-lucide="${state.linkAgentLive === false ? 'power' : 'link'}" class="w-4 h-4 ${state.linkAgentLive === false ? 'text-amber-400' : 'text-cyan-400'}"></i>
+                      <span>${state.linkAgentLive === false ? 'Enable Link Download' : 'Paste Song Link'}</span>
                     </button>
                     ${localTracks.length > 0 ? `
                       <button id="heroPlayAllBtn" class="surface-elevated hover:border-violet-500/40 px-5 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer transition-all">
@@ -6615,8 +6619,8 @@
                   </div>
                 </div>
                 <button type="button" data-open-import-link-url="${escapeHtml(trimmedSearch)}" class="lumen-btn-primary w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
-                  <i data-lucide="search" class="w-3.5 h-3.5"></i>
-                  <span>Find &amp; Import Song</span>
+                  <i data-lucide="${state.linkAgentLive === false ? 'power' : 'search'}" class="w-3.5 h-3.5"></i>
+                  <span>${state.linkAgentLive === false ? 'Enable Link Download' : 'Find &amp; Import Song'}</span>
                 </button>
               </div>
             ` : ''}
@@ -9110,6 +9114,7 @@
         let lastBgHiddenAt = 0;
         function silentBackendHousekeeping(forceSync = false) {
           if (!navigator.onLine) return;
+          refreshLinkAgentStatus();
           // 1) Silently prune stale old SW caches without touching IndexedDB songs/playlists/session
           try {
             if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
@@ -9204,8 +9209,145 @@
 
         // Add Songs triggers
         const triggerAddSongs = () => document.getElementById('audioFileInput').click();
-      function openImportLinkModal(prefillUrl = '') {
+        // Dynamic Link Agent live check & global Paste Link <-> Enable Link Download button sync
+        let linkAgentCheckInFlight = false;
+        function updateLinkButtonsUI() {
+          const isOnline = state.linkAgentLive === true;
+          const isOffline = state.linkAgentLive === false;
+          const sBtn = document.getElementById('sidebarImportLinkBtn');
+          const sDot = document.getElementById('sidebarLinkStatusDot');
+          const sLbl = document.getElementById('sidebarLinkBtnLabel');
+          if (sBtn) {
+            sBtn.className = isOffline
+              ? 'w-full surface-elevated border-amber-400/55 hover:border-amber-400 rounded-2xl py-2 px-3.5 font-semibold text-xs flex items-center justify-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all'
+              : 'w-full surface-elevated hover:border-cyan-400/50 rounded-2xl py-2 px-3.5 font-semibold text-xs flex items-center justify-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all';
+          }
+          if (sDot) {
+            sDot.className = isOnline
+              ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse shrink-0'
+              : (isOffline
+                ? 'w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse shrink-0'
+                : 'w-2 h-2 rounded-full bg-slate-400 shrink-0');
+          }
+          if (sLbl) {
+            sLbl.textContent = isOffline ? 'Enable Link Download' : 'Import from Link';
+          }
+          document.querySelectorAll('[data-open-import-link]').forEach((btn) => {
+            btn.className = `surface-elevated ${isOffline ? 'border-amber-400/55 hover:border-amber-400' : 'hover:border-cyan-400/50'} px-5 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer transition-all`;
+            btn.innerHTML = `
+              <span class="w-2 h-2 rounded-full shrink-0 ${isOnline ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse' : (isOffline ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse' : 'bg-slate-400')}"></span>
+              <i data-lucide="${isOffline ? 'power' : 'link'}" class="w-4 h-4 ${isOffline ? 'text-amber-400' : 'text-cyan-400'}"></i>
+              <span>${isOffline ? 'Enable Link Download' : 'Paste Song Link'}</span>
+            `;
+            if (window.lucide) lucide.createIcons({ nodes: [btn] });
+          });
+        }
+
+        async function refreshLinkAgentStatus() {
+          if (linkAgentCheckInFlight || !navigator.onLine || typeof isCloudConfigured !== 'function' || !isCloudConfigured()) return state.linkAgentLive;
+          linkAgentCheckInFlight = true;
+          try {
+            const res = await lumenApi('link-agent-status');
+            if (res && res.ok) {
+              state.linkAgentConfigured = Boolean(res.configured);
+              state.linkAgentLive = Boolean(res.live);
+              updateLinkButtonsUI();
+            }
+          } catch {}
+          finally {
+            linkAgentCheckInFlight = false;
+          }
+          return state.linkAgentLive;
+        }
+
+        setTimeout(refreshLinkAgentStatus, 1200);
+        setInterval(() => {
+          if (!document.hidden && navigator.onLine) refreshLinkAgentStatus();
+        }, 60000);
+        window.addEventListener('online', () => { setTimeout(refreshLinkAgentStatus, 1200); });
+
+        function openEnableLinkModal(prefillUrl = '') {
+          const cleanPrefill = typeof prefillUrl === 'string' ? prefillUrl.trim() : '';
+          openModal(`
+            <div class="flex items-start justify-between gap-2 mb-4">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-500 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <i data-lucide="power" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                  <h3 class="text-sm sm:text-base font-bold leading-tight">Enable Link Paste Downloading</h3>
+                  <p class="text-[11px] text-amber-600 dark:text-amber-300 font-semibold mt-0.5">Currently Offline</p>
+                </div>
+              </div>
+              <button data-close-modal type="button" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="space-y-3">
+              <div class="text-xs rounded-2xl px-3.5 py-3 border border-amber-400/40 bg-amber-500/12 text-amber-800 dark:text-amber-100 leading-relaxed break-words">
+                <strong>First enable link paste downloading!</strong> YouTube, Instagram, TikTok &amp; song-name downloads activate automatically for all users once the host PC Link Agent is turned on.
+              </div>
+              ${state.isPermanentAdmin ? `
+                <div class="text-[11px] rounded-2xl px-3.5 py-2.5 surface-elevated border border-white/10 text-slate-400 leading-relaxed break-words">
+                  <strong class="text-[var(--text-primary)]">Admin Hint:</strong> Turn on your PC (it auto-starts silently on boot), or double-click <code class="text-cyan-500 dark:text-cyan-300">local-link-agent\\Start Lumen Link Agent.bat</code>.
+                </div>
+              ` : ''}
+              <div class="text-[11px] text-slate-400 px-1 leading-relaxed">
+                Good news: Direct <strong>.mp3 / .m4a</strong> links and <strong>Upload File</strong> still work 24/7 even while the Link Agent is offline!
+              </div>
+              <div id="enableLinkRetryStatus" class="hidden text-xs rounded-2xl px-3.5 py-2 border break-words"></div>
+              <div class="flex flex-col sm:flex-row gap-2 pt-1">
+                <button id="enableLinkRetryBtn" type="button" class="lumen-btn-primary w-full sm:flex-1 px-4 py-2.5 min-h-[44px] rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                  <span>Check Status / Retry</span>
+                </button>
+                <button id="enableLinkDirectBtn" type="button" class="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-full surface-elevated hover:border-cyan-400/50 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                  <i data-lucide="link" class="w-3.5 h-3.5 text-cyan-400"></i>
+                  <span>Direct MP3 Link</span>
+                </button>
+              </div>
+              <button id="enableLinkUploadBtn" type="button" class="w-full px-4 py-2.5 min-h-[42px] rounded-full surface-elevated hover:border-violet-400/50 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                <i data-lucide="upload" class="w-3.5 h-3.5 text-violet-400"></i>
+                <span>Upload Song / Video File Instead</span>
+              </button>
+            </div>
+          `);
+
+          document.getElementById('enableLinkRetryBtn')?.addEventListener('click', async () => {
+            const btn = document.getElementById('enableLinkRetryBtn');
+            const stEl = document.getElementById('enableLinkRetryStatus');
+            if (btn) { btn.disabled = true; btn.innerHTML = '<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full"></span><span>Checking...</span>'; }
+            const live = await refreshLinkAgentStatus();
+            if (live === true) {
+              showToast('Link Downloader is now LIVE! Paste your link.', 'success', 3200);
+              openImportLinkModal(cleanPrefill, true);
+            } else {
+              if (stEl) {
+                stEl.className = 'text-xs rounded-2xl px-3.5 py-2 border border-rose-500/45 bg-rose-500/15 text-rose-600 dark:text-rose-200 break-words';
+                stEl.textContent = 'Still offline. First enable link paste downloading on the host PC, then tap Check Status again.';
+              }
+              if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Check Status / Retry</span>';
+                if (window.lucide) lucide.createIcons({ nodes: [btn] });
+              }
+            }
+          });
+          document.getElementById('enableLinkDirectBtn')?.addEventListener('click', () => {
+            openImportLinkModal(cleanPrefill, true);
+          });
+          document.getElementById('enableLinkUploadBtn')?.addEventListener('click', () => {
+            closeModal();
+            document.getElementById('audioFileInput')?.click();
+          });
+        }
+
+        function openImportLinkModal(prefillUrl = '', allowDirectBypass = false) {
         const cleanPrefill = typeof prefillUrl === 'string' ? prefillUrl.trim() : '';
+        const isDirectAudioPrefill = /\.(mp3|m4a|aac|wav|ogg|flac|webm)(\?|$)/i.test(cleanPrefill);
+        if (state.linkAgentLive === false && !allowDirectBypass && !isDirectAudioPrefill) {
+          showToast('First enable link paste downloading!', 'warning', 4200);
+          openEnableLinkModal(cleanPrefill);
+          return;
+        }
         openModal(`
           <div class="flex items-start justify-between gap-2 mb-4">
             <div class="flex items-center gap-2.5 min-w-0">
@@ -9509,7 +9651,7 @@
       }
 
         document.getElementById('sidebarAddSongsBtn').addEventListener('click', triggerAddSongs);
-        document.getElementById('sidebarImportLinkBtn')?.addEventListener('click', openImportLinkModal);
+        document.getElementById('sidebarImportLinkBtn')?.addEventListener('click', () => openImportLinkModal());
         document.getElementById('topAddSongsBtn').addEventListener('click', triggerAddSongs);
 
         document.getElementById('audioFileInput').addEventListener('change', (e) => {

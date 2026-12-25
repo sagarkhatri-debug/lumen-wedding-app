@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v80';
+const CACHE_NAME = 'lumen-music-shell-v81';
 const CRITICAL_ASSETS = [
   './',
   './player',
