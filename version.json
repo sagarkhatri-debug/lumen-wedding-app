@@ -1,8 +1,13 @@
 {
-  "version": "97",
-  "minVersion": "97",
-  "updatedAt": "2026-12-25T16:15:00+05:00",
+  "version": "98",
+  "minVersion": "98",
+  "updatedAt": "2026-12-25T16:25:00+05:00",
   "changelog": [
+    {
+      "version": 98,
+      "title": "Background Download Push Agent",
+      "note": "Added a dedicated Background Download Push Agent using Chrome OS Background Fetch, Background Sync, autonomous URL re-signing, and unified actionable download notifications."
+    },
     {
       "version": 97,
       "title": "Self-Heal Guardian Agent & Open Entry",
@@ -22,11 +27,6 @@
       "version": 93,
       "title": "Guaranteed Update Gate",
       "note": "Tracks acknowledged version so updates always show the Update the App gate."
-    },
-    {
-      "version": 92,
-      "title": "Service Worker Background Downloads",
-      "note": "Downloads run inside the Service Worker thread when minimized or locked."
     }
   ]
 }
