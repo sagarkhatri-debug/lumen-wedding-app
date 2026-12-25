@@ -53,7 +53,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=83" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=84" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -1127,15 +1127,11 @@
         </div>
       </div>
 
-      <!-- Primary + Add Songs & Import Link CTAs -->
-      <div class="px-4 pb-4 space-y-2">
+      <!-- Primary + Add Songs CTA -->
+      <div class="px-4 pb-4">
         <button id="sidebarAddSongsBtn" class="w-full lumen-btn-primary rounded-2xl py-3 px-4 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer">
           <i data-lucide="plus-circle" class="w-4 h-4"></i>
           <span>Add Songs</span>
-        </button>
-        <button id="sidebarImportLinkBtn" type="button" class="w-full surface-elevated hover:border-cyan-400/50 rounded-2xl py-2 px-3.5 font-semibold text-xs flex items-center justify-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all">
-          <span id="sidebarLinkStatusDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
-          <span id="sidebarLinkBtnLabel">Import from Link</span>
         </button>
       </div>
 
@@ -1241,7 +1237,7 @@
           <input
             id="globalSearchInput"
             type="text"
-            placeholder="Search songs, features, or paste link..."
+            placeholder="Search songs, artists, features... (/)"
             class="w-full pl-10 pr-9 py-2 sm:py-2.5 rounded-full text-sm surface-elevated text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50 transition-all"
             autocomplete="off"
           />
@@ -3203,9 +3199,6 @@
         selectionMode: false,
         selectedTrackIds: new Set(),
         currentViewTrackIds: [],
-        // Live Link Agent status (null = checking, true = online, false = offline)
-        linkAgentLive: null,
-        linkAgentConfigured: false,
         isBulkDeleting: false,
         // Real 10-slider Web Audio DJ & Bass FX state
         fx: {
@@ -6218,11 +6211,6 @@
                       <i data-lucide="upload-cloud" class="w-4 h-4"></i>
                       <span>+ Add Your Songs</span>
                     </button>
-                    <button type="button" data-open-import-link class="surface-elevated ${state.linkAgentLive === false ? 'border-amber-400/55 hover:border-amber-400' : 'hover:border-cyan-400/50'} px-5 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer transition-all">
-                      <span class="w-2 h-2 rounded-full shrink-0 ${state.linkAgentLive === true ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse' : (state.linkAgentLive === false ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse' : 'bg-slate-400')}"></span>
-                      <i data-lucide="${state.linkAgentLive === false ? 'power' : 'link'}" class="w-4 h-4 ${state.linkAgentLive === false ? 'text-amber-400' : 'text-cyan-400'}"></i>
-                      <span>${state.linkAgentLive === false ? 'Enable Link Download' : 'Paste Song Link'}</span>
-                    </button>
                     ${localTracks.length > 0 ? `
                       <button id="heroPlayAllBtn" class="surface-elevated hover:border-violet-500/40 px-5 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer transition-all">
                         <i data-lucide="play" class="w-4 h-4 text-cyan-400 fill-current"></i>
@@ -6370,7 +6358,6 @@
         { id: 'recent', title: 'Recently Played', desc: 'Jump back into recent tracks', icon: 'history', accent: 'text-amber-400 bg-amber-500/15', keywords: ['recent', 'recently played', 'history', 'last played'] },
         { id: 'mostplayed', title: 'Most Played', desc: 'Your top played wedding hits', icon: 'flame', accent: 'text-orange-400 bg-orange-500/15', keywords: ['most played', 'top', 'popular', 'trending', 'hits'] },
         { id: 'add_songs', title: 'Add / Upload Songs', desc: 'Upload up to 25 audio or video songs', icon: 'upload', accent: 'text-cyan-400 bg-cyan-500/15', keywords: ['add', 'upload', 'import', 'video', 'mp4', 'mp3', 'convert', 'file', 'new song'] },
-        { id: 'import_link', title: 'Import from Link', desc: 'Paste YouTube, Instagram, TikTok or MP3 link', icon: 'link', accent: 'text-pink-400 bg-pink-500/15', keywords: ['link', 'url', 'youtube', 'insta', 'instagram', 'reel', 'tiktok', 'shorts', 'soundcloud', 'mp3', 'paste', 'download', 'import link', 'song link'] },
         { id: 'duplicates', title: 'Find Duplicate Songs', desc: 'Scan & delete extra duplicate copies', icon: 'copy', accent: 'text-amber-400 bg-amber-500/15', keywords: ['duplicate', 'duplicates', 'same', 'extra', 'copy', 'clean', 'find', 'scan', 'delete duplicate'] },
         { id: 'settings', title: 'Settings & Storage', desc: 'Cloud space, compression, notifications & link', icon: 'settings', accent: 'text-slate-300 bg-slate-500/20', keywords: ['settings', 'setting', 'storage', 'supabase', 'cloud', 'space', 'mb', 'gb', 'compress', 'compression', 'notification', 'alert', 'pin', 'cloud delete', 'offline', 'auto save', 'config', 'options'] },
         { id: 'install', title: 'Install App / Share Link', desc: 'Get direct APK / app install link', icon: 'download', accent: 'text-violet-400 bg-violet-500/15', keywords: ['install', 'app', 'apk', 'download', 'share', 'link', 'pwa', 'copy link'] },
@@ -6547,10 +6534,6 @@
             if (fileInput) fileInput.click();
             break;
           }
-          case 'import_link':
-            clearSearchBar();
-            openImportLinkModal();
-            break;
           case 'duplicates':
             clearSearchBar();
             openDuplicateSongsModal();
@@ -6590,12 +6573,9 @@
         const featureMatches = findMatchingAppFeatures(state.searchQuery);
         const features = featureMatches.map(x => x.feature);
         const allFuzzyOnly = featureMatches.length > 0 && featureMatches.every(x => x.isFuzzy);
-        const trimmedSearch = (state.searchQuery || '').trim();
-        const searchIsSongLink = /^https?:\/\/[^\s]+\.[^\s]+/i.test(trimmedSearch) && !/\s/.test(trimmedSearch);
         const tracks = getFilteredSortedTracks(state.tracks);
         state.currentViewTrackIds = tracks.map(t => t.id);
         const parts = [];
-        if (searchIsSongLink) parts.push('song link detected');
         if (features.length > 0) parts.push(`${features.length} ${allFuzzyOnly ? 'closest ' : ''}feature${features.length === 1 ? '' : 's'}`);
         parts.push(`${tracks.length} song${tracks.length === 1 ? '' : 's'}`);
         container.innerHTML = `
@@ -6607,23 +6587,6 @@
               </div>
               ${tracks.length > 0 ? renderSelectControls(state.currentViewTrackIds) : ''}
             </div>
-            ${searchIsSongLink ? `
-              <div class="surface-card rounded-2xl p-3.5 sm:p-4 border border-cyan-400/40 flex flex-col sm:flex-row sm:items-center gap-3">
-                <div class="flex items-center gap-3 min-w-0 flex-1">
-                  <div class="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/35 text-cyan-400 flex items-center justify-center shrink-0">
-                    <i data-lucide="link" class="w-5 h-5"></i>
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="text-sm font-bold leading-tight">Song Link Detected!</div>
-                    <div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(trimmedSearch)}</div>
-                  </div>
-                </div>
-                <button type="button" data-open-import-link-url="${escapeHtml(trimmedSearch)}" class="lumen-btn-primary w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
-                  <i data-lucide="${state.linkAgentLive === false ? 'power' : 'search'}" class="w-3.5 h-3.5"></i>
-                  <span>${state.linkAgentLive === false ? 'Enable Link Download' : 'Find &amp; Import Song'}</span>
-                </button>
-              </div>
-            ` : ''}
             ${features.length > 0 ? `
               <div class="space-y-2.5">
                 <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-400 px-1">
@@ -8341,7 +8304,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v83 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v84 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -8425,25 +8388,6 @@
                   </div>
                   <div id="adminBackupStatusRow" class="pt-2 border-t border-white/10 text-[10.5px] text-slate-400 flex items-center justify-between gap-2">
                     <span class="truncate">Checking live backup connection...</span>
-                  </div>
-                </div>
-
-                <div id="adminLinkAgentCard" class="p-4 rounded-2xl surface-elevated space-y-2 border border-white/10 transition-all">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="text-sm font-semibold flex items-center gap-2 min-w-0">
-                      <span id="adminLinkAgentIconWrap" class="w-7 h-7 rounded-xl bg-slate-500/20 text-slate-300 flex items-center justify-center shrink-0">
-                        <i data-lucide="link-2" class="w-3.5 h-3.5"></i>
-                      </span>
-                      <span class="truncate">Link Downloader Agent</span>
-                      <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
-                    </div>
-                    <span id="adminLinkAgentBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-slate-300 text-[10px] font-bold shrink-0">
-                      <span id="adminLinkAgentDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
-                      <span id="adminLinkAgentBadgeText">Checking...</span>
-                    </span>
-                  </div>
-                  <div id="adminLinkAgentMsg" class="text-[11px] text-slate-400 leading-relaxed">
-                    Checking live connection for YouTube, Instagram, TikTok &amp; song-name downloads...
                   </div>
                 </div>
 
@@ -8541,7 +8485,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=83_' + Date.now().toString(36));
+              location.replace('./player?_u=84_' + Date.now().toString(36));
             }
           });
         }
@@ -8589,12 +8533,6 @@
               const bUsedEl = document.getElementById('adminBackupUsed');
               const bFreeEl = document.getElementById('adminBackupFree');
               const row = document.getElementById('adminBackupStatusRow');
-              const ag = document.getElementById('adminLinkAgentBadge');
-              const agText = document.getElementById('adminLinkAgentBadgeText');
-              const agDot = document.getElementById('adminLinkAgentDot');
-              const agIconWrap = document.getElementById('adminLinkAgentIconWrap');
-              const agMsg = document.getElementById('adminLinkAgentMsg');
-              const agCard = document.getElementById('adminLinkAgentCard');
               if (bTitleEl && st.backupConfigured && st.backupProvider) {
                 bTitleEl.textContent = st.backupProvider;
               }
@@ -8629,47 +8567,11 @@
                 const span = row.querySelector('span');
                 if (span) span.innerHTML = statusHtml;
               }
-              if (ag) {
-                if (!st.linkDownloaderConfigured) {
-                  if (agCard) agCard.className = 'p-4 rounded-2xl surface-elevated space-y-2 border border-amber-400/35 transition-all';
-                  if (agIconWrap) agIconWrap.className = 'w-7 h-7 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0';
-                  ag.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 text-[10px] font-bold shrink-0';
-                  if (agDot) agDot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
-                  if (agText) agText.textContent = 'Not Configured';
-                  if (agMsg) agMsg.textContent = 'Not connected yet. Start Lumen Link Agent on PC to enable YouTube, Instagram & TikTok imports.';
-                } else if (st.linkDownloaderLive) {
-                  if (agCard) agCard.className = 'p-4 rounded-2xl surface-elevated space-y-2 border border-emerald-400/40 transition-all';
-                  if (agIconWrap) agIconWrap.className = 'w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0';
-                  ag.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 text-[10px] font-bold shrink-0';
-                  if (agDot) agDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse shrink-0';
-                  if (agText) agText.textContent = 'Working • Live';
-                  if (agMsg) agMsg.innerHTML = `<strong class="text-emerald-500 dark:text-emerald-300">Active!</strong> YouTube, Instagram, TikTok &amp; song-name downloads are working normally.`;
-                } else {
-                  if (agCard) agCard.className = 'p-4 rounded-2xl surface-elevated space-y-2 border border-rose-500/40 transition-all';
-                  if (agIconWrap) agIconWrap.className = 'w-7 h-7 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0';
-                  ag.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-600 dark:text-rose-300 text-[10px] font-bold shrink-0';
-                  if (agDot) agDot.className = 'w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)] shrink-0';
-                  if (agText) agText.textContent = 'Offline';
-                  if (agMsg) agMsg.innerHTML = `<strong class="text-rose-500 dark:text-rose-300">Not working right now.</strong> PC Link Agent is offline or sleeping. Direct MP3 links &amp; uploads still work 24/7.`;
-                }
-              }
             })
             .catch(() => {
               const row = document.getElementById('adminBackupStatusRow');
               const span = row ? row.querySelector('span') : null;
               if (span) span.innerHTML = `Status: <strong class="text-rose-400">Could not check backup status</strong>`;
-              const ag = document.getElementById('adminLinkAgentBadge');
-              const agText = document.getElementById('adminLinkAgentBadgeText');
-              const agDot = document.getElementById('adminLinkAgentDot');
-              const agIconWrap = document.getElementById('adminLinkAgentIconWrap');
-              const agMsg = document.getElementById('adminLinkAgentMsg');
-              const agCard = document.getElementById('adminLinkAgentCard');
-              if (agCard) agCard.className = 'p-4 rounded-2xl surface-elevated space-y-2 border border-rose-500/40 transition-all';
-              if (agIconWrap) agIconWrap.className = 'w-7 h-7 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0';
-              if (ag) ag.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-600 dark:text-rose-300 text-[10px] font-bold shrink-0';
-              if (agDot) agDot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
-              if (agText) agText.textContent = 'Error';
-              if (agMsg) agMsg.textContent = 'Could not check Link Agent status right now.';
             });
         }
         if (settingsLockAppBtn) {
@@ -9136,7 +9038,6 @@
         let lastBgHiddenAt = 0;
         function silentBackendHousekeeping(forceSync = false) {
           if (!navigator.onLine) return;
-          refreshLinkAgentStatus();
           // 1) Silently prune stale old SW caches without touching IndexedDB songs/playlists/session
           try {
             if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
@@ -9229,459 +9130,7 @@
 
         // Add Songs triggers
         const triggerAddSongs = () => document.getElementById('audioFileInput').click();
-        // Dynamic Link Agent live check & global Paste Link <-> Enable Link Download button sync
-        let linkAgentCheckInFlight = false;
-        function updateLinkButtonsUI() {
-          const isOnline = state.linkAgentLive === true;
-          const isOffline = state.linkAgentLive === false;
-          const sBtn = document.getElementById('sidebarImportLinkBtn');
-          const sDot = document.getElementById('sidebarLinkStatusDot');
-          const sLbl = document.getElementById('sidebarLinkBtnLabel');
-          if (sBtn) {
-            sBtn.className = isOffline
-              ? 'w-full surface-elevated border-amber-400/55 hover:border-amber-400 rounded-2xl py-2 px-3.5 font-semibold text-xs flex items-center justify-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all'
-              : 'w-full surface-elevated hover:border-cyan-400/50 rounded-2xl py-2 px-3.5 font-semibold text-xs flex items-center justify-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all';
-          }
-          if (sDot) {
-            sDot.className = isOnline
-              ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse shrink-0'
-              : (isOffline
-                ? 'w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse shrink-0'
-                : 'w-2 h-2 rounded-full bg-slate-400 shrink-0');
-          }
-          if (sLbl) {
-            sLbl.textContent = isOffline ? 'Enable Link Download' : 'Import from Link';
-          }
-          document.querySelectorAll('[data-open-import-link]').forEach((btn) => {
-            btn.className = `surface-elevated ${isOffline ? 'border-amber-400/55 hover:border-amber-400' : 'hover:border-cyan-400/50'} px-5 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer transition-all`;
-            btn.innerHTML = `
-              <span class="w-2 h-2 rounded-full shrink-0 ${isOnline ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse' : (isOffline ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse' : 'bg-slate-400')}"></span>
-              <i data-lucide="${isOffline ? 'power' : 'link'}" class="w-4 h-4 ${isOffline ? 'text-amber-400' : 'text-cyan-400'}"></i>
-              <span>${isOffline ? 'Enable Link Download' : 'Paste Song Link'}</span>
-            `;
-            if (window.lucide) lucide.createIcons({ nodes: [btn] });
-          });
-        }
-
-        async function refreshLinkAgentStatus() {
-          if (linkAgentCheckInFlight || !navigator.onLine || typeof isCloudConfigured !== 'function' || !isCloudConfigured()) return state.linkAgentLive;
-          linkAgentCheckInFlight = true;
-          try {
-            const res = await lumenApi('link-agent-status');
-            if (res && res.ok) {
-              state.linkAgentConfigured = Boolean(res.configured);
-              state.linkAgentLive = Boolean(res.live);
-              updateLinkButtonsUI();
-            }
-          } catch {}
-          finally {
-            linkAgentCheckInFlight = false;
-          }
-          return state.linkAgentLive;
-        }
-
-        setTimeout(refreshLinkAgentStatus, 1200);
-        setInterval(() => {
-          if (!document.hidden && navigator.onLine) refreshLinkAgentStatus();
-        }, 60000);
-        window.addEventListener('online', () => { setTimeout(refreshLinkAgentStatus, 1200); });
-
-        function openEnableLinkModal(prefillUrl = '') {
-          const cleanPrefill = typeof prefillUrl === 'string' ? prefillUrl.trim() : '';
-          openModal(`
-            <div class="flex items-start justify-between gap-2 mb-4">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-500 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  <i data-lucide="power" class="w-5 h-5"></i>
-                </div>
-                <div class="min-w-0">
-                  <h3 class="text-sm sm:text-base font-bold leading-tight">Enable Link Paste Downloading</h3>
-                  <p class="text-[11px] text-amber-600 dark:text-amber-300 font-semibold mt-0.5">Currently Offline</p>
-                </div>
-              </div>
-              <button data-close-modal type="button" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
-            </div>
-            <div class="space-y-3">
-              <div class="text-xs rounded-2xl px-3.5 py-3 border border-amber-400/40 bg-amber-500/12 text-amber-800 dark:text-amber-100 leading-relaxed break-words">
-                <strong>First enable link paste downloading!</strong> YouTube, Instagram, TikTok &amp; song-name downloads activate automatically for all users once the host PC Link Agent is turned on.
-              </div>
-              ${state.isPermanentAdmin ? `
-                <div class="text-[11px] rounded-2xl px-3.5 py-2.5 surface-elevated border border-white/10 text-slate-400 leading-relaxed break-words">
-                  <strong class="text-[var(--text-primary)]">Admin Hint:</strong> Turn on your PC (it auto-starts silently on boot), or double-click <code class="text-cyan-500 dark:text-cyan-300">local-link-agent\\Start Lumen Link Agent.bat</code>.
-                </div>
-              ` : ''}
-              <div class="text-[11px] text-slate-400 px-1 leading-relaxed">
-                Good news: Direct <strong>.mp3 / .m4a</strong> links and <strong>Upload File</strong> still work 24/7 even while the Link Agent is offline!
-              </div>
-              <div id="enableLinkRetryStatus" class="hidden text-xs rounded-2xl px-3.5 py-2 border break-words"></div>
-              <div class="flex flex-col sm:flex-row gap-2 pt-1">
-                <button id="enableLinkRetryBtn" type="button" class="lumen-btn-primary w-full sm:flex-1 px-4 py-2.5 min-h-[44px] rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                  <span>Check Status / Retry</span>
-                </button>
-                <button id="enableLinkDirectBtn" type="button" class="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-full surface-elevated hover:border-cyan-400/50 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                  <i data-lucide="link" class="w-3.5 h-3.5 text-cyan-400"></i>
-                  <span>Direct MP3 Link</span>
-                </button>
-              </div>
-              <button id="enableLinkUploadBtn" type="button" class="w-full px-4 py-2.5 min-h-[42px] rounded-full surface-elevated hover:border-violet-400/50 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                <i data-lucide="upload" class="w-3.5 h-3.5 text-violet-400"></i>
-                <span>Upload Song / Video File Instead</span>
-              </button>
-            </div>
-          `);
-
-          document.getElementById('enableLinkRetryBtn')?.addEventListener('click', async () => {
-            const btn = document.getElementById('enableLinkRetryBtn');
-            const stEl = document.getElementById('enableLinkRetryStatus');
-            if (btn) { btn.disabled = true; btn.innerHTML = '<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full"></span><span>Checking...</span>'; }
-            const live = await refreshLinkAgentStatus();
-            if (live === true) {
-              showToast('Link Downloader is now LIVE! Paste your link.', 'success', 3200);
-              openImportLinkModal(cleanPrefill, true);
-            } else {
-              if (stEl) {
-                stEl.className = 'text-xs rounded-2xl px-3.5 py-2 border border-rose-500/45 bg-rose-500/15 text-rose-600 dark:text-rose-200 break-words';
-                stEl.textContent = 'Still offline. First enable link paste downloading on the host PC, then tap Check Status again.';
-              }
-              if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Check Status / Retry</span>';
-                if (window.lucide) lucide.createIcons({ nodes: [btn] });
-              }
-            }
-          });
-          document.getElementById('enableLinkDirectBtn')?.addEventListener('click', () => {
-            openImportLinkModal(cleanPrefill, true);
-          });
-          document.getElementById('enableLinkUploadBtn')?.addEventListener('click', () => {
-            closeModal();
-            document.getElementById('audioFileInput')?.click();
-          });
-        }
-
-        function openImportLinkModal(prefillUrl = '', allowDirectBypass = false) {
-        const cleanPrefill = typeof prefillUrl === 'string' ? prefillUrl.trim() : '';
-        const isDirectAudioPrefill = /\.(mp3|m4a|aac|wav|ogg|flac|webm)(\?|$)/i.test(cleanPrefill);
-        if (state.linkAgentLive === false && !allowDirectBypass && !isDirectAudioPrefill) {
-          showToast('First enable link paste downloading!', 'warning', 4200);
-          openEnableLinkModal(cleanPrefill);
-          return;
-        }
-        openModal(`
-          <div class="flex items-start justify-between gap-2 mb-4">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-cyan-500/25 to-violet-500/25 border border-cyan-400/40 text-cyan-500 dark:text-cyan-300 flex items-center justify-center shrink-0">
-                <i data-lucide="link" class="w-4 h-4 sm:w-5 sm:h-5"></i>
-              </div>
-              <div class="min-w-0">
-                <h3 class="text-sm sm:text-base font-bold leading-tight">Search &amp; Import from Link</h3>
-                <p class="text-[11px] text-slate-400 leading-snug mt-0.5">Paste any link or song name — finds songs on YouTube &amp; uploads to cloud</p>
-              </div>
-            </div>
-            <button data-close-modal type="button" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
-          </div>
-          <div id="importLinkBody" class="space-y-3">
-            <!-- Search-Bar Style Responsive Link Input -->
-            <form id="importLinkForm" class="space-y-2.5" novalidate>
-              <div class="flex items-center gap-1.5 sm:gap-2 p-1.5 pl-3.5 sm:pl-4 rounded-full surface-elevated border border-white/15 focus-within:border-cyan-400/60 focus-within:ring-2 focus-within:ring-cyan-400/35 transition-all min-h-[48px] w-full">
-                <span id="importLinkLeadIcon" class="text-cyan-500 dark:text-cyan-400 shrink-0 flex items-center justify-center">
-                  <i data-lucide="search" class="w-4 h-4"></i>
-                </span>
-                <input
-                  id="importLinkUrlInput"
-                  type="url"
-                  inputmode="url"
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck="false"
-                  value="${escapeHtml(cleanPrefill)}"
-                  placeholder="Paste link or type song name..."
-                  aria-label="Paste song link"
-                  class="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none py-1"
-                />
-                <button id="importLinkClearBtn" type="button" class="${cleanPrefill ? '' : 'hidden'} w-8 h-8 rounded-full hover:bg-white/10 text-slate-400 hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer shrink-0" aria-label="Clear link">
-                  <i data-lucide="x" class="w-4 h-4"></i>
-                </button>
-                <button id="importLinkPasteBtn" type="button" class="px-3 py-1.5 min-h-[34px] rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer shrink-0 transition-all" aria-label="Paste from clipboard">
-                  <i data-lucide="clipboard-paste" class="w-3.5 h-3.5 text-cyan-500 dark:text-cyan-300"></i>
-                  <span>Paste</span>
-                </button>
-                <button id="importLinkFindDesktopBtn" type="submit" class="hidden sm:inline-flex lumen-btn-primary px-4 py-2 min-h-[36px] rounded-full text-xs font-semibold items-center justify-center gap-1.5 cursor-pointer shrink-0">
-                  <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-                  <span>Find</span>
-                </button>
-              </div>
-              <button id="importLinkFindMobileBtn" type="submit" class="sm:hidden lumen-btn-primary w-full py-3 min-h-[46px] rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer">
-                <i data-lucide="search" class="w-4 h-4"></i>
-                <span>Find &amp; Confirm Song</span>
-              </button>
-            </form>
-
-            <!-- Supported Platforms Chips -->
-            <div class="flex flex-wrap items-center gap-1.5 px-1">
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-500 dark:text-rose-300 border border-rose-500/25">YouTube</span>
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-pink-500/15 text-pink-500 dark:text-pink-300 border border-pink-500/25">Instagram</span>
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-500/25">TikTok</span>
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-orange-500/15 text-orange-500 dark:text-orange-300 border border-orange-500/25">SoundCloud</span>
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-600 dark:text-violet-300 border border-violet-500/25">Direct MP3</span>
-            </div>
-
-            <div id="importLinkStatus" class="hidden text-xs rounded-2xl px-3.5 py-2.5 border break-words leading-relaxed"></div>
-
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
-              <span class="text-[11px] text-slate-400">Auto-searches full song &amp; compresses in background</span>
-              <button id="importLinkUploadAltBtn" type="button" class="px-3.5 py-2 min-h-[38px] rounded-full surface-elevated hover:border-cyan-400/50 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 w-full sm:w-auto justify-center">
-                <i data-lucide="upload" class="w-3.5 h-3.5 text-cyan-500 dark:text-cyan-400"></i>
-                <span>Upload File Instead</span>
-              </button>
-            </div>
-          </div>
-        `);
-
-        const formEl = document.getElementById('importLinkForm');
-        const urlInput = document.getElementById('importLinkUrlInput');
-        const clearLinkBtn = document.getElementById('importLinkClearBtn');
-        const pasteBtn = document.getElementById('importLinkPasteBtn');
-        const statusEl = document.getElementById('importLinkStatus');
-        const findDesktopBtn = document.getElementById('importLinkFindDesktopBtn');
-        const findMobileBtn = document.getElementById('importLinkFindMobileBtn');
-        const leadIcon = document.getElementById('importLinkLeadIcon');
-        const bodyEl = document.getElementById('importLinkBody');
-        let isResolving = false;
-        let autoPasteTimer = null;
-
-        setTimeout(() => { if (!cleanPrefill) urlInput?.focus(); }, 80);
-
-        const syncClearBtn = () => {
-          if (clearLinkBtn) clearLinkBtn.classList.toggle('hidden', !(urlInput?.value || '').trim());
-        };
-        const setBusy = (busy) => {
-          isResolving = busy;
-          if (findDesktopBtn) {
-            findDesktopBtn.disabled = busy;
-            findDesktopBtn.innerHTML = busy ? '<span class="animate-spin inline-block w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full"></span><span>Finding</span>' : '<i data-lucide="arrow-right" class="w-3.5 h-3.5"></i><span>Find</span>';
-          }
-          if (findMobileBtn) {
-            findMobileBtn.disabled = busy;
-            findMobileBtn.innerHTML = busy ? '<span class="animate-spin inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full"></span><span>Finding song...</span>' : '<i data-lucide="search" class="w-4 h-4"></i><span>Find &amp; Confirm Song</span>';
-          }
-          if (leadIcon) {
-            leadIcon.innerHTML = busy ? '<span class="animate-spin inline-block w-4 h-4 border-2 border-cyan-400 border-t-transparent rounded-full"></span>' : '<i data-lucide="search" class="w-4 h-4"></i>';
-          }
-          if (window.lucide && !busy) {
-            lucide.createIcons({ nodes: [formEl || bodyEl] });
-          }
-        };
-
-        document.getElementById('importLinkUploadAltBtn')?.addEventListener('click', () => {
-          closeModal();
-          document.getElementById('audioFileInput')?.click();
-        });
-
-        const showLinkStatus = (msg, kind = 'info') => {
-          if (!statusEl) return;
-          statusEl.classList.remove('hidden');
-          const cls = kind === 'error'
-            ? 'border-rose-500/45 bg-rose-500/15 text-rose-600 dark:text-rose-200'
-            : kind === 'warning'
-              ? 'border-amber-400/45 bg-amber-500/15 text-amber-700 dark:text-amber-200'
-              : 'border-cyan-400/45 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200';
-          statusEl.className = `text-xs rounded-2xl px-3.5 py-2.5 border break-words leading-relaxed ${cls}`;
-          statusEl.textContent = msg;
-        };
-
-        const runResolveLink = async () => {
-          if (isResolving) return;
-          const url = (urlInput?.value || '').trim();
-          if (!url || url.length < 2) {
-            showLinkStatus('Paste a YouTube/Instagram/TikTok/MP3 link or type a song name.', 'error');
-            urlInput?.focus();
-            return;
-          }
-          if (!isCloudConfigured()) {
-            showLinkStatus('Cloud backend is not configured.', 'error');
-            return;
-          }
-          setBusy(true);
-          showLinkStatus(/^https?:\/\//i.test(url) ? 'Finding matching song on YouTube (songs only)...' : 'Searching YouTube for songs only...', 'info');
-          try {
-            const info = await lumenApi('resolve-song-link', { url });
-            const matches = Array.isArray(info.candidates) ? info.candidates : [];
-            const top = matches[0] || {
-              title: info.rawTitle || 'Song from Link',
-              artist: info.rawArtist || 'Unknown Artist',
-              album: 'Shared Library',
-              duration: 0,
-              artwork: info.thumbnail || '',
-              youtubeUrl: '',
-              fromYouTube: false,
-              fromCatalog: false
-            };
-
-            const renderConfirmStep = (picked) => {
-              const safeYtUrl = (picked.youtubeUrl && /^https:\/\/www\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}$/.test(picked.youtubeUrl)) ? picked.youtubeUrl : '';
-              bodyEl.innerHTML = `
-                ${(info.isShortClip || info.isCorruptFallback) ? `
-                  <div class="text-xs rounded-2xl px-3.5 py-2.5 border border-amber-400/45 bg-amber-500/15 text-amber-700 dark:text-amber-200 leading-relaxed break-words">
-                    ${info.isCorruptFallback ? 'Link looked incomplete/corrupt — we searched the closest YouTube song! Confirm if this is the right song.' : `Short clip / ${escapeHtml(info.platform)} link detected — matched to the FULL YouTube song!`}
-                  </div>
-                ` : ''}
-                ${(!info.isDirectAudio && matches.length === 0) ? `
-                  <div class="text-xs rounded-2xl px-3.5 py-2.5 border border-amber-400/45 bg-amber-500/15 text-amber-700 dark:text-amber-200 leading-relaxed break-words">
-                    No exact song found on YouTube for this link — edit the title/artist below or go Back and type the exact song name.
-                  </div>
-                ` : ''}
-                <div class="flex items-center gap-3 p-3 sm:p-3.5 rounded-2xl surface-elevated border border-white/10">
-                  ${picked.artwork ? `<img src="${escapeHtml(picked.artwork)}" alt="" class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover shrink-0 border border-white/10" />` : `<div class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-violet-500/20 flex items-center justify-center shrink-0"><i data-lucide="music" class="w-6 h-6 text-violet-400"></i></div>`}
-                  <div class="min-w-0 flex-1">
-                    <div class="text-sm font-bold leading-snug line-clamp-2 break-words">${escapeHtml(picked.title)}</div>
-                    <div class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(picked.artist)}${picked.duration ? ` &bull; ${formatTime(picked.duration)}` : ''}</div>
-                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                      <span class="inline-block text-[10px] text-cyan-600 dark:text-cyan-300 uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/30">${escapeHtml(info.platform)}</span>
-                      ${(picked.fromYouTube && safeYtUrl) ? `<span class="inline-block text-[10px] text-rose-600 dark:text-rose-300 uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/30">YouTube Song</span>` : (picked.fromCatalog ? `<span class="inline-block text-[10px] text-emerald-600 dark:text-emerald-300 uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30">Full Song Match</span>` : '')}
-                    </div>
-                    ${safeYtUrl ? `<a href="${escapeHtml(safeYtUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-600 dark:text-cyan-300 hover:underline mt-1.5 break-all"><i data-lucide="external-link" class="w-3 h-3 shrink-0"></i><span>${escapeHtml(safeYtUrl)}</span></a>` : ''}
-                  </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input id="confirmLinkTitle" type="text" value="${escapeHtml(picked.title)}" placeholder="Song title" class="w-full px-3.5 py-2.5 min-h-[42px] rounded-xl surface-elevated text-base sm:text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-cyan-400/45" />
-                  <input id="confirmLinkArtist" type="text" value="${escapeHtml(picked.artist)}" placeholder="Artist name" class="w-full px-3.5 py-2.5 min-h-[42px] rounded-xl surface-elevated text-base sm:text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-cyan-400/45" />
-                </div>
-                ${matches.length > 1 ? `
-                  <div class="space-y-1.5">
-                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">Other YouTube song matches (tap to switch)</div>
-                    <div class="space-y-1.5 max-h-36 overflow-y-auto pr-1 modal-slider">
-                      ${matches.map((m, idx) => `
-                        <button type="button" data-pick-link-match="${idx}" class="w-full text-left px-3 py-2.5 min-h-[44px] rounded-xl surface-elevated ${picked.youtubeUrl && picked.youtubeUrl === m.youtubeUrl ? 'border-cyan-400/60 bg-cyan-500/10' : 'hover:border-cyan-400/50'} text-xs flex items-center justify-between gap-2 cursor-pointer transition-all">
-                          <span class="truncate font-medium min-w-0">${escapeHtml(m.title)} — <span class="text-slate-400">${escapeHtml(m.artist)}</span></span>
-                          ${m.duration ? `<span class="text-[10px] text-slate-400 shrink-0 tabular-nums">${formatTime(m.duration)}</span>` : ''}
-                        </button>
-                      `).join('')}
-                    </div>
-                  </div>
-                ` : ''}
-                ${(!info.isDirectAudio && !info.linkDownloaderConfigured) ? `
-                  <div class="text-[11px] rounded-2xl px-3.5 py-2.5 border border-amber-400/45 bg-amber-500/12 text-amber-700 dark:text-amber-200 leading-relaxed break-words">
-                    <strong>Note:</strong> Direct MP3 links work instantly! For YouTube auto-download to cloud, connect your free <code>cloud-link-server</code> or local Link Agent — or upload the MP3/video file directly.
-                  </div>
-                ` : ''}
-                <div id="importLinkStepStatus" class="hidden text-xs rounded-2xl px-3.5 py-2.5 border break-words leading-relaxed"></div>
-                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 pt-1">
-                  <button id="importLinkBackBtn" type="button" class="w-full sm:w-auto px-4 py-2.5 min-h-[42px] rounded-full surface-elevated text-xs font-semibold cursor-pointer">Back</button>
-                  <button id="importLinkConfirmBtn" type="button" class="lumen-btn-primary w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"><i data-lucide="download" class="w-4 h-4"></i><span>Yes, Upload to Cloud</span></button>
-                </div>
-              `;
-              if (window.lucide) lucide.createIcons({ nodes: [bodyEl] });
-              bodyEl.querySelectorAll('[data-pick-link-match]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                  const chosen = matches[Number(btn.getAttribute('data-pick-link-match'))];
-                  if (chosen) renderConfirmStep(chosen);
-                });
-              });
-              document.getElementById('importLinkBackBtn')?.addEventListener('click', () => openImportLinkModal(url));
-              document.getElementById('importLinkConfirmBtn')?.addEventListener('click', async () => {
-                const cBtn = document.getElementById('importLinkConfirmBtn');
-                const stEl = document.getElementById('importLinkStepStatus');
-                const finalTitle = (document.getElementById('confirmLinkTitle')?.value || picked.title).trim() || 'Song from Link';
-                const finalArtist = (document.getElementById('confirmLinkArtist')?.value || picked.artist).trim() || 'Unknown Artist';
-                if (cBtn) { cBtn.disabled = true; cBtn.textContent = 'Downloading MP3...'; }
-                if (stEl) {
-                  stEl.className = 'text-xs rounded-2xl px-3.5 py-2.5 border border-cyan-400/45 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200 break-words leading-relaxed';
-                  stEl.textContent = safeYtUrl ? 'Downloading from YouTube link & uploading to cloud...' : 'Downloading MP3 & preparing upload to cloud...';
-                }
-                try {
-                  const token = getLoungeToken();
-                  const dlResp = await fetch(getCloudApiUrl(), {
-                    method: 'POST',
-                    headers: { ...getCloudAuthHeaders(), 'Content-Type': 'application/json', 'x-lumen-token': token },
-                    body: JSON.stringify({
-                      action: 'download-song-link',
-                      youtubeUrl: safeYtUrl,
-                      url: safeYtUrl || (info.isDirectAudio ? url : (/^https?:\/\//i.test(url) ? url : '')),
-                      title: finalTitle,
-                      artist: finalArtist,
-                      preferFullSong: Boolean(!safeYtUrl && (info.isShortClip || info.isCorruptFallback || picked.fromCatalog || !/^https?:\/\//i.test(url)))
-                    })
-                  });
-                  if (!dlResp.ok) {
-                    const errJson = await dlResp.json().catch(() => null);
-                    throw new Error((errJson && errJson.error) ? errJson.error : `Download failed (${dlResp.status})`);
-                  }
-                  const audioBlob = await dlResp.blob();
-                  const safeTitle = finalTitle.replace(/[\\/:*?"<>|]/g, '').trim() || 'track';
-                  const safeArtist = finalArtist && finalArtist !== 'Unknown Artist' ? finalArtist.replace(/[\\/:*?"<>|]/g, '').trim() : '';
-                  const fileName = `${safeArtist ? `${safeArtist} - ` : ''}${safeTitle}.mp3`;
-                  const songFile = new File([audioBlob], fileName, { type: audioBlob.type || 'audio/mpeg' });
-                  closeModal();
-                  showToast(`"${finalTitle}" downloaded! Uploading & compressing...`, 'success', 4000);
-                  await handleAudioFileImport([songFile], null);
-                } catch (err) {
-                  if (stEl) {
-                    stEl.className = 'text-xs rounded-2xl px-3.5 py-2.5 border border-rose-500/45 bg-rose-500/15 text-rose-600 dark:text-rose-200 break-words leading-relaxed';
-                    stEl.textContent = err && err.message ? err.message : 'Could not download from this link.';
-                  }
-                  if (cBtn) { cBtn.disabled = false; cBtn.textContent = 'Retry Import'; }
-                }
-              });
-            };
-            renderConfirmStep(top);
-          } catch (err) {
-            showLinkStatus(err && err.message ? err.message : 'Could not resolve that link.', 'error');
-            setBusy(false);
-          }
-        };
-
-        formEl?.addEventListener('submit', (e) => {
-          e.preventDefault();
-          runResolveLink();
-        });
-        urlInput?.addEventListener('input', syncClearBtn);
-        urlInput?.addEventListener('paste', () => {
-          clearTimeout(autoPasteTimer);
-          autoPasteTimer = setTimeout(() => {
-            syncClearBtn();
-            const val = (urlInput?.value || '').trim();
-            if (/^https?:\/\/[^\s]+\.[^\s]+/i.test(val)) {
-              runResolveLink();
-            }
-          }, 120);
-        });
-        clearLinkBtn?.addEventListener('click', () => {
-          if (urlInput) { urlInput.value = ''; urlInput.focus(); }
-          syncClearBtn();
-          if (statusEl) statusEl.classList.add('hidden');
-        });
-        pasteBtn?.addEventListener('click', async () => {
-          try {
-            if (navigator.clipboard && navigator.clipboard.readText) {
-              const txt = (await navigator.clipboard.readText()).trim();
-              if (txt && urlInput) {
-                urlInput.value = txt;
-                syncClearBtn();
-                if (/^https?:\/\/[^\s]+\.[^\s]+/i.test(txt)) {
-                  runResolveLink();
-                } else {
-                  showLinkStatus('Copied text is not a link starting with https://', 'warning');
-                }
-                return;
-              }
-            }
-            urlInput?.focus();
-            showLinkStatus('Tap & hold the search bar to paste your link.', 'info');
-          } catch {
-            urlInput?.focus();
-            showLinkStatus('Tap & hold the search bar to paste your link.', 'info');
-          }
-        });
-
-        if (cleanPrefill && /^https?:\/\/[^\s]+\.[^\s]+/i.test(cleanPrefill)) {
-          setTimeout(() => runResolveLink(), 80);
-        }
-      }
-
         document.getElementById('sidebarAddSongsBtn').addEventListener('click', triggerAddSongs);
-        document.getElementById('sidebarImportLinkBtn')?.addEventListener('click', () => openImportLinkModal());
         document.getElementById('topAddSongsBtn').addEventListener('click', triggerAddSongs);
 
         document.getElementById('audioFileInput').addEventListener('change', (e) => {
@@ -9827,15 +9276,6 @@
           }
           if (e.target.closest('[data-find-duplicates]')) {
             openDuplicateSongsModal(null);
-            return;
-          }
-          const linkUrlBtn = e.target.closest('[data-open-import-link-url]');
-          if (linkUrlBtn) {
-            openImportLinkModal(linkUrlBtn.getAttribute('data-open-import-link-url') || '');
-            return;
-          }
-          if (e.target.closest('[data-open-import-link]')) {
-            openImportLinkModal();
             return;
           }
           if (e.target.closest('[data-enter-select]')) {
@@ -10427,6 +9867,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=83"></script>
+  <script src="./update-overlay.js?v=84"></script>
 </body>
 </html>
