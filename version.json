@@ -1,8 +1,13 @@
 {
-  "version": "89",
-  "minVersion": "89",
-  "updatedAt": "2026-12-25T10:41:00+05:00",
+  "version": "90",
+  "minVersion": "90",
+  "updatedAt": "2026-12-25T10:49:00+05:00",
   "changelog": [
+    {
+      "version": 90,
+      "title": "Visible Version Badge (v90)",
+      "note": "Shows the live app version right next to Connected on Home and All Songs — tap it anytime to update."
+    },
     {
       "version": 89,
       "title": "Fix Samsung Internet \"Site can't be reached\"",
