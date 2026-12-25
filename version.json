@@ -1,4 +1,32 @@
 {
-  "version": "85",
-  "updatedAt": "2026-12-25T10:06:00+05:00"
+  "version": "86",
+  "minVersion": "86",
+  "updatedAt": "2026-12-25T10:16:00+05:00",
+  "changelog": [
+    {
+      "version": 86,
+      "title": "Mandatory Update Gate",
+      "note": "Clear update prompt combines every missed update into one fast tap."
+    },
+    {
+      "version": 85,
+      "title": "Share from VidMate & Apps",
+      "note": "Share MP3/video directly from VidMate, Snaptube & WhatsApp into cloud with Admin tracking."
+    },
+    {
+      "version": 84,
+      "title": "Cleaner & Faster App",
+      "note": "Removed old link-download code for faster startup and smoother scrolling."
+    },
+    {
+      "version": 83,
+      "title": "Instant Mobile Auto-Update",
+      "note": "Added live version checking and Settings Update App button."
+    },
+    {
+      "version": 80,
+      "title": "Reliable Background Sync",
+      "note": "Fixed mobile caching so every phone and APK stays in sync."
+    }
+  ]
 }

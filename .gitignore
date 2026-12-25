@@ -4,3 +4,5 @@ Thumbs.db
 .env
 .env.*
 .supabase/
+app installing files/
+*.vsix
