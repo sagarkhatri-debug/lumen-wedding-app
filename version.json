@@ -1,17 +1,17 @@
 {
-  "version": "95",
-  "minVersion": "95",
-  "updatedAt": "2026-12-25T11:24:00+05:00",
+  "version": "96",
+  "minVersion": "96",
+  "updatedAt": "2026-12-25T11:30:00+05:00",
   "changelog": [
+    {
+      "version": 96,
+      "title": "Critical Startup & Click Fix",
+      "note": "Fixed the JavaScript syntax error that froze the splash logo and restored all navigation, play, favorite, and playlist click handlers."
+    },
     {
       "version": 95,
       "title": "Black Screen Fix After Update",
       "note": "Fixed hidden-html visibility trap so the Update Gate and Player screen always appear immediately."
-    },
-    {
-      "version": 94,
-      "title": "Update Gate Live Test",
-      "note": "Verification release confirming the mandatory Update Available screen appears."
     },
     {
       "version": 93,

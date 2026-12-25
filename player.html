@@ -58,7 +58,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=95" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=96" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -5560,7 +5560,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '95';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '96';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -8455,7 +8455,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v95 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v96 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -8675,7 +8675,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=95_' + Date.now().toString(36));
+              location.replace('./player?_u=96_' + Date.now().toString(36));
             }
           });
         }
@@ -9624,7 +9624,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=95_' + Date.now().toString(36));
+              location.replace('./player?_u=96_' + Date.now().toString(36));
             }
             return;
           }
@@ -9678,6 +9678,112 @@
             !state.isBulkDeleting &&
             !isManualCachingOffline &&
             !suppressNextSelectClick &&
+            !e.target.closest('[data-track-row], [data-toggle-select-row], [data-select-track], [data-enter-select], [data-select-all-btn], #selectionHeader, #modalBox, #contextMenu, #toastContainer, #themePickerMenu, #miniPlayer, #expandedPlayer')
+          ) {
+            exitSelectionMode();
+          }
+
+          // Nav buttons
+          const navBtn = e.target.closest('[data-nav]');
+          if (navBtn) {
+            if (state.selectionMode && !state.isBulkDeleting && !isCachingOffline) {
+              state.selectionMode = false;
+              state.selectedTrackIds.clear();
+            }
+            state.currentView = navBtn.dataset.nav;
+            renderCurrentView();
+            const scrollArea = document.getElementById('mainScrollArea');
+            if (scrollArea) scrollArea.scrollTo({ top: 0, behavior: 'smooth' });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+          }
+
+          // Open Playlist / Album / Artist
+          const openPl = e.target.closest('[data-open-playlist]');
+          if (openPl) {
+            if (state.selectionMode && !state.isBulkDeleting && !isCachingOffline) {
+              state.selectionMode = false;
+              state.selectedTrackIds.clear();
+            }
+            state.selectedPlaylistId = openPl.dataset.openPlaylist;
+            state.currentView = 'playlist-detail';
+            renderCurrentView();
+            return;
+          }
+          const openAlb = e.target.closest('[data-open-album]');
+          if (openAlb) {
+            if (state.selectionMode && !state.isBulkDeleting && !isCachingOffline) {
+              state.selectionMode = false;
+              state.selectedTrackIds.clear();
+            }
+            state.selectedAlbum = openAlb.dataset.openAlbum;
+            state.currentView = 'album-detail';
+            renderCurrentView();
+            return;
+          }
+          const openArt = e.target.closest('[data-open-artist]');
+          if (openArt) {
+            if (state.selectionMode && !state.isBulkDeleting && !isCachingOffline) {
+              state.selectionMode = false;
+              state.selectedTrackIds.clear();
+            }
+            state.selectedArtist = openArt.dataset.openArtist;
+            state.currentView = 'artist-detail';
+            renderCurrentView();
+            return;
+          }
+
+          // Play track
+          const playEl = e.target.closest('[data-play-track]');
+          if (playEl) {
+            playTrackById(playEl.dataset.playTrack);
+            return;
+          }
+
+          // Fav track
+          const favEl = e.target.closest('[data-fav-track]');
+          if (favEl) {
+            e.stopPropagation();
+            toggleFavorite(favEl.dataset.favTrack);
+            return;
+          }
+
+          // Context menu
+          const menuEl = e.target.closest('[data-menu-track]');
+          if (menuEl) {
+            e.stopPropagation();
+            showTrackContextMenu(menuEl, menuEl.dataset.menuTrack, menuEl.dataset.menuPlaylist || null);
+            return;
+          }
+
+          // Side queue controls
+          const playQ = e.target.closest('[data-play-queue-idx]');
+          if (playQ) {
+            const idx = Number(playQ.dataset.playQueueIdx);
+            state.queueIndex = idx;
+            playTrackById(state.queue[idx], null, true);
+            return;
+          }
+          const rmQ = e.target.closest('[data-remove-queue-idx]');
+          if (rmQ) {
+            removeFromQueue(Number(rmQ.dataset.removeQueueIdx));
+            return;
+          }
+
+          // Library filter pills
+          const filterBtn = e.target.closest('[data-lib-filter]');
+          if (filterBtn) {
+            state.libraryFilter = filterBtn.dataset.libFilter;
+            renderCurrentView();
+            return;
+          }
+
+          // View-specific action buttons
+          if (e.target.closest('#heroPlayAllBtn')) {
+            const playable = state.tracks.filter(t => t.sourceType === 'local' || t.sourceType === 'cloud' || t.sourceType === 'original');
+            if (playable.length > 0) playTrackById(playable[0].id, playable.map(t => t.id), true);
+            return;
+          }
           if (e.target.closest('#heroAddSongsBtn') || e.target.closest('#homeAddMoreBtn') || e.target.closest('#viewAddSongsBtn') || e.target.closest('#emptyAddSongsBtn')) {
             triggerAddSongs();
             return;
@@ -10139,6 +10245,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=95"></script>
+  <script src="./update-overlay.js?v=96"></script>
 </body>
 </html>
