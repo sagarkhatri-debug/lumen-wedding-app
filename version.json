@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0",
-  "minVersion": "1.0.0",
-  "updatedAt": "2026-12-25T17:15:00+05:00",
+  "version": "1.0.1",
+  "minVersion": "1.0.1",
+  "updatedAt": "2026-12-25T17:50:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.1",
+      "title": "Instant Startup & Upload Stability Fix",
+      "note": "Fixed player startup crash on mobile & desktop, prevented update overlay from sticking at 100%, and fixed audio/video upload conversion."
+    },
     {
       "version": "1.0.0",
       "title": "Luxury Obsidian Redesign & Semver Updates",

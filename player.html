@@ -23,14 +23,6 @@
         try { localStorage.removeItem(tk); localStorage.removeItem(ek); } catch (e) {}
         document.documentElement.style.visibility = 'hidden';
         window.location.replace('./?reason=expired');
-      } else if (navigator.onLine) {
-        // Keep UI hidden briefly until server verifies token in boot(), with a 3s failsafe so screen never stays black
-        document.documentElement.style.visibility = 'hidden';
-        setTimeout(function () {
-          if (!window.__lumenLockingOut && document.documentElement.style.visibility === 'hidden') {
-            document.documentElement.style.visibility = '';
-          }
-        }, 3000);
       }
       // Capture beforeinstallprompt in <head> before large body scripts parse
       window.__lumenDeferredPrompt = null;
@@ -58,7 +50,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.1" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -9312,6 +9304,216 @@
                     <span id="settingsCompressPct" class="text-[11px] font-bold tabular-nums text-slate-400 shrink-0">Idle</span>
                   </div>
                   <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                    <div id="settingsCompressBar" class="h-full rounded-full bg-gradient-to-r from-violet-500 via-blue-500 to-cyan-400 transition-all duration-300" style="width: 0%"></div>
+                  </div>
+                  <div class="flex flex-col gap-0.5 text-[11px] text-slate-400">
+                    <span id="settingsCompressLabel" class="truncate text-[var(--text-primary)] font-medium">Ready</span>
+                    <span id="settingsCompressSub">New songs upload fast &amp; optimize silently in background.</span>
+                  </div>
+                </div>
+
+                ${(() => {
+                  const recent = [...sharedTracks].sort((a, b) => (Number(b.addedAt) || 0) - (Number(a.addedAt) || 0)).slice(0, 15);
+                  return `
+                    <div class="p-4 rounded-2xl surface-elevated space-y-2.5 border border-white/10">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                          <i data-lucide="activity" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                          <span class="truncate">Recent Upload Activity</span>
+                          <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
+                        </div>
+                        <span class="text-[10px] font-semibold text-slate-400 shrink-0">${recent.length} latest</span>
+                      </div>
+                      ${recent.length === 0 ? `<div class="text-[11px] text-slate-400">No uploads yet.</div>` : `
+                        <div class="space-y-1.5 max-h-56 overflow-y-auto pr-1 modal-slider">
+                          ${recent.map(t => {
+                            const who = (t.uploadedBy || '').trim() || 'Earlier upload';
+                            const src = (t.uploadSource || '').trim() || 'Device Upload';
+                            const mins = Math.max(0, Math.floor((Date.now() - (Number(t.addedAt) || Date.now())) / 60000));
+                            const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins}m ago` : mins < 1440 ? `${Math.floor(mins / 60)}h ago` : `${Math.floor(mins / 1440)}d ago`;
+                            return `
+                              <div class="p-2.5 rounded-xl surface-inset flex items-center justify-between gap-2 text-[11px]">
+                                <div class="min-w-0 flex-1">
+                                  <div class="font-semibold text-[var(--text-primary)] truncate">${escapeHtml(t.title)}</div>
+                                  <div class="text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                                    <span class="text-cyan-500 dark:text-cyan-300 font-semibold">${escapeHtml(who)}</span>
+                                    <span>&bull;</span>
+                                    <span class="px-1.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-400/30 text-violet-600 dark:text-violet-300 text-[9.5px] font-bold">${escapeHtml(src)}</span>
+                                  </div>
+                                </div>
+                                <span class="text-[10px] text-slate-500 shrink-0 tabular-nums">${ago}</span>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      `}
+                    </div>
+                  `;
+                })()}
+
+                <div id="adminSelfHealCard" class="p-4 rounded-2xl surface-elevated space-y-2.5 border border-white/10">
+                  ${renderAdminSelfHealCardContent()}
+                </div>
+              `;
+            })() : ''}
+
+            <div class="text-[11px] text-slate-500 leading-relaxed">
+              <strong>Storage:</strong> Songs upload to the shared cloud library when configured and are also kept in this device's IndexedDB for offline playback.
+            </div>
+          </div>
+        `);
+
+        const settingsSaveNameBtn = document.getElementById('settingsSaveNameBtn');
+        if (settingsSaveNameBtn) {
+          settingsSaveNameBtn.addEventListener('click', () => {
+            const inp = document.getElementById('settingsVisitorNameInput');
+            const rawVal = inp ? inp.value.trim() : '';
+            const lowVal = rawVal.toLowerCase();
+            if (rawVal && isLikelyFakeName(rawVal) && lastWarnedPlayerName !== lowVal) {
+              lastWarnedPlayerName = lowVal;
+              showToast('Please enter your real name! (Tap Save again if you still want to keep it.)', 'warning', 4500);
+              if (inp) inp.focus();
+              return;
+            }
+            lastWarnedPlayerName = '';
+            const saved = setVisitorName(rawVal);
+            showToast(saved ? `Name saved as "${saved}"` : 'Display name cleared', saved ? 'success' : 'info', 2200);
+          });
+        }
+
+        document.getElementById('settingsThemeBtn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleThemePicker(e.currentTarget);
+        });
+
+        document.getElementById('settingsVizBtn').addEventListener('click', () => {
+          state.visualizerEnabled = !state.visualizerEnabled;
+          savePreferences();
+          openSettingsModal();
+        });
+
+        const settingsCopyAppLinkBtn = document.getElementById('settingsCopyAppLinkBtn');
+        if (settingsCopyAppLinkBtn) {
+          settingsCopyAppLinkBtn.addEventListener('click', async () => {
+            const url = getAppInstallUrl();
+            const ok = await copyTextToClipboard(url);
+            if (ok) {
+              const span = settingsCopyAppLinkBtn.querySelector('span');
+              if (span) {
+                span.textContent = 'Copied!';
+                setTimeout(() => { span.textContent = 'Copy Link'; }, 1800);
+              }
+              showToast('Direct app install link copied!', 'success');
+            } else {
+              const inp = document.getElementById('settingsInstallLinkInput');
+              if (inp) { inp.focus(); inp.select(); }
+              showToast('Could not auto-copy. Please copy the selected link.', 'error');
+            }
+          });
+        }
+
+        const settingsShareAppLinkBtn = document.getElementById('settingsShareAppLinkBtn');
+        if (settingsShareAppLinkBtn) {
+          settingsShareAppLinkBtn.addEventListener('click', shareDirectAppLink);
+        }
+
+        const settingsInstallNowBtn = document.getElementById('settingsInstallNowBtn');
+        if (settingsInstallNowBtn) {
+          settingsInstallNowBtn.addEventListener('click', () => {
+            closeModal();
+            handleInstallClick();
+          });
+        }
+
+        const settingsCheckUpdateBtn = document.getElementById('settingsCheckUpdateBtn');
+        if (settingsCheckUpdateBtn) {
+          settingsCheckUpdateBtn.addEventListener('click', () => {
+            if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
+              window.LumenUpdateScreen.forceCheckAndUpdate();
+            } else {
+              location.replace('./player?_u=1.0.1_' + Date.now().toString(36));
+            }
+          });
+        }
+
+        const runSelfHealNowBtn = document.getElementById('runSelfHealNowBtn');
+        if (runSelfHealNowBtn && state.isPermanentAdmin) {
+          runSelfHealNowBtn.addEventListener('click', async () => {
+            runSelfHealNowBtn.disabled = true;
+            await runSelfHealCycle(true);
+            updateAdminSelfHealCardUI();
+          });
+        }
+
+        const settingsLockAppBtn = document.getElementById('settingsLockAppBtn');
+        if (state.isPermanentAdmin) {
+          updateSettingsCompressBar();
+          lumenApi('storage-status', { deviceKey: getOrCreateDeviceKey(), name: getVisitorName() })
+            .then((st) => {
+              if (!st || !st.ok) return;
+              // Live Supabase server-side metrics
+              const supaLimit = Number(st.supabaseLimitBytes) || (1024 * 1024 * 1024);
+              const supaUsed = Math.max(0, Number(st.supabaseUsedBytes) || 0);
+              const supaFree = Math.max(0, supaLimit - supaUsed);
+              const supaPct = Math.min(100, (supaUsed / supaLimit) * 100);
+              const supaPctEl = document.getElementById('adminSupaPct');
+              const supaBarEl = document.getElementById('adminSupaBar');
+              const supaUsedEl = document.getElementById('adminSupaUsed');
+              const supaFreeEl = document.getElementById('adminSupaFree');
+              if (supaPctEl) {
+                supaPctEl.textContent = `${supaPct.toFixed(1)}% used`;
+                supaPctEl.className = `text-xs font-bold tabular-nums shrink-0 ${supaPct >= 90 ? 'text-rose-400' : supaPct >= 70 ? 'text-amber-400' : 'text-cyan-400'}`;
+              }
+              if (supaBarEl) {
+                const sGrad = supaPct >= 90 ? 'from-rose-500 to-orange-500' : supaPct >= 70 ? 'from-amber-400 to-orange-500' : 'from-violet-500 via-blue-500 to-cyan-400';
+                supaBarEl.className = `h-full rounded-full bg-gradient-to-r ${sGrad} transition-all duration-300`;
+                supaBarEl.style.width = `${Math.max(supaUsed > 0 ? 1.5 : 0, supaPct).toFixed(2)}%`;
+              }
+              if (supaUsedEl) {
+                const sCount = Number.isFinite(st.supabaseSongCount) ? st.supabaseSongCount : sharedTracks.filter(t => t.storageProvider !== 'backup').length;
+                supaUsedEl.innerHTML = `Used: <strong class="text-[var(--text-primary)]">${(supaUsed / (1024 * 1024)).toFixed(1)} MB</strong> (${sCount} songs)`;
+              }
+              if (supaFreeEl) {
+                supaFreeEl.innerHTML = `Free: <strong class="text-emerald-400">${(supaFree / (1024 * 1024)).toFixed(1)} MB</strong> / 1,024 MB`;
+              }
+
+              // Live Backblaze B2 / Backup S3 metrics (10 GB Free)
+              const bLimit = Number(st.backupLimitBytes) || (10 * 1024 * 1024 * 1024);
+              const bUsed = Math.max(0, Number(st.backupUsedBytes) || 0);
+              const bFree = Math.max(0, bLimit - bUsed);
+              const bPct = Math.min(100, (bUsed / bLimit) * 100);
+              const bTitleEl = document.getElementById('adminBackupTitle');
+              const bPctEl = document.getElementById('adminBackupPct');
+              const bBarEl = document.getElementById('adminBackupBar');
+              const bUsedEl = document.getElementById('adminBackupUsed');
+              const bFreeEl = document.getElementById('adminBackupFree');
+              const row = document.getElementById('adminBackupStatusRow');
+              if (bTitleEl && st.backupConfigured && st.backupProvider) {
+                bTitleEl.textContent = st.backupProvider;
+              }
+              if (bPctEl) {
+                bPctEl.textContent = `${bPct.toFixed(1)}% used`;
+                bPctEl.className = `text-xs font-bold tabular-nums shrink-0 ${bPct >= 90 ? 'text-rose-400' : bPct >= 70 ? 'text-amber-400' : 'text-emerald-400'}`;
+              }
+              if (bBarEl) {
+                const bGrad = bPct >= 90 ? 'from-rose-500 to-orange-500' : bPct >= 70 ? 'from-amber-400 to-orange-500' : 'from-emerald-400 via-teal-400 to-cyan-400';
+                bBarEl.className = `h-full rounded-full bg-gradient-to-r ${bGrad} transition-all duration-300`;
+                bBarEl.style.width = `${Math.max(bUsed > 0 ? 1.5 : 0, bPct).toFixed(2)}%`;
+              }
+              if (bUsedEl) {
+                const bUsedText = bUsed >= 1024 * 1024 * 1024 ? `${(bUsed / (1024 * 1024 * 1024)).toFixed(2)} GB` : `${(bUsed / (1024 * 1024)).toFixed(1)} MB`;
+                const bSongs = Number(st.backupSongCount) || 0;
+                const bFiles = Number(st.backupFileCount) || 0;
+                bUsedEl.innerHTML = `Used: <strong class="text-[var(--text-primary)]">${bUsedText}</strong> (${bSongs} songs${bFiles > bSongs ? `, ${bFiles} files` : ''})`;
+              }
+              if (bFreeEl) {
+                bFreeEl.innerHTML = `Free: <strong class="text-emerald-400">${(bFree / (1024 * 1024 * 1024)).toFixed(2)} GB</strong> / ${(bLimit / (1024 * 1024 * 1024)).toFixed(0)} GB`;
+              }
+              if (row) {
+                const missingList = Array.isArray(st.backupMissing) ? st.backupMissing : [];
+                let statusHtml = '';
+                if (st.backupConfigured && st.backupHealthOk) {
+                  statusHtml = `Status: <strong class="text-emerald-400">Connected &bull; Auto-switch at 920 MB</strong>`;
                 } else if (st.backupConfigured && !st.backupHealthOk) {
                   statusHtml = `Status: <strong class="text-rose-400">Error: ${escapeHtml(st.backupError || 'Check B2 keys/region')}</strong>`;
                 } else {
@@ -10465,35 +10667,34 @@
       // 18. INITIALIZATION
       // =========================================================================
       async function boot() {
-        // Strictly verify server-signed session token when online before revealing player UI
+        const hideSplash = () => {
+          const splash = document.getElementById('splashScreen');
+          if (splash) splash.classList.add('hidden-splash');
+        };
+        // Safety fallback: never leave the splash screen stuck on slow mobile networks
+        const splashGuard = setTimeout(hideSplash, 1400);
+        document.documentElement.style.visibility = '';
+
+        // Strictly verify server-signed session token when online (with 6.5s timeout so slow mobile networks never stall startup)
         if (navigator.onLine && isCloudConfigured()) {
           try {
-            const v = await lumenApi('verify');
+            const v = await Promise.race([
+              lumenApi('verify'),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('Verify timeout')), 6500))
+            ]);
             if (v && v.expiresAt) {
               try {
                 if (sessionStorage.getItem(LOUNGE_TOKEN_KEY)) sessionStorage.setItem(LOUNGE_EXP_KEY, String(v.expiresAt));
                 if (localStorage.getItem(LOUNGE_TOKEN_KEY)) localStorage.setItem(LOUNGE_EXP_KEY, String(v.expiresAt));
               } catch {}
             }
-            document.documentElement.style.visibility = '';
           } catch (err) {
             if (String(err && err.message || '').includes('Session')) {
               try { window.location.replace('./?reason=expired'); } catch {}
               return;
             }
-            // If Edge Function is temporarily unreachable/not deployed yet, reveal UI cleanly
-            document.documentElement.style.visibility = '';
           }
-        } else {
-          document.documentElement.style.visibility = '';
         }
-
-        const hideSplash = () => {
-          const splash = document.getElementById('splashScreen');
-          if (splash) splash.classList.add('hidden-splash');
-        };
-        // Safety fallback: never leave the splash screen stuck on slow mobile networks
-        const splashGuard = setTimeout(hideSplash, 1200);
 
         setupPWA();
         bindEvents();
@@ -10713,6 +10914,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0"></script>
+  <script src="./update-overlay.js?v=1.0.1"></script>
 </body>
 </html>

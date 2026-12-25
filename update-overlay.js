@@ -1,8 +1,8 @@
-/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.0.0) */
+/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.0.1) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.0.1';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -10,8 +10,8 @@
   var ACKED_VER_KEY = 'lumen_acked_version_v1';
   var SESSION_TOKEN_KEY = 'lumen_lounge_token';
   var SESSION_EXP_KEY = 'lumen_lounge_exp';
-  var MIN_SHOW_MS = 1200;
-  var MAX_WAIT_MS = 28000;
+  var MIN_SHOW_MS = 1000;
+  var MAX_WAIT_MS = 10000;
   var COOLDOWN_MS = 12000;
 
   var isShowing = false;
@@ -145,7 +145,10 @@
         }).catch(function () {})
       );
     }
-    return Promise.all(tasks);
+    return Promise.race([
+      Promise.all(tasks),
+      new Promise(function (resolve) { setTimeout(resolve, 2500); })
+    ]);
   }
 
   function injectStyles() {
@@ -470,7 +473,29 @@
     setTimeout(function () {
       if (window.__lumenLockingOut) return;
       var base = unlocked ? './player' : './';
-      location.replace(base + '?_u=' + encodeURIComponent(v) + '_' + Date.now().toString(36));
+      var nextUrl = base + '?_u=' + encodeURIComponent(v) + '_' + Date.now().toString(36);
+      try {
+        location.replace(nextUrl);
+      } catch (e) {
+        location.href = nextUrl;
+      }
+      // Watchdog: if SPA/PWA navigation stalls on mobile or laptop, force reload & clear overlay
+      setTimeout(function () {
+        if (!window.__lumenLockingOut) {
+          try { location.href = nextUrl; } catch (e) {}
+        }
+      }, 2500);
+      setTimeout(function () {
+        if (!window.__lumenLockingOut) {
+          try { location.reload(); } catch (e) {}
+          try {
+            var ov = document.getElementById(OVERLAY_ID);
+            if (ov) ov.remove();
+            document.documentElement.style.overflow = '';
+            document.body.style.overflow = '';
+          } catch (e) {}
+        }
+      }, 5000);
     }, waitMore);
   }
 
