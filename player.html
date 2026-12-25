@@ -9356,7 +9356,7 @@
               </div>
               <div class="min-w-0">
                 <h3 class="text-sm sm:text-base font-bold leading-tight">Search &amp; Import from Link</h3>
-                <p class="text-[11px] text-slate-400 leading-snug mt-0.5">Paste YouTube, Instagram, TikTok, MP3 link — or type a song name</p>
+                <p class="text-[11px] text-slate-400 leading-snug mt-0.5">Paste any link or song name — finds songs on YouTube &amp; uploads to cloud</p>
               </div>
             </div>
             <button data-close-modal type="button" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -9484,7 +9484,7 @@
             return;
           }
           setBusy(true);
-          showLinkStatus(/^https?:\/\//i.test(url) ? 'Checking link & finding full song match...' : 'Searching full song matches...', 'info');
+          showLinkStatus(/^https?:\/\//i.test(url) ? 'Finding matching song on YouTube (songs only)...' : 'Searching YouTube for songs only...', 'info');
           try {
             const info = await lumenApi('resolve-song-link', { url });
             const matches = Array.isArray(info.candidates) ? info.candidates : [];
@@ -9494,14 +9494,22 @@
               album: 'Shared Library',
               duration: 0,
               artwork: info.thumbnail || '',
+              youtubeUrl: '',
+              fromYouTube: false,
               fromCatalog: false
             };
 
             const renderConfirmStep = (picked) => {
+              const safeYtUrl = (picked.youtubeUrl && /^https:\/\/www\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}$/.test(picked.youtubeUrl)) ? picked.youtubeUrl : '';
               bodyEl.innerHTML = `
                 ${(info.isShortClip || info.isCorruptFallback) ? `
                   <div class="text-xs rounded-2xl px-3.5 py-2.5 border border-amber-400/45 bg-amber-500/15 text-amber-700 dark:text-amber-200 leading-relaxed break-words">
-                    ${info.isCorruptFallback ? 'Link looked incomplete/corrupt — we searched the closest full song! Confirm if this is the right song.' : `Short clip / ${escapeHtml(info.platform)} link detected — confirm if this is the FULL song you want!`}
+                    ${info.isCorruptFallback ? 'Link looked incomplete/corrupt — we searched the closest YouTube song! Confirm if this is the right song.' : `Short clip / ${escapeHtml(info.platform)} link detected — matched to the FULL YouTube song!`}
+                  </div>
+                ` : ''}
+                ${(!info.isDirectAudio && matches.length === 0) ? `
+                  <div class="text-xs rounded-2xl px-3.5 py-2.5 border border-amber-400/45 bg-amber-500/15 text-amber-700 dark:text-amber-200 leading-relaxed break-words">
+                    No exact song found on YouTube for this link — edit the title/artist below or go Back and type the exact song name.
                   </div>
                 ` : ''}
                 <div class="flex items-center gap-3 p-3 sm:p-3.5 rounded-2xl surface-elevated border border-white/10">
@@ -9511,8 +9519,9 @@
                     <div class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(picked.artist)}${picked.duration ? ` &bull; ${formatTime(picked.duration)}` : ''}</div>
                     <div class="flex flex-wrap items-center gap-1.5 mt-1">
                       <span class="inline-block text-[10px] text-cyan-600 dark:text-cyan-300 uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/30">${escapeHtml(info.platform)}</span>
-                      ${picked.fromCatalog ? `<span class="inline-block text-[10px] text-emerald-600 dark:text-emerald-300 uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30">Full Song Match</span>` : ''}
+                      ${(picked.fromYouTube && safeYtUrl) ? `<span class="inline-block text-[10px] text-rose-600 dark:text-rose-300 uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/30">YouTube Song</span>` : (picked.fromCatalog ? `<span class="inline-block text-[10px] text-emerald-600 dark:text-emerald-300 uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30">Full Song Match</span>` : '')}
                     </div>
+                    ${safeYtUrl ? `<a href="${escapeHtml(safeYtUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-600 dark:text-cyan-300 hover:underline mt-1.5 break-all"><i data-lucide="external-link" class="w-3 h-3 shrink-0"></i><span>${escapeHtml(safeYtUrl)}</span></a>` : ''}
                   </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -9521,10 +9530,10 @@
                 </div>
                 ${matches.length > 1 ? `
                   <div class="space-y-1.5">
-                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">Other matches (tap to switch)</div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">Other YouTube song matches (tap to switch)</div>
                     <div class="space-y-1.5 max-h-36 overflow-y-auto pr-1 modal-slider">
                       ${matches.map((m, idx) => `
-                        <button type="button" data-pick-link-match="${idx}" class="w-full text-left px-3 py-2.5 min-h-[44px] rounded-xl surface-elevated hover:border-cyan-400/50 text-xs flex items-center justify-between gap-2 cursor-pointer transition-all">
+                        <button type="button" data-pick-link-match="${idx}" class="w-full text-left px-3 py-2.5 min-h-[44px] rounded-xl surface-elevated ${picked.youtubeUrl && picked.youtubeUrl === m.youtubeUrl ? 'border-cyan-400/60 bg-cyan-500/10' : 'hover:border-cyan-400/50'} text-xs flex items-center justify-between gap-2 cursor-pointer transition-all">
                           <span class="truncate font-medium min-w-0">${escapeHtml(m.title)} — <span class="text-slate-400">${escapeHtml(m.artist)}</span></span>
                           ${m.duration ? `<span class="text-[10px] text-slate-400 shrink-0 tabular-nums">${formatTime(m.duration)}</span>` : ''}
                         </button>
@@ -9534,13 +9543,13 @@
                 ` : ''}
                 ${(!info.isDirectAudio && !info.linkDownloaderConfigured) ? `
                   <div class="text-[11px] rounded-2xl px-3.5 py-2.5 border border-amber-400/45 bg-amber-500/12 text-amber-700 dark:text-amber-200 leading-relaxed break-words">
-                    <strong>Note:</strong> Direct MP3 links work instantly! For YouTube/Instagram/TikTok auto-download, add <code>LINK_DOWNLOADER_URL</code> &amp; <code>LINK_DOWNLOADER_KEY</code> in Supabase Secrets (from your local agent), or upload the MP3/video file directly.
+                    <strong>Note:</strong> Direct MP3 links work instantly! For YouTube auto-download to cloud, connect your free <code>cloud-link-server</code> or local Link Agent — or upload the MP3/video file directly.
                   </div>
                 ` : ''}
                 <div id="importLinkStepStatus" class="hidden text-xs rounded-2xl px-3.5 py-2.5 border break-words leading-relaxed"></div>
                 <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 pt-1">
                   <button id="importLinkBackBtn" type="button" class="w-full sm:w-auto px-4 py-2.5 min-h-[42px] rounded-full surface-elevated text-xs font-semibold cursor-pointer">Back</button>
-                  <button id="importLinkConfirmBtn" type="button" class="lumen-btn-primary w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"><i data-lucide="download" class="w-4 h-4"></i><span>Yes, Import Song</span></button>
+                  <button id="importLinkConfirmBtn" type="button" class="lumen-btn-primary w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"><i data-lucide="download" class="w-4 h-4"></i><span>Yes, Upload to Cloud</span></button>
                 </div>
               `;
               if (window.lucide) lucide.createIcons({ nodes: [bodyEl] });
@@ -9559,7 +9568,7 @@
                 if (cBtn) { cBtn.disabled = true; cBtn.textContent = 'Downloading MP3...'; }
                 if (stEl) {
                   stEl.className = 'text-xs rounded-2xl px-3.5 py-2.5 border border-cyan-400/45 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200 break-words leading-relaxed';
-                  stEl.textContent = 'Downloading MP3 & preparing upload to cloud...';
+                  stEl.textContent = safeYtUrl ? 'Downloading from YouTube link & uploading to cloud...' : 'Downloading MP3 & preparing upload to cloud...';
                 }
                 try {
                   const token = getLoungeToken();
@@ -9568,10 +9577,11 @@
                     headers: { ...getCloudAuthHeaders(), 'Content-Type': 'application/json', 'x-lumen-token': token },
                     body: JSON.stringify({
                       action: 'download-song-link',
-                      url: /^https?:\/\//i.test(url) ? url : '',
+                      youtubeUrl: safeYtUrl,
+                      url: safeYtUrl || (info.isDirectAudio ? url : (/^https?:\/\//i.test(url) ? url : '')),
                       title: finalTitle,
                       artist: finalArtist,
-                      preferFullSong: Boolean(info.isShortClip || info.isCorruptFallback || picked.fromCatalog || !/^https?:\/\//i.test(url))
+                      preferFullSong: Boolean(!safeYtUrl && (info.isShortClip || info.isCorruptFallback || picked.fromCatalog || !/^https?:\/\//i.test(url)))
                     })
                   });
                   if (!dlResp.ok) {
