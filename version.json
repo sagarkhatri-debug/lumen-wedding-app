@@ -1,8 +1,13 @@
 {
-  "version": "86",
-  "minVersion": "86",
-  "updatedAt": "2026-12-25T10:16:00+05:00",
+  "version": "87",
+  "minVersion": "87",
+  "updatedAt": "2026-12-25T10:29:00+05:00",
   "changelog": [
+    {
+      "version": 87,
+      "title": "APK Compatibility Restored",
+      "note": "Restored exact manifest and headers so the existing LUMEN MUSIC APK works without reinstalling."
+    },
     {
       "version": 86,
       "title": "Mandatory Update Gate",
@@ -10,8 +15,8 @@
     },
     {
       "version": 85,
-      "title": "Share from VidMate & Apps",
-      "note": "Share MP3/video directly from VidMate, Snaptube & WhatsApp into cloud with Admin tracking."
+      "title": "Upload Source & Admin Log",
+      "note": "Tracks uploader & app source (VidMate, Snaptube, WhatsApp, etc.) with Admin pop-ups."
     },
     {
       "version": 84,
@@ -22,11 +27,6 @@
       "version": 83,
       "title": "Instant Mobile Auto-Update",
       "note": "Added live version checking and Settings Update App button."
-    },
-    {
-      "version": 80,
-      "title": "Reliable Background Sync",
-      "note": "Fixed mobile caching so every phone and APK stays in sync."
     }
   ]
 }

@@ -46,34 +46,5 @@
       "form_factor": "wide",
       "label": "LUMEN MUSIC on Desktop"
     }
-  ],
-  "share_target": {
-    "action": "/player?share-target=1",
-    "method": "POST",
-    "enctype": "multipart/form-data",
-    "params": {
-      "title": "title",
-      "text": "text",
-      "url": "url",
-      "files": [
-        {
-          "name": "media",
-          "accept": [
-            "audio/*",
-            "video/*",
-            ".mp3",
-            ".m4a",
-            ".aac",
-            ".wav",
-            ".ogg",
-            ".flac",
-            ".webm",
-            ".mp4",
-            ".mov",
-            ".mkv"
-          ]
-        }
-      ]
-    }
-  }
+  ]
 }

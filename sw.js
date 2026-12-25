@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v86';
+const CACHE_NAME = 'lumen-music-shell-v87';
 const CRITICAL_ASSETS = [
   './',
   './player',
@@ -30,7 +30,6 @@ async function cacheFreshUrl(cache, url) {
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    // Always bypass HTTP cache for critical app shell files so every phone gets the latest update
     await Promise.allSettled(CRITICAL_ASSETS.map((url) => cacheFreshUrl(cache, url)));
     await Promise.allSettled(STATIC_ASSETS.map((url) => cache.add(url)));
   })());
@@ -60,54 +59,14 @@ self.addEventListener('message', (event) => {
   }
 });
 
-function storeSharedPayload(payload) {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open('lumen_share_inbox_v1', 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains('pending')) {
-        db.createObjectStore('pending');
-      }
-    };
-    req.onsuccess = () => {
-      const db = req.result;
-      const tx = db.transaction('pending', 'readwrite');
-      tx.objectStore('pending').put(payload, 'latest');
-      tx.oncomplete = () => { try { db.close(); } catch {} resolve(); };
-      tx.onerror = () => { try { db.close(); } catch {} reject(tx.error); };
-    };
-    req.onerror = () => reject(req.error);
-  });
-}
-
-// Network-first (no-store) with 3.5s fallback to cache for HTML, routes (/ & /player),
-// update-overlay.js, and manifest so every phone & installed PWA always receives updates immediately.
-// Also intercepts Android Web Share Target POST (/player?share-target=1) from VidMate, Snaptube, etc.
-// Never cache cross-origin audio/API requests (e.g., Supabase Storage / Backblaze B2).
+// Network-first with a 3.5s cache fallback for HTML, routes, updater, and manifest.
+// Never cache version.json or cross-origin audio/API requests (Supabase / Backblaze B2).
 self.addEventListener('fetch', (event) => {
-  const reqUrl = new URL(event.request.url);
-  if (reqUrl.origin === self.location.origin && event.request.method === 'POST' && reqUrl.searchParams.has('share-target')) {
-    event.respondWith((async () => {
-      try {
-        const formData = await event.request.formData();
-        const files = formData.getAll('media').filter((f) => f && typeof f.size === 'number' && f.size > 0).slice(0, 25);
-        const title = String(formData.get('title') || '').trim();
-        const text = String(formData.get('text') || '').trim();
-        const url = String(formData.get('url') || '').trim();
-        await storeSharedPayload({ files, title, text, url, receivedAt: Date.now() });
-      } catch (err) {
-        console.warn('Share target save failed:', err);
-      }
-      return Response.redirect('./player?shared=1', 303);
-    })());
-    return;
-  }
-
   if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
   const p = reqUrl.pathname;
-  // Never cache version.json in SW — always hit network so every phone detects updates immediately
   if (p.endsWith('/version.json')) {
     event.respondWith(fetch(new Request(event.request.url, { cache: 'no-store' })));
     return;
@@ -137,7 +96,7 @@ self.addEventListener('fetch', (event) => {
           });
         }, 3500);
 
-        fetch(new Request(event.request.url, { cache: 'no-store', redirect: 'follow' })).then((resp) => {
+        fetch(new Request(event.request.url, { cache: 'no-cache', redirect: 'follow' })).then((resp) => {
           clearTimeout(timer);
           if (resp && resp.status === 200 && resp.type === 'basic') {
             const clone = resp.clone();
