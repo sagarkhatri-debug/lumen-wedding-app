@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '94';
+  var APP_VERSION = '95';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -126,7 +126,7 @@
       '                    radial-gradient(circle at 50% 0%, rgba(251,191,36,0.18), transparent 42%);',
       '  color: #f8fafc;',
       '  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;',
-      '  opacity: 0; pointer-events: auto; transition: opacity 0.24s ease;',
+      '  opacity: 0; visibility: visible !important; pointer-events: auto; transition: opacity 0.24s ease;',
       '  will-change: opacity;',
       '}',
       '#' + OVERLAY_ID + '.is-visible, #' + GATE_ID + '.is-visible { opacity: 1; }',
@@ -271,6 +271,7 @@
     pendingGateData = { remoteVer: pendingRemoteVer, missed: missed, isBigBundle: isBigBundle };
 
     injectStyles();
+    try { document.documentElement.style.visibility = ''; } catch (e) {}
     lockBackgroundInteractions();
     if (!isGateOpen) {
       isGateOpen = true;
@@ -390,6 +391,7 @@
     }
     isShowing = true;
     shownAt = Date.now();
+    try { document.documentElement.style.visibility = ''; } catch (e) {}
     lockBackgroundInteractions();
     var el = ensureOverlay();
     void el.offsetWidth;

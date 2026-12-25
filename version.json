@@ -1,32 +1,27 @@
 {
-  "version": "94",
-  "minVersion": "94",
-  "updatedAt": "2026-12-25T11:17:30+05:00",
+  "version": "95",
+  "minVersion": "95",
+  "updatedAt": "2026-12-25T11:24:00+05:00",
   "changelog": [
+    {
+      "version": 95,
+      "title": "Black Screen Fix After Update",
+      "note": "Fixed hidden-html visibility trap so the Update Gate and Player screen always appear immediately."
+    },
     {
       "version": 94,
       "title": "Update Gate Live Test",
-      "note": "Verification release (v94) to confirm the mandatory Update Available screen appears on every device."
+      "note": "Verification release confirming the mandatory Update Available screen appears."
     },
     {
       "version": 93,
       "title": "Guaranteed Update Gate",
-      "note": "Now tracks your acknowledged version so the mandatory Update Available screen always appears until you tap Update the App."
+      "note": "Tracks acknowledged version so updates always show the Update the App gate."
     },
     {
       "version": 92,
       "title": "Service Worker Background Downloads",
-      "note": "Downloads run inside the Service Worker thread when minimized or locked, with auto-resume."
-    },
-    {
-      "version": 91,
-      "title": "Faster Background Offline Downloads",
-      "note": "Up to 6x parallel downloads, smallest-first queue, Wake Lock & 3x auto-retry."
-    },
-    {
-      "version": 90,
-      "title": "Visible Version Badge",
-      "note": "Shows the live app version right next to Connected on Home and All Songs."
+      "note": "Downloads run inside the Service Worker thread when minimized or locked."
     }
   ]
 }
