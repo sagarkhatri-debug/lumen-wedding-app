@@ -1,8 +1,13 @@
 {
-  "version": "100",
-  "minVersion": "100",
-  "updatedAt": "2026-12-25T17:05:00+05:00",
+  "version": "1.0.0",
+  "minVersion": "1.0.0",
+  "updatedAt": "2026-12-25T17:15:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0",
+      "title": "Luxury Obsidian Redesign & Semver Updates",
+      "note": "Complete premium UI redesign across Dashboard, Sidebar, Library, Playlists, DJ Studio, Mini-Player & Expanded Now Playing stage, fixed light/dark contrast & mobile spacing bugs, and launched clean v1.0.0 update series."
+    },
     {
       "version": 100,
       "title": "Single Unified Notification & Download Reliability Fix",
@@ -12,11 +17,6 @@
       "version": 99,
       "title": "Merged Spatial Studio UI & Admin Vault",
       "note": "Merged next-gen Spatial Prism UI aesthetics across all themes, made Background Auto-Push 100% automatic with live Admin status tracking, hid Lock Screen for guests, and enabled unlimited-try Admin password unlock."
-    },
-    {
-      "version": 98,
-      "title": "Background Download Push Agent",
-      "note": "Added a dedicated Background Download Push Agent with autonomous URL re-signing."
     }
   ]
 }

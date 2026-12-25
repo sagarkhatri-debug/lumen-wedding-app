@@ -1,8 +1,8 @@
-/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v86) */
+/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.0.0) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '100';
+  var APP_VERSION = '1.0.0';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -39,6 +39,43 @@
     return String(str || '').replace(/[&<>"']/g, function (c) {
       return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;';
     });
+  }
+
+  /**
+   * Parse semantic versions ("1.0.0", "1.1.0") and legacy build integers ("94".."100").
+   * Legacy integer N maps to [0, 0, N] so v1.0.0 ([1, 0, 0]) is strictly newer than v100.
+   */
+  function parseVerTuple(verStr) {
+    var s = String(verStr || '').trim().replace(/^v/i, '');
+    if (!s) return [0, 0, 0];
+    if (s.indexOf('.') === -1 && /^\d+$/.test(s)) {
+      return [0, 0, parseInt(s, 10) || 0];
+    }
+    var parts = s.split('.');
+    return [
+      parseInt(parts[0], 10) || 0,
+      parseInt(parts[1], 10) || 0,
+      parseInt(parts[2], 10) || 0
+    ];
+  }
+
+  function compareVer(aStr, bStr) {
+    var a = parseVerTuple(aStr);
+    var b = parseVerTuple(bStr);
+    for (var i = 0; i < 3; i++) {
+      if (a[i] > b[i]) return 1;
+      if (a[i] < b[i]) return -1;
+    }
+    return 0;
+  }
+
+  function prevSeriesFallback(remStr) {
+    var t = parseVerTuple(remStr);
+    if (t[0] === 0 && t[1] === 0) return String(Math.max(1, t[2] - 1));
+    if (t[2] > 0) return t[0] + '.' + t[1] + '.' + (t[2] - 1);
+    if (t[1] > 0) return t[0] + '.' + (t[1] - 1) + '.0';
+    if (t[0] === 1 && t[1] === 0 && t[2] === 0) return '100';
+    return Math.max(0, t[0] - 1) + '.0.0';
   }
 
   function isInPostUpdateCooldown() {
@@ -254,20 +291,18 @@
     }
     pendingRemoteVer = String(remoteVer);
     var fromVerStr = String(fromVerOverride || getAckedVersion() || APP_VERSION);
-    var curNum = Number(fromVerStr) || 0;
-    var remNum = Number(remoteVer) || 0;
     var list = Array.isArray(changelogArr) ? changelogArr : [];
     var missed = list.filter(function (item) {
-      var iv = Number(item && item.version);
-      return Number.isFinite(iv) && iv > curNum && iv <= remNum;
+      var ivStr = item && item.version != null ? String(item.version).trim() : '';
+      return ivStr && compareVer(ivStr, fromVerStr) > 0 && compareVer(ivStr, pendingRemoteVer) <= 0;
     });
     if (missed.length === 0) {
       missed = list.slice(0, 1);
     }
     if (missed.length === 0) {
-      missed = [{ version: remNum || remoteVer, title: 'Latest Update', note: 'Performance, stability, and new features.' }];
+      missed = [{ version: pendingRemoteVer, title: 'Latest Update', note: 'Performance, stability, and new features.' }];
     }
-    var isBigBundle = missed.length >= 2 || (curNum > 0 && (remNum - curNum) >= 2);
+    var isBigBundle = missed.length >= 2;
     pendingGateData = { remoteVer: pendingRemoteVer, missed: missed, isBigBundle: isBigBundle };
 
     injectStyles();
@@ -451,7 +486,6 @@
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (data) {
         var remoteVer = data && data.version ? String(data.version).trim() : '';
-        var remNum = Number(remoteVer) || 0;
         var ackedVer = getAckedVersion();
         var isNewVisitor = !ackedVer && !hasValidSession();
         // Brand-new visitor signing up for the first time: record current version silently
@@ -460,18 +494,18 @@
           ackedVer = remoteVer;
         }
         // Existing user who hasn't acknowledged the latest version yet (even if SW silently fetched new HTML!):
-        var baseVer = ackedVer || String(Math.max(0, remNum - 1));
-        var baseNum = Number(baseVer) || 0;
-        var appNum = Number(APP_VERSION) || 0;
+        var baseVer = ackedVer || prevSeriesFallback(remoteVer);
         var needsUpdate = Boolean(
           remoteVer && (
-            (remNum > appNum) ||
-            (hasValidSession() && remNum > baseNum) ||
-            (ackedVer && remNum > Number(ackedVer))
+            (compareVer(remoteVer, APP_VERSION) > 0) ||
+            (hasValidSession() && compareVer(remoteVer, baseVer) > 0) ||
+            (ackedVer && compareVer(remoteVer, ackedVer) > 0)
           )
         );
         if (needsUpdate) {
-          var fromVer = (ackedVer && Number(ackedVer) < remNum) ? ackedVer : (appNum < remNum ? APP_VERSION : String(Math.max(1, remNum - 1)));
+          var fromVer = (ackedVer && compareVer(ackedVer, remoteVer) < 0)
+            ? ackedVer
+            : (compareVer(APP_VERSION, remoteVer) < 0 ? APP_VERSION : prevSeriesFallback(remoteVer));
           showMandatoryUpdateGate(remoteVer, data && data.changelog, fromVer);
           return { updated: false, gateShown: true, version: remoteVer };
         }

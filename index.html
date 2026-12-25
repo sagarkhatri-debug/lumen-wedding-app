@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#07080C" id="themeColorMeta" />
+  <meta name="theme-color" content="#09090F" id="themeColorMeta" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LUMEN MUSIC" />
@@ -13,15 +13,15 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="prefetch" href="./player" as="document" />
-  <link rel="preload" href="./update-overlay.js?v=100" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <script>
     (function () {
       var prefs = null;
       try { prefs = JSON.parse(localStorage.getItem('lumen_music_prefs_v1') || 'null'); } catch (e) {}
-      if (prefs && prefs.theme === 'light') {
+      if (prefs && (prefs.theme === 'light' || prefs.theme === 'rose-blush' || prefs.theme === 'sky-frost')) {
         document.documentElement.classList.remove('dark');
       } else {
         document.documentElement.classList.add('dark');
@@ -63,17 +63,17 @@
   </script>
   <style>
     :root {
-      --bg-primary: #07080C;
-      --bg-surface: rgba(16, 18, 28, 0.72);
-      --bg-card-strong: rgba(22, 25, 38, 0.84);
-      --bg-elevated: rgba(30, 34, 49, 0.78);
-      --bg-input: rgba(11, 13, 21, 0.85);
-      --border-subtle: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(139, 92, 246, 0.36);
+      --bg-primary: #09090F;
+      --bg-surface: rgba(17, 19, 30, 0.76);
+      --bg-card-strong: rgba(22, 24, 38, 0.88);
+      --bg-elevated: rgba(30, 33, 50, 0.82);
+      --bg-input: rgba(11, 13, 21, 0.88);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(139, 92, 246, 0.42);
       --text-primary: #F8FAFC;
       --text-secondary: #A5B4C9;
       --text-muted: #7C8CA3;
-      --shadow-card: 0 28px 80px -20px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+      --shadow-card: 0 28px 80px -20px rgba(0, 0, 0, 0.74), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
       --grid-line: rgba(148, 163, 184, 0.055);
       --orb-opacity: 0.36;
       --pill-bg: rgba(255, 255, 255, 0.045);
@@ -113,6 +113,10 @@
       background-color: var(--bg-primary);
       color: var(--text-primary);
       transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1), color 0.3s ease;
+    }
+
+    h1, h2, h3 {
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
     body {
@@ -621,9 +625,10 @@
     html.low-ram:not(.dark) .gate-card { background: rgba(255, 255, 255, 0.97); }
     html.low-ram .orb,
     html.low-ram .disc-aura,
-    html.low-ram .vinyl-disc,
-    html.low-ram .wave-bar,
-    html.low-ram .dev-heart {
+    html.low-ram .disc-ring,
+    html.low-ram .eq-mini span,
+    html.low-ram .wave-strip span,
+    html.low-ram .heart-beat {
       animation: none !important;
     }
     html.low-ram .disc-aura { filter: none !important; opacity: 0.4; }
@@ -1610,7 +1615,7 @@
         var meta = document.getElementById('themeColorMeta');
         var sun = document.getElementById('themeIconSun');
         var moon = document.getElementById('themeIconMoon');
-        if (meta) meta.setAttribute('content', isDark ? '#07080C' : '#F2F5FB');
+        if (meta) meta.setAttribute('content', isDark ? '#09090F' : '#F2F5FB');
         if (sun) sun.style.display = isDark ? 'block' : 'none';
         if (moon) moon.style.display = isDark ? 'none' : 'block';
       }
@@ -2184,6 +2189,6 @@
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=100"></script>
+  <script src="./update-overlay.js?v=1.0.0"></script>
 </body>
 </html>
