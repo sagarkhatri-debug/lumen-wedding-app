@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v82';
+const CACHE_NAME = 'lumen-music-shell-v83';
 const CRITICAL_ASSETS = [
   './',
   './player',
@@ -53,6 +53,10 @@ self.addEventListener('message', (event) => {
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).catch(() => {});
+  } else if (event.data.type === 'CLEAR_ALL_CACHES') {
+    caches.keys().then((keys) =>
+      Promise.all(keys.map((k) => caches.delete(k)))
+    ).catch(() => {});
   }
 });
 
@@ -65,6 +69,12 @@ self.addEventListener('fetch', (event) => {
   if (reqUrl.origin !== self.location.origin) return;
 
   const p = reqUrl.pathname;
+  // Never cache version.json in SW — always hit network so every phone detects updates immediately
+  if (p.endsWith('/version.json')) {
+    event.respondWith(fetch(new Request(event.request.url, { cache: 'no-store' })));
+    return;
+  }
+
   const isFreshRequest = event.request.mode === 'navigate' ||
     p === '/' ||
     p === '/player' ||
