@@ -12,8 +12,8 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <title>LUMEN MUSIC PLAYER</title>
-  <link rel="prefetch" href="./player.html" as="document" />
-  <link rel="preload" href="./update-overlay.js?v=98" as="script" />
+  <link rel="prefetch" href="./player" as="document" />
+  <link rel="preload" href="./update-overlay.js?v=99" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -57,7 +57,7 @@
       } catch (e) {}
       if (tok && tok.includes('.') && exp > Date.now()) {
         document.documentElement.style.visibility = 'hidden';
-        window.location.replace(wantsInstall ? './player.html?install=1' : './player.html');
+        window.location.replace(wantsInstall ? './player?install=1' : './player');
       }
     })();
   </script>
@@ -547,16 +547,42 @@
       width: 100%;
       max-width: 470px;
       border-radius: 30px;
-      background: var(--bg-card-strong);
+      background:
+        linear-gradient(155deg, rgba(139, 92, 246, 0.11) 0%, transparent 45%, rgba(6, 182, 212, 0.08) 100%),
+        var(--bg-card-strong);
       border: 1px solid var(--border-subtle);
-      box-shadow: var(--shadow-card);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      box-shadow: var(--shadow-card), 0 0 60px -18px rgba(124, 58, 237, 0.32);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
       padding: 26px 24px 24px;
       overflow: hidden;
       contain: layout style paint;
       animation: riseIn 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
       transition: border-color 0.3s ease, box-shadow 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+    }
+
+    .admin-vault-pill {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: #FCD34D;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    html:not(.dark) .admin-vault-pill {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(217, 119, 6, 0.45);
+      color: #B45309;
+    }
+    .admin-vault-pill.visible {
+      display: inline-flex;
     }
 
     /* Smooth staggered entrance polish & mobile GPU efficiency */
@@ -1387,23 +1413,36 @@
             </svg>
           </div>
           <div>
+            <div id="adminVaultPill" class="admin-vault-pill">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+              <span>Admin Vault &bull; ID #1</span>
+            </div>
             <h2 id="gateTitle" class="gate-title">Welcome to Lumen Music</h2>
-            <p class="gate-desc">Please enter your name to continue</p>
+            <p id="gateDesc" class="gate-desc">New visitors: enter your name once to continue</p>
           </div>
         </div>
 
         <form id="unlockForm" autocomplete="off" novalidate>
           <div class="input-wrap">
-            <span class="input-lead-icon" aria-hidden="true">
+            <span id="leadIconPerson" class="input-lead-icon" aria-hidden="true">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
                 <circle cx="12" cy="7" r="4"></circle>
               </svg>
             </span>
+            <span id="leadIconKey" class="input-lead-icon" style="display:none" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="7.5" cy="15.5" r="5.5"></circle>
+                <path d="m21 2-9.6 9.6"></path>
+                <path d="m15.5 7.5 3 3L22 7l-3-3"></path>
+              </svg>
+            </span>
             <input
               id="visitorNameInput"
               class="pwd-input"
-              style="padding-right:18px;"
+              style="padding-right:46px;"
               type="text"
               name="lumen-visitor-name"
               placeholder="Enter your name"
@@ -1412,6 +1451,18 @@
               aria-label="Enter your name"
               required
             />
+            <button id="toggleAdminPwdBtn" type="button" class="toggle-pwd-btn" style="display:none" aria-label="Show or hide password">
+              <svg id="eyeShowIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <svg id="eyeHideIcon" style="display:none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
+                <line x1="2" x2="22" y1="2" y2="22"></line>
+              </svg>
+            </button>
           </div>
 
           <div id="statusMessage" class="error-msg" role="alert" aria-live="polite"></div>
@@ -1425,7 +1476,7 @@
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               </svg>
-              Protected Entry
+              <span id="secureTagText">Protected Entry</span>
             </span>
           </div>
 
@@ -1579,6 +1630,15 @@
       // UI controls
       var form = document.getElementById('unlockForm');
       var card = document.getElementById('gateCard');
+      var gateTitle = document.getElementById('gateTitle');
+      var gateDesc = document.getElementById('gateDesc');
+      var adminVaultPill = document.getElementById('adminVaultPill');
+      var leadIconPerson = document.getElementById('leadIconPerson');
+      var leadIconKey = document.getElementById('leadIconKey');
+      var toggleAdminPwdBtn = document.getElementById('toggleAdminPwdBtn');
+      var eyeShowIcon = document.getElementById('eyeShowIcon');
+      var eyeHideIcon = document.getElementById('eyeHideIcon');
+      var secureTagText = document.getElementById('secureTagText');
       var visitorNameInput = document.getElementById('visitorNameInput');
       var statusMsg = document.getElementById('statusMessage');
       var unlockBtn = document.getElementById('unlockBtn');
@@ -1588,6 +1648,7 @@
       var lockIconClosed = document.getElementById('lockIconClosed');
       var lockIconOpen = document.getElementById('lockIconOpen');
       var checking = false;
+      var isAdminLockMode = false;
       var VISITOR_NAME_KEY = 'lumen_visitor_name_v1';
       var lastWarnedName = '';
 
@@ -1615,8 +1676,37 @@
       function resetButton(spinEl) {
         if (spinEl && spinEl.parentNode) spinEl.remove();
         unlockBtn.disabled = false;
-        unlockBtnText.textContent = 'Continue';
+        unlockBtnText.textContent = isAdminLockMode ? 'Unlock Admin' : 'Continue';
         unlockBtnArrow.style.display = 'block';
+      }
+
+      function enableAdminPasswordMode(adminDisplayName) {
+        isAdminLockMode = true;
+        if (adminVaultPill) adminVaultPill.classList.add('visible');
+        if (gateTitle) gateTitle.textContent = 'Welcome Back, ' + (adminDisplayName || 'Sagar Khatri');
+        if (gateDesc) gateDesc.textContent = 'Admin ID #1 Device Lock — enter your Admin password (unlimited attempts)';
+        if (leadIconPerson) leadIconPerson.style.display = 'none';
+        if (leadIconKey) leadIconKey.style.display = 'flex';
+        if (toggleAdminPwdBtn) toggleAdminPwdBtn.style.display = 'flex';
+        if (secureTagText) secureTagText.textContent = 'No Attempt Limit';
+        if (visitorNameInput) {
+          visitorNameInput.type = 'password';
+          visitorNameInput.name = 'lumen-admin-password';
+          visitorNameInput.placeholder = 'Enter Admin password';
+          visitorNameInput.setAttribute('aria-label', 'Enter Admin password');
+          visitorNameInput.value = '';
+          visitorNameInput.focus();
+        }
+        if (unlockBtnText) unlockBtnText.textContent = 'Unlock Admin';
+      }
+
+      if (toggleAdminPwdBtn && visitorNameInput) {
+        toggleAdminPwdBtn.addEventListener('click', function () {
+          var show = visitorNameInput.type === 'password';
+          visitorNameInput.type = show ? 'text' : 'password';
+          if (eyeShowIcon) eyeShowIcon.style.display = show ? 'none' : 'block';
+          if (eyeHideIcon) eyeHideIcon.style.display = show ? 'block' : 'none';
+        });
       }
 
       function triggerError(text) {
@@ -1626,18 +1716,18 @@
         setStatus(text, false);
       }
 
-      // Show subtle message if redirected from player due to lock/expiry
+      var gateReason = '';
       try {
-        var reason = new URLSearchParams(window.location.search).get('reason');
-        if (reason === 'expired') {
-          setStatus('Session expired. Please enter your name again.', false);
-        } else if (reason === 'reverify') {
-          setStatus('Please verify your name to continue.', false);
-        } else if (reason === 'removed') {
+        gateReason = new URLSearchParams(window.location.search).get('reason') || '';
+        if (gateReason === 'expired') {
+          setStatus('Session expired. Please continue again.', false);
+        } else if (gateReason === 'reverify') {
+          setStatus('Please verify your access to continue.', false);
+        } else if (gateReason === 'removed') {
           try { localStorage.removeItem(VISITOR_NAME_KEY); } catch (err) {}
           setStatus('Please enter your real name to log in again.', false);
-        } else if (reason === 'locked') {
-          setStatus('Logged out safely.', true);
+        } else if (gateReason === 'adminlock' || gateReason === 'locked') {
+          setStatus('Admin lock active. Enter password to unlock.', true);
         }
       } catch (e) {}
 
@@ -1647,10 +1737,10 @@
         localStorage.removeItem('lumen_name_gate_done_v1');
       } catch (err) {}
 
-      // Pre-fill saved visitor name if present
+      // Pre-fill saved visitor name only for new-user mode
       try {
         var savedVisitor = localStorage.getItem(VISITOR_NAME_KEY) || '';
-        if (visitorNameInput && savedVisitor) visitorNameInput.value = savedVisitor;
+        if (visitorNameInput && savedVisitor && gateReason !== 'adminlock') visitorNameInput.value = savedVisitor;
       } catch (err) {}
 
       if (unlockBtnText) unlockBtnText.textContent = 'Continue';
@@ -1679,28 +1769,107 @@
         }
       }
 
+      function grantAccessAndEnter(data, shouldRemember) {
+        var expStr = String(data.expiresAt || (Date.now() + 12 * 3600 * 1000));
+        if (data.name && typeof data.name === 'string') {
+          try { localStorage.setItem(VISITOR_NAME_KEY, data.name.slice(0, 48)); } catch (err) {}
+        }
+        try {
+          sessionStorage.setItem(TOKEN_KEY, data.token);
+          sessionStorage.setItem(EXP_KEY, expStr);
+        } catch (err) {}
+        if (shouldRemember) {
+          try {
+            localStorage.setItem(TOKEN_KEY, data.token);
+            localStorage.setItem(EXP_KEY, expStr);
+          } catch (err) {}
+        } else {
+          try {
+            localStorage.removeItem(TOKEN_KEY);
+            localStorage.removeItem(EXP_KEY);
+          } catch (err) {}
+        }
+        if (visitorNameInput) visitorNameInput.blur();
+        card.classList.remove('is-error');
+        card.classList.add('is-unlocked');
+        lockIconClosed.style.display = 'none';
+        lockIconOpen.style.display = 'block';
+        unlockBtn.classList.add('is-done');
+        unlockBtnText.textContent = 'Access Granted — Entering...';
+        setStatus('Welcome inside!', true);
+        setTimeout(function () {
+          var goInstall = false;
+          try {
+            goInstall = (new URLSearchParams(window.location.search || '').get('install') === '1') ||
+              sessionStorage.getItem('lumen_pending_install') === '1';
+          } catch (e) {}
+          window.location.replace(goInstall ? './player?install=1' : './player');
+        }, 320);
+      }
+
+      // Check device role on load: Admin ID #1 gets password prompt (no limit); existing users skip re-asking name!
+      (async function initDeviceGate() {
+        if (!navigator.onLine) return;
+        try {
+          var headers = { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY };
+          if (SUPABASE_KEY.indexOf('eyJ') === 0) headers['Authorization'] = 'Bearer ' + SUPABASE_KEY;
+          var dk = getOrCreateDeviceKey();
+          var r = await fetch(API_URL, {
+            method: 'POST',
+            headers: headers,
+            body: JSON.stringify({ action: 'check-device-gate', deviceKey: dk })
+          });
+          var gd = null;
+          try { gd = await r.json(); } catch (e) {}
+          if (!r.ok || !gd || !gd.ok) return;
+          if (gd.mode === 'admin-password' || gd.isAdminDevice) {
+            enableAdminPasswordMode(gd.name || 'Sagar Khatri');
+            return;
+          }
+          if (gd.mode === 'existing-visitor' && gateReason !== 'removed') {
+            setStatus('Welcome back' + (gd.name ? ', ' + gd.name : '') + '! Entering lounge...', true);
+            unlockBtn.disabled = true;
+            unlockBtnText.textContent = 'Entering...';
+            var er = await fetch(API_URL, {
+              method: 'POST',
+              headers: headers,
+              body: JSON.stringify({ action: 'auto-enter-existing', deviceKey: dk, remember: true })
+            });
+            var ed = null;
+            try { ed = await er.json(); } catch (e) {}
+            if (er.ok && ed && ed.ok && typeof ed.token === 'string') {
+              grantAccessAndEnter(ed, true);
+              return;
+            }
+            unlockBtn.disabled = false;
+            unlockBtnText.textContent = 'Continue';
+          }
+        } catch (e) {}
+      })();
+
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
         if (checking) return;
 
-        var enteredName = visitorNameInput ? visitorNameInput.value.trim() : '';
-        if (!enteredName) {
-          triggerError('Please enter your real name to continue.');
+        var enteredVal = visitorNameInput ? visitorNameInput.value.trim() : '';
+        if (!enteredVal) {
+          triggerError(isAdminLockMode ? 'Please enter your Admin password.' : 'Please enter your real name to continue.');
           if (visitorNameInput) visitorNameInput.focus();
           return;
         }
 
-        // Soft warning for irrelevant / non-human names — allows confirming on second tap
-        var lowerEntered = enteredName.toLowerCase();
-        if (isLikelyFakeName(enteredName) && lastWarnedName !== lowerEntered) {
-          lastWarnedName = lowerEntered;
-          triggerError('Please enter your real name. (Tap Continue again if you still want to use this name.)');
-          if (visitorNameInput) visitorNameInput.focus();
-          return;
+        if (!isAdminLockMode) {
+          // Soft warning for irrelevant / non-human names — allows confirming on second tap
+          var lowerEntered = enteredVal.toLowerCase();
+          if (isLikelyFakeName(enteredVal) && lastWarnedName !== lowerEntered) {
+            lastWarnedName = lowerEntered;
+            triggerError('Please enter your real name. (Tap Continue again if you still want to use this name.)');
+            if (visitorNameInput) visitorNameInput.focus();
+            return;
+          }
+          lastWarnedName = '';
+          try { localStorage.setItem(VISITOR_NAME_KEY, enteredVal.slice(0, 48)); } catch (err) {}
         }
-        lastWarnedName = '';
-
-        try { localStorage.setItem(VISITOR_NAME_KEY, enteredName.slice(0, 48)); } catch (err) {}
 
         if (!navigator.onLine) {
           triggerError('Internet required to enter.');
@@ -1709,7 +1878,7 @@
 
         checking = true;
         unlockBtn.disabled = true;
-        unlockBtnText.textContent = 'Entering...';
+        unlockBtnText.textContent = isAdminLockMode ? 'Verifying...' : 'Entering...';
         unlockBtnArrow.style.display = 'none';
         var spin = document.createElement('span');
         spin.className = 'spinner';
@@ -1724,63 +1893,44 @@
             headers['Authorization'] = 'Bearer ' + SUPABASE_KEY;
           }
 
+          var bodyPayload = isAdminLockMode
+            ? {
+                action: 'unlock-admin-lock',
+                password: enteredVal,
+                remember: Boolean(rememberCheckbox.checked),
+                deviceKey: getOrCreateDeviceKey()
+              }
+            : {
+                action: 'unlock-by-name',
+                name: enteredVal.slice(0, 48),
+                remember: Boolean(rememberCheckbox.checked),
+                deviceKey: getOrCreateDeviceKey()
+              };
+
           var resp = await fetch(API_URL, {
             method: 'POST',
             headers: headers,
-            body: JSON.stringify({
-              action: 'unlock-by-name',
-              name: enteredName.slice(0, 48),
-              remember: Boolean(rememberCheckbox.checked),
-              deviceKey: getOrCreateDeviceKey()
-            })
+            body: JSON.stringify(bodyPayload)
           });
 
           var data = null;
           try { data = await resp.json(); } catch (err) {}
 
           if (resp.ok && data && data.ok && typeof data.token === 'string') {
-            var expStr = String(data.expiresAt || (Date.now() + 12 * 3600 * 1000));
-            if (data.name && typeof data.name === 'string') {
-              try { localStorage.setItem(VISITOR_NAME_KEY, data.name.slice(0, 48)); } catch (err) {}
-            }
-            try {
-              sessionStorage.setItem(TOKEN_KEY, data.token);
-              sessionStorage.setItem(EXP_KEY, expStr);
-            } catch (err) {}
-            if (rememberCheckbox.checked) {
-              try {
-                localStorage.setItem(TOKEN_KEY, data.token);
-                localStorage.setItem(EXP_KEY, expStr);
-              } catch (err) {}
-            } else {
-              try {
-                localStorage.removeItem(TOKEN_KEY);
-                localStorage.removeItem(EXP_KEY);
-              } catch (err) {}
-            }
-            if (visitorNameInput) visitorNameInput.blur();
             spin.remove();
-            card.classList.remove('is-error');
-            card.classList.add('is-unlocked');
-            lockIconClosed.style.display = 'none';
-            lockIconOpen.style.display = 'block';
-            unlockBtn.classList.add('is-done');
-            unlockBtnText.textContent = 'Access Granted — Entering...';
-            setStatus('Welcome inside!', true);
-            setTimeout(function () {
-              var goInstall = false;
-              try {
-                goInstall = (new URLSearchParams(window.location.search || '').get('install') === '1') ||
-                  sessionStorage.getItem('lumen_pending_install') === '1';
-              } catch (e) {}
-              window.location.replace(goInstall ? './player?install=1' : './player');
-            }, 380);
+            grantAccessAndEnter(data, Boolean(rememberCheckbox.checked));
             return;
           }
 
           resetButton(spin);
-          if (resp.status === 409 && data && data.duplicateName) {
-            var baseName = (data && data.existingName) ? data.existingName : enteredName;
+          if (data && data.requiresAdminPassword) {
+            enableAdminPasswordMode('Sagar Khatri');
+            triggerError('Admin ID #1 device: please enter your Admin password.');
+          } else if (resp.status === 401 && isAdminLockMode) {
+            triggerError((data && data.error) ? data.error : 'Incorrect Admin password. Please try again (unlimited attempts).');
+            if (visitorNameInput) { visitorNameInput.focus(); visitorNameInput.select(); }
+          } else if (resp.status === 409 && data && data.duplicateName) {
+            var baseName = (data && data.existingName) ? data.existingName : enteredVal;
             var tipMsg = (data && data.error)
               ? data.error
               : ('Aap ke jesa naam "' + baseName + '" already registered hai! Apne naam ke sath apne papa ka naam lagayein — jaise "' + baseName + ' Mahesh" ya "' + baseName + ' Kumar" — phir Continue dabaein.');
@@ -2034,6 +2184,6 @@
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=98"></script>
+  <script src="./update-overlay.js?v=99"></script>
 </body>
 </html>

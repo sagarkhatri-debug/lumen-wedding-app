@@ -1,8 +1,13 @@
 {
-  "version": "98",
-  "minVersion": "98",
-  "updatedAt": "2026-12-25T16:25:00+05:00",
+  "version": "99",
+  "minVersion": "99",
+  "updatedAt": "2026-12-25T16:40:00+05:00",
   "changelog": [
+    {
+      "version": 99,
+      "title": "Merged Spatial Studio UI & Admin Vault",
+      "note": "Merged next-gen Spatial Prism UI aesthetics across all themes, made Background Auto-Push 100% automatic with live Admin status tracking, hid Lock Screen for guests, and enabled unlimited-try Admin password unlock."
+    },
     {
       "version": 98,
       "title": "Background Download Push Agent",
@@ -17,16 +22,6 @@
       "version": 96,
       "title": "Critical Startup & Click Fix",
       "note": "Fixed the JavaScript syntax error that froze the splash logo and restored all navigation, play, favorite, and playlist click handlers."
-    },
-    {
-      "version": 95,
-      "title": "Black Screen Fix After Update",
-      "note": "Fixed hidden-html visibility trap so the Update Gate and Player screen always appear immediately."
-    },
-    {
-      "version": 93,
-      "title": "Guaranteed Update Gate",
-      "note": "Tracks acknowledged version so updates always show the Update the App gate."
     }
   ]
 }

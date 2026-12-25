@@ -58,7 +58,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=98" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=99" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -726,10 +726,23 @@
     }
 
     .nav-item-active {
-      background: linear-gradient(135deg, rgba(139, 92, 246, 0.18) 0%, rgba(6, 182, 212, 0.12) 100%);
+      position: relative;
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.22) 0%, rgba(59, 130, 246, 0.14) 55%, rgba(6, 182, 212, 0.12) 100%);
       color: var(--text-primary) !important;
       font-weight: 600;
-      border: 1px solid rgba(139, 92, 246, 0.32);
+      border: 1px solid rgba(139, 92, 246, 0.36);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 20px -12px rgba(139, 92, 246, 0.45);
+    }
+    .nav-item-active::before {
+      content: "";
+      position: absolute;
+      left: 6px;
+      top: 22%;
+      bottom: 22%;
+      width: 3px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #A78BFA, #22D3EE);
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.7);
     }
 
     html:not(.dark) .nav-item-active {
@@ -1008,6 +1021,47 @@
     #miniPlayer {
       contain: layout style;
       transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), right 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    /* Merged 2026 Spatial Studio x Aurora Mesh Premium Aesthetic */
+    html.dark:not([data-theme="liquid-glass"]) #mainScrollArea {
+      background-image:
+        radial-gradient(ellipse 68% 42% at 14% 0%, var(--glow-purple) 0%, transparent 64%),
+        radial-gradient(ellipse 56% 36% at 88% 6%, var(--glow-cyan) 0%, transparent 60%);
+    }
+    html:not(.dark):not([data-theme="liquid-glass"]) #mainScrollArea {
+      background-image:
+        radial-gradient(ellipse 66% 40% at 14% 0%, var(--glow-purple) 0%, transparent 62%),
+        radial-gradient(ellipse 52% 34% at 88% 4%, var(--glow-cyan) 0%, transparent 58%);
+    }
+    html:not([data-theme="liquid-glass"]) .surface-card {
+      box-shadow: 0 10px 28px -18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.065);
+    }
+    html:not(.dark):not([data-theme="liquid-glass"]) .surface-card {
+      box-shadow: 0 10px 28px -16px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+    html:not([data-theme="liquid-glass"]) #miniPlayer > div {
+      box-shadow:
+        0 20px 46px -14px rgba(0, 0, 0, 0.56),
+        0 0 0 1px rgba(255, 255, 255, 0.09) inset,
+        0 0 32px -12px var(--glow-purple);
+    }
+    #miniPlayer #miniArt {
+      box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.55);
+    }
+    #miniPlayer #miniProgressFill {
+      box-shadow: 0 0 12px var(--glow-cyan);
+    }
+    @media (hover: hover) {
+      html:not([data-theme="liquid-glass"]) [data-track-row]:hover {
+        border-color: rgba(139, 92, 246, 0.34);
+        box-shadow: 0 8px 24px -16px var(--glow-purple);
+      }
+      html:not([data-theme="liquid-glass"]) .surface-card[data-play-track]:hover,
+      html:not([data-theme="liquid-glass"]) .surface-card[data-open-playlist]:hover,
+      html:not([data-theme="liquid-glass"]) .surface-card[data-open-album]:hover,
+      html:not([data-theme="liquid-glass"]) .surface-card[data-open-artist]:hover {
+        transform: translateY(-2px);
+      }
     }
     @media (max-width: 768px) {
       .glass-bar,
@@ -2048,7 +2102,7 @@
           document.documentElement.style.opacity = '0';
         } catch {}
         setTimeout(() => {
-          window.location.replace(`./index.html?reason=${encodeURIComponent(reason)}`);
+          window.location.replace(`./?reason=${encodeURIComponent(reason)}`);
         }, 170);
       }
 
@@ -2607,9 +2661,9 @@
               showToast('Shared library is already up to date.', 'info');
             }
           }
-          // When Auto Offline Save toggle is ON, automatically cache any new shared songs offline
+          // When Auto Offline Save toggle is ON, let Background Auto-Push Agent handle offline caching seamlessly
           if (state.autoOfflineSave) {
-            saveCloudTracksOffline(null, true).catch(() => {});
+            pushDeviceAutoDownloads(false).catch(() => {});
           }
         } catch (error) {
           console.error('Shared library sync failed.', error);
@@ -2946,13 +3000,17 @@
             }
             if (d.activeBgFetch) {
               isCachingOffline = true;
+              state.selfHeal.autoPushActive = true;
               state.selfHeal.pushEngine = 'OS BgFetch';
+              updateAdminSelfHealCardUI();
               return;
             }
             if (d.running) {
               isSwDownloading = true;
-              state.selfHeal.pushEngine = 'SW Push Agent';
+              state.selfHeal.autoPushActive = true;
+              state.selfHeal.pushEngine = 'SW Auto-Push';
               if (d.lastBeatAt) lastSwBgActivityAt = Number(d.lastBeatAt);
+              updateAdminSelfHealCardUI();
               return;
             }
             // OS (e.g., Samsung Android 15+ Auto RAM Clean) stopped the SW mid-batch; unstick lock & auto-push
@@ -3051,11 +3109,6 @@
         try {
           const reg = await getSwRegForNotify();
           if (!reg || !reg.backgroundFetch || !Array.isArray(payload) || payload.length === 0) return false;
-          try {
-            if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-              navigator.serviceWorker.controller.postMessage({ type: 'STOP_BG_DOWNLOAD' });
-            }
-          } catch {}
           const existingIds = await reg.backgroundFetch.getIds();
           const existingId = Array.isArray(existingIds) ? existingIds.find((x) => x.indexOf('lumen-bg-fetch-') === 0) : '';
           if (existingId) {
@@ -3074,6 +3127,13 @@
             icons: [{ src: './icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
             downloadTotal: Math.max(payload.length * 1024, totalBytes)
           });
+          // Only stop SW loop AFTER native OS BackgroundFetch actually starts without rejecting
+          try {
+            if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+              navigator.serviceWorker.controller.postMessage({ type: 'STOP_BG_DOWNLOAD' });
+            }
+          } catch {}
+          isSwDownloading = false;
           registerBgPushSchedules();
           attachBgFetchProgressMonitor(bgFetch, payload.length, payload[0].title, totalBytes);
           return true;
@@ -3131,10 +3191,44 @@
         return true;
       }
 
+      let autoBgGestureUpgraderBound = false;
+      function installAutoBgFetchGestureUpgrader() {
+        if (autoBgGestureUpgraderBound) return;
+        autoBgGestureUpgraderBound = true;
+        const onFirstInteraction = async () => {
+          try {
+            if (!state.autoOfflineSave || !navigator.onLine || !isCloudConfigured()) return;
+            if (activeBgFetchRef) return;
+            const reg = await getSwRegForNotify();
+            if (!reg || !reg.backgroundFetch) return;
+            const missing = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id));
+            if (missing.length === 0) return;
+            const payload = await prepareBgPayload(missing);
+            if (payload.length === 0) return;
+            const totalBytes = missing.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
+            const promoted = await tryStartNativeBgFetch(payload, totalBytes);
+            if (promoted) {
+              state.selfHeal.pushCount = (Number(state.selfHeal.pushCount) || 0) + 1;
+              state.selfHeal.lastPushAt = Date.now();
+              state.selfHeal.autoPushActive = true;
+              state.selfHeal.lastAction = 'Auto-upgraded offline sync to OS Background Fetch';
+              updateAdminSelfHealCardUI();
+            }
+          } catch {}
+        };
+        document.addEventListener('pointerdown', () => { onFirstInteraction(); }, { capture: true, passive: true });
+      }
+
       async function pushDeviceAutoDownloads(force = false) {
         try {
-          if (!navigator.onLine || !isCloudConfigured()) return;
-          if (!force && !state.autoOfflineSave) return;
+          if (!navigator.onLine || !isCloudConfigured()) {
+            state.selfHeal.autoPushActive = false;
+            return;
+          }
+          if (!force && !state.autoOfflineSave) {
+            state.selfHeal.autoPushActive = false;
+            return;
+          }
           syncAgentAuthToSw();
           await registerBgPushSchedules();
           const newlyHydrated = await hydrateSavedOfflineTracksFromIdb();
@@ -3143,24 +3237,33 @@
             renderCurrentView();
           }
           const missing = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id));
-          if (missing.length === 0) return;
+          state.selfHeal.autoPushActive = true;
+          state.selfHeal.lastPushAt = Date.now();
+          if (missing.length === 0) {
+            state.selfHeal.pushEngine = 'Monitoring (All Saved)';
+            updateAdminSelfHealCardUI();
+            return;
+          }
 
+          state.selfHeal.pushCount = (Number(state.selfHeal.pushCount) || 0) + 1;
           if (!isCachingOffline || force) {
             if (force) {
               isCachingOffline = false;
               isSwDownloading = false;
             }
             const res = await saveCloudTracksOffline(null, !force, null, force);
+            updateAdminSelfHealCardUI();
             if (res && (res.delegatedToBgFetch || res.delegatedToSw)) return;
           }
           if ('serviceWorker' in navigator && navigator.serviceWorker.controller && !activeBgFetchRef) {
             navigator.serviceWorker.controller.postMessage({ type: force ? 'AGENT_PUSH_NOW' : 'RESUME_BG_DOWNLOAD' });
           }
+          updateAdminSelfHealCardUI();
         } catch {}
       }
 
       // =====================================================================
-      // SELF-HEAL GUARDIAN AGENT ($0 Autonomous Watchdog + Admin Status)
+      // SELF-HEAL & BACKGROUND AUTO-PUSH AGENT ($0 Autonomous + Admin Live UI)
       // =====================================================================
       function renderAdminSelfHealCardContent() {
         const sh = state.selfHeal || {};
@@ -3174,49 +3277,74 @@
           : isDegraded
             ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/45 text-amber-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>Degraded</span>`
             : isOnline
-              ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Online &bull; Auto-Healing</span>`
+              ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Online</span>`
               : `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>Checking...</span>`;
 
-          const missingOffline = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id)).length;
-          const dbPill = checks.dbOk ? '<span class="text-emerald-400 font-semibold">OK</span>' : (sh.online === false ? '<span class="text-rose-400">Offline</span>' : '<span class="text-slate-400">Checking</span>');
-          const b2Pill = checks.backupConfigured ? (checks.backupOk ? '<span class="text-emerald-400 font-semibold">B2 Online</span>' : '<span class="text-amber-300">Check B2</span>') : '<span class="text-slate-400">Standby</span>';
-          const lastAtLabel = sh.lastRunAt ? new Date(sh.lastRunAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Pending';
-          const pushEng = sh.pushEngine || (missingOffline === 0 ? 'All Saved' : 'SW Push Agent');
+        const missingOffline = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id)).length;
+        const dbPill = checks.dbOk ? '<span class="text-emerald-400 font-semibold">OK</span>' : (sh.online === false ? '<span class="text-rose-400">Offline</span>' : '<span class="text-slate-400">Checking</span>');
+        const b2Pill = checks.backupConfigured ? (checks.backupOk ? '<span class="text-emerald-400 font-semibold">B2 Online</span>' : '<span class="text-amber-300">Check B2</span>') : '<span class="text-slate-400">Standby</span>';
+        const lastAtLabel = sh.lastRunAt ? new Date(sh.lastRunAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Pending';
+        const lastPushLabel = sh.lastPushAt ? new Date(sh.lastPushAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Booting';
 
-          return `
-            <div class="flex items-center justify-between gap-2">
-              <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
-                <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-                <span class="truncate">Self-Heal &amp; Push Agent</span>
-                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
-              </div>
-              ${badgeHtml}
-            </div>
-            <div class="grid grid-cols-2 gap-1.5 text-[10.5px]">
-              <div class="px-2.5 py-1.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between">
-                <span class="text-slate-400">Cloud API</span>${dbPill}
-              </div>
-              <div class="px-2.5 py-1.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between">
-                <span class="text-slate-400">Backup 10GB</span>${b2Pill}
-              </div>
-              <div class="px-2.5 py-1.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between">
-                <span class="text-slate-400">Push Agent</span>
-                <span class="${missingOffline === 0 ? 'text-emerald-400' : 'text-cyan-300'} font-semibold truncate max-w-[95px]">${escapeHtml(pushEng)}</span>
-              </div>
-              <div class="px-2.5 py-1.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between">
-                <span class="text-slate-400">Offline Queue</span>
-                <span id="adminSelfHealFixes" class="text-[var(--text-primary)] font-bold tabular-nums">${missingOffline} left (${Number(sh.totalFixes) || 0} fixes)</span>
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] text-slate-400">
-              <span id="adminSelfHealMsg" class="truncate flex-1 min-w-0">${escapeHtml(sh.lastAction || 'Monitoring active')} &bull; ${lastAtLabel}</span>
-              <div class="flex items-center gap-1.5 shrink-0">
-                ${missingOffline > 0 ? `<button id="forcePushBgNowBtn" type="button" class="px-2.5 py-1 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-300 text-[10.5px] font-semibold cursor-pointer transition-all">Force Push</button>` : ''}
-                <button id="runSelfHealNowBtn" type="button" class="px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 text-[10.5px] font-semibold cursor-pointer transition-all">${sh.running ? 'Checking...' : 'Run Check'}</button>
-              </div>
-            </div>
-          `;
+        const pushingLive = isCachingOffline || isSwDownloading || Boolean(activeBgFetchRef);
+        let autoPushStateHtml = '';
+        if (!navigator.onLine) {
+          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>Offline (Paused)</span>`;
+        } else if (!state.autoOfflineSave) {
+          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Stopped (Toggle Off)</span>`;
+        } else if (pushingLive) {
+          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>Running &bull; Auto-Pushing</span>`;
+        } else {
+          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Running &bull; Auto-Watch</span>`;
         }
+        const pushEng = activeBgFetchRef ? 'OS BgFetch' : (isSwDownloading ? 'SW Auto-Push' : (sh.pushEngine || (missingOffline === 0 ? 'All Saved' : 'SW Auto-Push')));
+
+        return `
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+              <span class="truncate">Self-Heal &amp; Auto-Push Agents</span>
+              <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
+            </div>
+            ${badgeHtml}
+          </div>
+          <div class="px-3 py-2 rounded-xl bg-black/20 border border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span class="font-semibold text-slate-300">Background Auto-Push Agent</span>
+            ${autoPushStateHtml}
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 text-[10.5px]">
+            <div class="px-2.5 py-1.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between">
+              <span class="text-slate-400">Cloud API</span>${dbPill}
+            </div>
+            <div class="px-2.5 py-1.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between">
+              <span class="text-slate-400">Backup 10GB</span>${b2Pill}
+            </div>
+            <div class="px-2.5 py-1.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between">
+              <span class="text-slate-400">Engine</span>
+              <span class="text-cyan-300 font-semibold truncate max-w-[95px]">${escapeHtml(pushEng)}</span>
+            </div>
+            <div class="px-2.5 py-1.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between">
+              <span class="text-slate-400">Auto-Pushes</span>
+              <span class="text-[var(--text-primary)] font-bold tabular-nums">${Number(sh.pushCount) || 0} (${lastPushLabel})</span>
+            </div>
+            <div class="px-2.5 py-1.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between">
+              <span class="text-slate-400">Offline Queue</span>
+              <span class="${missingOffline === 0 ? 'text-emerald-400' : 'text-cyan-300'} font-semibold">${missingOffline === 0 ? '0 pending' : `${missingOffline} songs left`}</span>
+            </div>
+            <div class="px-2.5 py-1.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between">
+              <span class="text-slate-400">Auto-Fixes</span>
+              <span id="adminSelfHealFixes" class="text-[var(--text-primary)] font-bold tabular-nums">${Number(sh.totalFixes) || 0}</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] text-slate-400">
+            <span id="adminSelfHealMsg" class="truncate flex-1 min-w-0">${escapeHtml(sh.lastAction || 'Monitoring active')} &bull; ${lastAtLabel}</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${missingOffline > 0 ? `<button id="forcePushBgNowBtn" type="button" class="px-2.5 py-1 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-300 text-[10.5px] font-semibold cursor-pointer transition-all">Force Push</button>` : ''}
+              <button id="runSelfHealNowBtn" type="button" class="px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 text-[10.5px] font-semibold cursor-pointer transition-all">${sh.running ? 'Checking...' : 'Run Check'}</button>
+            </div>
+          </div>
+        `;
+      }
 
         function updateAdminSelfHealCardUI() {
           const card = document.getElementById('adminSelfHealCard');
@@ -3842,9 +3970,11 @@
           online: null,
           running: false,
           lastRunAt: 0,
+          lastPushAt: 0,
           totalFixes: 0,
           lastAction: 'Monitoring system automatically',
           lastHealth: null,
+          autoPushActive: true,
           pushEngine: 'Auto-Ready',
           pushCount: 0
         },
@@ -6865,21 +6995,21 @@
 
         container.innerHTML = `
           <div class="space-y-8 animate-view">
-            <!-- One UI Welcome Hero -->
-            <section class="relative overflow-hidden rounded-[26px] sm:rounded-[30px] surface-card p-5 sm:p-7 md:p-8">
-              <div class="absolute -top-28 -right-28 w-80 h-80 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(124,58,237,0.26) 0%, transparent 70%);"></div>
-              <div class="absolute -bottom-28 left-1/3 w-72 h-72 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(6,182,212,0.20) 0%, transparent 70%);"></div>
+            <!-- Merged Spatial Studio x Aurora Hero -->
+            <section class="relative overflow-hidden rounded-[28px] sm:rounded-[32px] surface-card p-5 sm:p-7 md:p-8 border border-white/10">
+              <div class="absolute -top-28 -right-24 w-80 h-80 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(139,92,246,0.30) 0%, transparent 68%);"></div>
+              <div class="absolute -bottom-28 left-1/4 w-72 h-72 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(6,182,212,0.22) 0%, transparent 70%);"></div>
               <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div class="min-w-0">
-                  <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/25 text-violet-400 text-xs font-semibold mb-3">
-                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                    <span>${localTracks.length} Song${localTracks.length === 1 ? '' : 's'} in Your Library</span>
+                  <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-xs font-semibold mb-3 shadow-sm">
+                    <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                    <span>${localTracks.length} Song${localTracks.length === 1 ? '' : 's'} &bull; Spatial Cloud Library</span>
                   </div>
-                  <h1 class="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight">${getGreeting()}</h1>
-                  <p class="text-slate-400 text-sm sm:text-base mt-1.5 max-w-lg">${isCloudConfigured()
-                    ? 'Your shared cloud library is connected. Songs uploaded from any phone automatically stay available on every mobile.'
-                    : 'Your music, your atmosphere. Connect Supabase CLOUD_CONFIG in index.html to share uploaded songs across all phones (currently saving on this device only).'}</p>
-                  <div class="flex flex-wrap items-center gap-3 mt-5">
+                  <h1 class="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight leading-tight">${getGreeting()}</h1>
+                  <p class="text-slate-400 text-sm sm:text-base mt-2 max-w-lg leading-relaxed">${isCloudConfigured()
+                    ? 'Every wedding song syncs across all devices in crisp studio quality — ready to mix live or play offline.'
+                    : 'Your music, your atmosphere. Connect Supabase CLOUD_CONFIG to share uploaded songs across every phone.'}</p>
+                  <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 mt-5">
                     <button id="heroAddSongsBtn" class="lumen-btn-primary px-6 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer">
                       <i data-lucide="upload-cloud" class="w-4 h-4"></i>
                       <span>+ Add Your Songs</span>
@@ -6895,14 +7025,14 @@
                       </button>
                     ` : ''}
                   </div>
-                  <div class="mt-3 flex flex-wrap items-center gap-2">
+                  <div class="mt-3.5 flex flex-wrap items-center gap-2">
                     ${renderNetworkStatusBadge()}
                     ${renderAppVersionBadge()}
                   </div>
                 </div>
-                <div class="hidden sm:grid grid-cols-2 gap-3 shrink-0 w-44">
-                  ${(featured.length > 0 ? featured : GENERATED_COVERS.map((c, i) => ({ cover: c, title: 'Add Music', id: '' }))).slice(0, 4).map(t => `
-                    <img src="${t.cover}" alt="${escapeHtml(t.title)}" ${t.id ? `data-play-track="${escapeHtml(t.id)}"` : ''} class="w-20 h-20 rounded-2xl object-cover border border-white/15 shadow-lg ${t.id ? 'hover:scale-105 transition-transform cursor-pointer' : 'opacity-80'}" />
+                <div class="hidden sm:grid grid-cols-2 gap-3 shrink-0 w-44 p-2 rounded-[26px] bg-black/15 border border-white/10">
+                  ${(featured.length > 0 ? featured : GENERATED_COVERS.map((c, i) => ({ cover: c, title: 'Add Music', id: '' }))).slice(0, 4).map((t, idx) => `
+                    <img src="${t.cover}" alt="${escapeHtml(t.title)}" ${t.id ? `data-play-track="${escapeHtml(t.id)}"` : ''} class="w-full aspect-square rounded-2xl object-cover border border-white/15 shadow-lg ${t.id ? 'hover:scale-105 transition-transform cursor-pointer' : 'opacity-80'} ${idx === 1 || idx === 2 ? 'translate-y-0.5' : ''}" />
                   `).join('')}
                 </div>
               </div>
@@ -7052,6 +7182,7 @@
         if (!q) return [];
         const tokens = q.split(/\s+/).filter(Boolean);
         return APP_SEARCH_FEATURES
+          .filter(f => f.id !== 'lock_app' || state.isPermanentAdmin)
           .map(f => {
             const title = f.title.toLowerCase();
             const desc = f.desc.toLowerCase();
@@ -7242,7 +7373,7 @@
             enterSelectionMode();
             break;
           case 'lock_app':
-            clearLoungeSession('locked');
+            if (state.isPermanentAdmin) clearLoungeSession('adminlock');
             break;
         }
       }
@@ -8982,7 +9113,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v98 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v99 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -8990,16 +9121,21 @@
               </button>
             </div>
 
-            <div class="flex items-center justify-between p-3.5 rounded-2xl surface-elevated">
-              <div>
-                <div class="text-sm font-semibold">Private Lounge Lock</div>
-                <div class="text-xs text-slate-400">Return to the password welcome screen</div>
+            ${state.isPermanentAdmin ? `
+              <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated border border-amber-500/25">
+                <div>
+                  <div class="text-sm font-semibold flex items-center gap-1.5">
+                    <span>Admin Lock Screen</span>
+                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35">ADMIN</span>
+                  </div>
+                  <div class="text-xs text-slate-400">ID #1 Sagar Khatri &bull; Requires Admin password to re-enter</div>
+                </div>
+                <button id="settingsLockAppBtn" type="button" class="px-4 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-600 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
+                  <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                  <span>Back to Lock</span>
+                </button>
               </div>
-              <button id="settingsLockAppBtn" type="button" class="px-4 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-600 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
-                <i data-lucide="lock" class="w-3.5 h-3.5"></i>
-                <span>Lock App</span>
-              </button>
-            </div>
+            ` : ''}
 
             ${state.isPermanentAdmin ? (() => {
               const cloudLimitBytes = 1024 * 1024 * 1024; // Supabase free tier: 1 GB
@@ -9206,7 +9342,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=98_' + Date.now().toString(36));
+              location.replace('./player?_u=99_' + Date.now().toString(36));
             }
           });
         }
@@ -9313,9 +9449,9 @@
               if (span) span.innerHTML = `Status: <strong class="text-rose-400">Could not check backup status</strong>`;
             });
         }
-        if (settingsLockAppBtn) {
+        if (settingsLockAppBtn && state.isPermanentAdmin) {
           settingsLockAppBtn.addEventListener('click', () => {
-            clearLoungeSession('locked');
+            clearLoungeSession('adminlock');
           });
         }
 
@@ -9838,12 +9974,12 @@
         setInterval(() => {
           if (!document.hidden && navigator.onLine) runSelfHealCycle(false);
         }, 45000);
-        // Continuous Background Download Push loop: keeps nudging device whenever songs wait to cache offline
+        // Continuous Background Auto-Push loop: automatically pushes device whenever songs wait to cache offline
         setInterval(() => {
           if (state.autoOfflineSave && navigator.onLine && !isCachingOffline && !isSyncingCloud) {
             pushDeviceAutoDownloads(false);
           }
-        }, 20000);
+        }, 15000);
         const onResumeCheckBg = () => {
           syncAgentAuthToSw();
           try {
@@ -10233,7 +10369,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=98_' + Date.now().toString(36));
+              location.replace('./player?_u=99_' + Date.now().toString(36));
             }
             return;
           }
@@ -10661,9 +10797,10 @@
         clearTimeout(splashGuard);
         setTimeout(hideSplash, 260);
 
-        // Sync shared cloud library & activate Background Download Push Agent
+        // Sync shared cloud library & activate Background Auto-Push Agent
         bindSwBgDownloadListeners();
         syncAgentAuthToSw();
+        installAutoBgFetchGestureUpgrader();
         reattachActiveBgFetchOnBoot().catch(() => {});
         try {
           if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
@@ -10672,6 +10809,7 @@
           }
         } catch {}
         registerBgPushSchedules();
+        setTimeout(() => { pushDeviceAutoDownloads(false); }, 1800);
         if (isCloudConfigured()) {
           syncSharedLibrary(false).catch(() => {});
         }
@@ -10858,6 +10996,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=98"></script>
+  <script src="./update-overlay.js?v=99"></script>
 </body>
 </html>

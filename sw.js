@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v98';
+const CACHE_NAME = 'lumen-music-shell-v99';
 const CRITICAL_ASSETS = [
   './',
   './player',
@@ -715,6 +715,7 @@ self.addEventListener('message', (event) => {
         type: 'BG_DL_STATUS',
         running: bgRunning,
         activeBgFetch,
+        agentRunning: Boolean(bgRunning || activeBgFetch),
         pendingCount: Array.isArray(queue) ? queue.length : 0,
         lastBeatAt: bgLastBeatAt,
         done: bgDoneCount,
