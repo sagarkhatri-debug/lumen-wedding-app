@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '84';
+  var APP_VERSION = '85';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
   var RELOAD_VER_KEY = 'lumen_sw_reloaded_ver';

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v84';
+const CACHE_NAME = 'lumen-music-shell-v85';
 const CRITICAL_ASSETS = [
   './',
   './player',
@@ -60,12 +60,50 @@ self.addEventListener('message', (event) => {
   }
 });
 
+function storeSharedPayload(payload) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('lumen_share_inbox_v1', 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('pending')) {
+        db.createObjectStore('pending');
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction('pending', 'readwrite');
+      tx.objectStore('pending').put(payload, 'latest');
+      tx.oncomplete = () => { try { db.close(); } catch {} resolve(); };
+      tx.onerror = () => { try { db.close(); } catch {} reject(tx.error); };
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
 // Network-first (no-store) with 3.5s fallback to cache for HTML, routes (/ & /player),
 // update-overlay.js, and manifest so every phone & installed PWA always receives updates immediately.
+// Also intercepts Android Web Share Target POST (/player?share-target=1) from VidMate, Snaptube, etc.
 // Never cache cross-origin audio/API requests (e.g., Supabase Storage / Backblaze B2).
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
+  if (reqUrl.origin === self.location.origin && event.request.method === 'POST' && reqUrl.searchParams.has('share-target')) {
+    event.respondWith((async () => {
+      try {
+        const formData = await event.request.formData();
+        const files = formData.getAll('media').filter((f) => f && typeof f.size === 'number' && f.size > 0).slice(0, 25);
+        const title = String(formData.get('title') || '').trim();
+        const text = String(formData.get('text') || '').trim();
+        const url = String(formData.get('url') || '').trim();
+        await storeSharedPayload({ files, title, text, url, receivedAt: Date.now() });
+      } catch (err) {
+        console.warn('Share target save failed:', err);
+      }
+      return Response.redirect('./player?shared=1', 303);
+    })());
+    return;
+  }
+
+  if (event.request.method !== 'GET') return;
   if (reqUrl.origin !== self.location.origin) return;
 
   const p = reqUrl.pathname;

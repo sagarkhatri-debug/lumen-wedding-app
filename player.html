@@ -53,7 +53,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=84" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=85" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -1128,10 +1128,14 @@
       </div>
 
       <!-- Primary + Add Songs CTA -->
-      <div class="px-4 pb-4">
+      <div class="px-4 pb-4 space-y-2">
         <button id="sidebarAddSongsBtn" class="w-full lumen-btn-primary rounded-2xl py-3 px-4 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer">
           <i data-lucide="plus-circle" class="w-4 h-4"></i>
           <span>Add Songs</span>
+        </button>
+        <button id="sidebarShareHelperBtn" type="button" class="w-full surface-elevated hover:border-cyan-400/50 rounded-2xl py-2 px-3.5 font-semibold text-xs flex items-center justify-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all">
+          <i data-lucide="share-2" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span>Share from VidMate / Apps</span>
         </button>
       </div>
 
@@ -2244,7 +2248,8 @@
                 coverDataUrl: track.cover,
                 audioBlob: result.file,
                 addedAt: track.addedAt || Date.now(),
-                uploadedBy: track.uploadedBy || getVisitorName()
+                uploadedBy: track.uploadedBy || getVisitorName(),
+                uploadSource: track.uploadSource || 'Device Upload'
               };
 
               const cloudPaths = await uploadSharedTrack(result.file, newRecord, true);
@@ -2349,6 +2354,7 @@
           mimeType,
           addedAt: record.addedAt,
           uploadedBy: record.uploadedBy || getVisitorName(),
+          source: record.uploadSource || 'Device Upload',
           storage: init.storage || 'supabase'
         };
         let committed = null;
@@ -2410,6 +2416,7 @@
             mimeType: metadata.mimeType || 'audio/mpeg',
             addedAt: metadata.addedAt || Date.now(),
             uploadedBy: metadata.uploadedBy || '',
+            uploadSource: metadata.source || '',
             storageProvider: metadata.storage || 'supabase',
             license: 'Shared Cloud Audio (Private)',
             cloudPath: metadata.audioPath,
@@ -2505,23 +2512,40 @@
         saveSeenCloudIds(seen);
 
         if (newOnes.length === 0) return;
+        const isAdm = Boolean(state.isPermanentAdmin);
         const uploaders = Array.from(new Set(newOnes.map(t => (t.uploadedBy || '').trim()).filter(Boolean)));
+        const sources = Array.from(new Set(newOnes.map(t => (t.uploadSource || '').trim()).filter(Boolean)));
+        let notifyTitle = 'New Song Added';
+        let notifyMsg = '';
         if (newOnes.length === 1) {
-          const who = (newOnes[0].uploadedBy || '').trim();
-          showToast(who ? `${who} uploaded song: "${newOnes[0].title}"` : `New song uploaded: "${newOnes[0].title}"`, 'success', 5500);
+          const t0 = newOnes[0];
+          const who = (t0.uploadedBy || '').trim();
+          const src = (t0.uploadSource || '').trim();
+          if (isAdm) {
+            notifyMsg = `${who || 'A user'} added "${t0.title}"${src ? ` (from ${src})` : ''}`;
+          } else {
+            notifyMsg = who ? `${who} uploaded song: "${t0.title}"` : `New song uploaded: "${t0.title}"`;
+          }
+          showToast(notifyMsg, 'success', isAdm ? 7000 : 5500);
         } else if (newOnes.length <= 3) {
           const names = newOnes.map(t => `"${t.title}"`).join(', ');
-          if (uploaders.length === 1) {
-            showToast(`${uploaders[0]} uploaded songs: ${names}`, 'success', 5500);
-          } else {
-            showToast(`New songs uploaded: ${names}`, 'success', 5500);
-          }
+          const srcPart = (isAdm && sources.length === 1) ? ` (from ${sources[0]})` : '';
+          notifyMsg = uploaders.length === 1
+            ? `${uploaders[0]} uploaded: ${names}${srcPart}`
+            : `New songs uploaded: ${names}${srcPart}`;
+          showToast(notifyMsg, 'success', isAdm ? 7000 : 5500);
         } else {
-          if (uploaders.length === 1) {
-            showToast(`${uploaders[0]} uploaded ${newOnes.length} new songs! ("${newOnes[0].title}", "${newOnes[1].title}" & more)`, 'success', 6000);
-          } else {
-            showToast(`${newOnes.length} new songs uploaded! ("${newOnes[0].title}", "${newOnes[1].title}" & more)`, 'success', 6000);
-          }
+          const srcPart = (isAdm && sources.length === 1) ? ` (from ${sources[0]})` : '';
+          notifyMsg = uploaders.length === 1
+            ? `${uploaders[0]} uploaded ${newOnes.length} songs${srcPart}! ("${newOnes[0].title}", "${newOnes[1].title}" & more)`
+            : `${newOnes.length} new songs uploaded${srcPart}! ("${newOnes[0].title}", "${newOnes[1].title}" & more)`;
+          showToast(notifyMsg, 'success', isAdm ? 7500 : 6000);
+        }
+        // Admin native phone/desktop pop-up notification when permitted
+        if (isAdm && notifyMsg && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try {
+            showBgDownloadNotification(notifyTitle, notifyMsg, true);
+          } catch {}
         }
       }
 
@@ -4767,7 +4791,8 @@
                 coverDataUrl: track.cover,
                 audioBlob: result.file,
                 addedAt: track.addedAt || Date.now(),
-                uploadedBy: track.uploadedBy || getVisitorName()
+                uploadedBy: track.uploadedBy || getVisitorName(),
+                uploadSource: track.uploadSource || 'Device Upload'
               };
 
               const cloudPaths = await uploadSharedTrack(result.file, newRecord, true);
@@ -4859,7 +4884,7 @@
         }
       }
 
-      async function handleAudioFileImport(fileList, attachToTrackId = null) {
+      async function handleAudioFileImport(fileList, attachToTrackId = null, sourceLabel = '') {
         const files = Array.from(fileList || []);
         if (files.length === 0) return;
 
@@ -4988,6 +5013,7 @@
               objUrl = URL.createObjectURL(uploadFile);
               const duration = await readAudioDuration(objUrl);
 
+              const autoSource = sourceLabel || detectUploadSourceFromMeta(file.name, '', '');
               const record = {
                 id,
                 title: meta.title,
@@ -5000,7 +5026,8 @@
                 coverDataUrl: cover,
                 audioBlob: uploadFile,
                 addedAt: Date.now(),
-                uploadedBy: getVisitorName()
+                uploadedBy: getVisitorName(),
+                uploadSource: autoSource
               };
 
               let cloudPaths = null;
@@ -5033,6 +5060,7 @@
                 sourceType: cloudPaths ? 'cloud' : 'local',
                 addedAt: record.addedAt,
                 uploadedBy: record.uploadedBy || '',
+                uploadSource: record.uploadSource || '',
                 cloudPath: record.cloudPath || null,
                 metadataPath: record.metadataPath || null,
                 signedUrl: cloudPaths ? cloudPaths.signedUrl : null,
@@ -6210,6 +6238,10 @@
                     <button id="heroAddSongsBtn" class="lumen-btn-primary px-6 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer">
                       <i data-lucide="upload-cloud" class="w-4 h-4"></i>
                       <span>+ Add Your Songs</span>
+                    </button>
+                    <button type="button" data-open-share-helper class="surface-elevated hover:border-cyan-400/50 px-5 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer transition-all">
+                      <i data-lucide="share-2" class="w-4 h-4 text-cyan-400"></i>
+                      <span>Share / VidMate</span>
                     </button>
                     ${localTracks.length > 0 ? `
                       <button id="heroPlayAllBtn" class="surface-elevated hover:border-violet-500/40 px-5 py-3 rounded-full text-sm font-semibold flex items-center gap-2 cursor-pointer transition-all">
@@ -8304,7 +8336,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v84 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v85 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -8408,6 +8440,45 @@
                     <span id="settingsCompressSub">New songs upload fast &amp; optimize silently in background.</span>
                   </div>
                 </div>
+
+                ${(() => {
+                  const recent = [...sharedTracks].sort((a, b) => (Number(b.addedAt) || 0) - (Number(a.addedAt) || 0)).slice(0, 15);
+                  return `
+                    <div class="p-4 rounded-2xl surface-elevated space-y-2.5 border border-white/10">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                          <i data-lucide="activity" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                          <span class="truncate">Recent Upload Activity</span>
+                          <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
+                        </div>
+                        <span class="text-[10px] font-semibold text-slate-400 shrink-0">${recent.length} latest</span>
+                      </div>
+                      ${recent.length === 0 ? `<div class="text-[11px] text-slate-400">No uploads yet.</div>` : `
+                        <div class="space-y-1.5 max-h-56 overflow-y-auto pr-1 modal-slider">
+                          ${recent.map(t => {
+                            const who = (t.uploadedBy || '').trim() || 'Earlier upload';
+                            const src = (t.uploadSource || '').trim() || 'Device Upload';
+                            const mins = Math.max(0, Math.floor((Date.now() - (Number(t.addedAt) || Date.now())) / 60000));
+                            const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins}m ago` : mins < 1440 ? `${Math.floor(mins / 60)}h ago` : `${Math.floor(mins / 1440)}d ago`;
+                            return `
+                              <div class="p-2.5 rounded-xl bg-black/15 border border-white/8 flex items-center justify-between gap-2 text-[11px]">
+                                <div class="min-w-0 flex-1">
+                                  <div class="font-semibold text-[var(--text-primary)] truncate">${escapeHtml(t.title)}</div>
+                                  <div class="text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                                    <span class="text-cyan-500 dark:text-cyan-300 font-semibold">${escapeHtml(who)}</span>
+                                    <span>&bull;</span>
+                                    <span class="px-1.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-400/30 text-violet-600 dark:text-violet-300 text-[9.5px] font-bold">${escapeHtml(src)}</span>
+                                  </div>
+                                </div>
+                                <span class="text-[10px] text-slate-500 shrink-0 tabular-nums">${ago}</span>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      `}
+                    </div>
+                  `;
+                })()}
               `;
             })() : ''}
 
@@ -8485,7 +8556,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=84_' + Date.now().toString(36));
+              location.replace('./player?_u=85_' + Date.now().toString(36));
             }
           });
         }
@@ -9130,7 +9201,172 @@
 
         // Add Songs triggers
         const triggerAddSongs = () => document.getElementById('audioFileInput').click();
+        function detectUploadSourceFromMeta(fileName = '', sharedText = '', sharedUrl = '') {
+          const hay = `${fileName} ${sharedText} ${sharedUrl}`.toLowerCase();
+          if (hay.includes('vidmate')) return 'VidMate';
+          if (hay.includes('snaptube')) return 'Snaptube';
+          if (hay.includes('y2mate')) return 'Y2Mate';
+          if (hay.includes('ytmp3')) return 'YTMP3';
+          if (hay.includes('savefrom')) return 'SaveFrom';
+          if (hay.includes('whatsapp') || /\b(aud|ptt)-\d{8}-wa\d+/i.test(fileName)) return 'WhatsApp';
+          if (hay.includes('telegram')) return 'Telegram';
+          if (hay.includes('youtube') || hay.includes('youtu.be')) return 'YouTube';
+          if (hay.includes('instagram') || hay.includes('igcdn')) return 'Instagram';
+          if (hay.includes('tiktok')) return 'TikTok';
+          if (hay.includes('soundcloud')) return 'SoundCloud';
+          if (hay.includes('snapchat')) return 'Snapchat';
+          if (sharedText || sharedUrl) return 'Shared App';
+          return 'Device Upload';
+        }
+
+        function readPendingSharedPayload() {
+          return new Promise((resolve) => {
+            if (!('indexedDB' in window)) return resolve(null);
+            let req;
+            try { req = indexedDB.open('lumen_share_inbox_v1', 1); } catch { return resolve(null); }
+            req.onupgradeneeded = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains('pending')) db.createObjectStore('pending');
+            };
+            req.onsuccess = () => {
+              const db = req.result;
+              try {
+                const tx = db.transaction('pending', 'readwrite');
+                const store = tx.objectStore('pending');
+                const getReq = store.get('latest');
+                getReq.onsuccess = () => {
+                  const val = getReq.result || null;
+                  if (val) {
+                    try { store.delete('latest'); } catch {}
+                  }
+                  tx.oncomplete = () => { try { db.close(); } catch {} resolve(val); };
+                };
+                getReq.onerror = () => { try { db.close(); } catch {} resolve(null); };
+              } catch { try { db.close(); } catch {} resolve(null); }
+            };
+            req.onerror = () => resolve(null);
+          });
+        }
+
+        async function consumePendingSharedFiles() {
+          try {
+            const u = new URL(location.href);
+            const hasSharedFlag = u.searchParams.has('shared');
+            if (hasSharedFlag) {
+              u.searchParams.delete('shared');
+              history.replaceState(null, '', u.pathname + u.search + u.hash);
+            }
+            const payload = await readPendingSharedPayload();
+            if (!payload) return;
+            if (payload.receivedAt && (Date.now() - Number(payload.receivedAt)) > 15 * 60 * 1000) return;
+            const files = Array.isArray(payload.files) ? payload.files.filter(f => f && f.size > 0) : [];
+            const titleTxt = String(payload.title || '').trim();
+            const bodyTxt = String(payload.text || '').trim();
+            const urlTxt = String(payload.url || '').trim();
+            if (files.length > 0) {
+              const src = detectUploadSourceFromMeta(files[0].name || '', `${titleTxt} ${bodyTxt}`, urlTxt);
+              showToast(`Received ${files.length} song${files.length === 1 ? '' : 's'} from ${src}! Uploading to cloud...`, 'success', 4800);
+              await handleAudioFileImport(files, null, src);
+              return;
+            }
+            if (titleTxt || bodyTxt || urlTxt) {
+              openShareHelperModal(titleTxt || bodyTxt, urlTxt);
+            }
+          } catch (err) {
+            console.warn('Could not process shared inbox:', err);
+          }
+        }
+
+        function openShareHelperModal(prefillText = '', prefillUrl = '') {
+          const sources = ['VidMate', 'Snaptube', 'WhatsApp', 'YouTube', 'Instagram', 'TikTok', 'Device Upload'];
+          const detectedDefault = detectUploadSourceFromMeta('', prefillText, prefillUrl);
+          let selectedSource = sources.includes(detectedDefault) ? detectedDefault : 'VidMate';
+          const copyText = [prefillText, prefillUrl].filter(Boolean).join(' ').trim();
+
+          openModal(`
+            <div class="flex items-start justify-between gap-2 mb-4">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/25 to-violet-500/25 border border-cyan-400/40 text-cyan-400 flex items-center justify-center shrink-0">
+                  <i data-lucide="share-2" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                  <h3 class="text-sm sm:text-base font-bold leading-tight">Share from VidMate &amp; Apps</h3>
+                  <p class="text-[11px] text-slate-400 mt-0.5">Free forever &bull; Auto-uploads &amp; compresses to cloud</p>
+                </div>
+              </div>
+              <button data-close-modal type="button" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="space-y-3">
+              ${copyText ? `
+                <div class="p-3 rounded-2xl surface-elevated border border-cyan-400/35 space-y-2">
+                  <div class="text-[11px] text-cyan-600 dark:text-cyan-300 font-bold">Shared song / link received:</div>
+                  <div class="text-xs text-[var(--text-primary)] break-all leading-relaxed">${escapeHtml(copyText)}</div>
+                  <button id="shareHelperCopyBtn" type="button" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Copy Song Name / Link</span>
+                  </button>
+                </div>
+              ` : ''}
+
+              <div class="p-3.5 rounded-2xl surface-elevated border border-white/10 space-y-2 text-xs leading-relaxed">
+                <div class="font-bold text-[var(--text-primary)]">Super Easy 2-Step Way (Zero PC / Free):</div>
+                <div class="flex items-start gap-2.5">
+                  <span class="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-400 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+                  <span class="text-slate-300">Download the song MP3 in <strong>VidMate</strong>, <strong>Snaptube</strong>, <strong>WhatsApp</strong>, or any downloader on your phone.</span>
+                </div>
+                <div class="flex items-start gap-2.5">
+                  <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
+                  <span class="text-slate-300">Tap <strong>Share &rarr; LUMEN MUSIC</strong> (or tap Upload below). It auto-uploads, compresses &amp; notifies Admin with your name &amp; app source!</span>
+                </div>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 px-1">Where did you download this song? (tags Admin log)</div>
+                <div class="flex flex-wrap gap-1.5" id="shareSourceChips">
+                  ${sources.map(s => `
+                    <button type="button" data-pick-upload-source="${escapeHtml(s)}" class="px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-all ${s === selectedSource ? 'bg-cyan-500/20 border-cyan-400 text-cyan-600 dark:text-cyan-200' : 'surface-elevated border-white/10 text-slate-400 hover:border-cyan-400/40'}">${escapeHtml(s)}</button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <input id="shareHelperFileInput" type="file" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.mp4,.mov,.mkv" multiple class="hidden" />
+              <button id="shareHelperUploadBtn" type="button" class="lumen-btn-primary w-full py-3 min-h-[46px] rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer">
+                <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                <span>Pick Downloaded Song &amp; Upload</span>
+              </button>
+              <div class="text-[10.5px] text-slate-500 text-center leading-snug px-1">
+                Tip: If LUMEN MUSIC doesn't show in your phone's Share menu yet, reinstall / re-add the app from Chrome once.
+              </div>
+            </div>
+          `);
+
+          document.getElementById('shareHelperCopyBtn')?.addEventListener('click', async () => {
+            const ok = await copyTextToClipboard(copyText);
+            showToast(ok ? 'Copied! Paste into VidMate / downloader.' : 'Could not auto-copy.', ok ? 'success' : 'warning', 2800);
+          });
+
+          document.querySelectorAll('[data-pick-upload-source]').forEach((chip) => {
+            chip.addEventListener('click', () => {
+              selectedSource = chip.getAttribute('data-pick-upload-source') || 'Device Upload';
+              document.querySelectorAll('[data-pick-upload-source]').forEach((c) => {
+                const active = c.getAttribute('data-pick-upload-source') === selectedSource;
+                c.className = `px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-all ${active ? 'bg-cyan-500/20 border-cyan-400 text-cyan-600 dark:text-cyan-200' : 'surface-elevated border-white/10 text-slate-400 hover:border-cyan-400/40'}`;
+              });
+            });
+          });
+
+          const hInput = document.getElementById('shareHelperFileInput');
+          document.getElementById('shareHelperUploadBtn')?.addEventListener('click', () => hInput?.click());
+          hInput?.addEventListener('change', async (e) => {
+            const files = e.target.files;
+            if (files && files.length > 0) {
+              closeModal();
+              await handleAudioFileImport(files, null, selectedSource);
+            }
+          });
+        }
+
         document.getElementById('sidebarAddSongsBtn').addEventListener('click', triggerAddSongs);
+        document.getElementById('sidebarShareHelperBtn')?.addEventListener('click', () => openShareHelperModal());
         document.getElementById('topAddSongsBtn').addEventListener('click', triggerAddSongs);
 
         document.getElementById('audioFileInput').addEventListener('change', (e) => {
@@ -9276,6 +9512,10 @@
           }
           if (e.target.closest('[data-find-duplicates]')) {
             openDuplicateSongsModal(null);
+            return;
+          }
+          if (e.target.closest('[data-open-share-helper]')) {
+            openShareHelperModal();
             return;
           }
           if (e.target.closest('[data-enter-select]')) {
@@ -9686,6 +9926,8 @@
         if (isCloudConfigured()) {
           syncSharedLibrary(false).catch(() => {});
         }
+        // Check if a song was shared directly from VidMate / Snaptube / WhatsApp via Android Share Target
+        setTimeout(() => { consumePendingSharedFiles(); }, 350);
       }
 
       if (document.readyState === 'loading') {
@@ -9867,6 +10109,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=84"></script>
+  <script src="./update-overlay.js?v=85"></script>
 </body>
 </html>
