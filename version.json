@@ -1,8 +1,13 @@
 {
-  "version": "93",
-  "minVersion": "93",
-  "updatedAt": "2026-12-25T11:17:00+05:00",
+  "version": "94",
+  "minVersion": "94",
+  "updatedAt": "2026-12-25T11:17:30+05:00",
   "changelog": [
+    {
+      "version": 94,
+      "title": "Update Gate Live Test",
+      "note": "Verification release (v94) to confirm the mandatory Update Available screen appears on every device."
+    },
     {
       "version": 93,
       "title": "Guaranteed Update Gate",
