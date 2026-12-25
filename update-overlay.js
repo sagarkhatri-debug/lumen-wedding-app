@@ -8,7 +8,7 @@
   var SESSION_EXP_KEY = 'lumen_lounge_exp';
   var MIN_SHOW_MS = 1400;
   var MAX_WAIT_MS = 32000;
-  var COOLDOWN_MS = 60000;
+  var COOLDOWN_MS = 15000;
 
   var isShowing = false;
   var isFinishing = false;
@@ -255,8 +255,13 @@
 
     setTimeout(function () {
       if (window.__lumenLockingOut) return;
-      var target = unlocked ? './player.html' : './index.html';
-      location.replace(target);
+      var onPlayer = /\/player(\.html)?$/i.test(location.pathname);
+      var onIndex = location.pathname === '/' || /\/index\.html$/i.test(location.pathname);
+      if ((unlocked && onPlayer) || (!unlocked && onIndex)) {
+        location.reload();
+      } else {
+        location.replace(unlocked ? './player' : './');
+      }
     }, waitMore);
   }
 
@@ -327,8 +332,18 @@
               navigator.onLine &&
               !window.__lumenLockingOut &&
               !isInPostUpdateCooldown() &&
-              (Date.now() - lastHiddenAt) > 45000
+              (Date.now() - lastHiddenAt) > 10000
             ) {
+              reg.update().catch(function () {});
+            }
+          });
+          window.addEventListener('pageshow', function () {
+            if (navigator.onLine && !window.__lumenLockingOut && !isInPostUpdateCooldown()) {
+              reg.update().catch(function () {});
+            }
+          });
+          window.addEventListener('online', function () {
+            if (!window.__lumenLockingOut && !isInPostUpdateCooldown()) {
               reg.update().catch(function () {});
             }
           });

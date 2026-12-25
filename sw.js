@@ -1,10 +1,11 @@
-const CACHE_NAME = 'lumen-music-shell-v79';
-const SHELL_ASSETS = [
+const CACHE_NAME = 'lumen-music-shell-v80';
+const CRITICAL_ASSETS = [
   './',
-  './index.html',
-  './player.html',
+  './player',
   './update-overlay.js',
-  './manifest.webmanifest',
+  './manifest.webmanifest'
+];
+const STATIC_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -19,20 +20,29 @@ const SHELL_ASSETS = [
   './vendor/lame.min.js'
 ];
 
+async function cacheFreshUrl(cache, url) {
+  const resp = await fetch(new Request(url, { cache: 'reload', redirect: 'follow' }));
+  if (resp && resp.status === 200 && resp.type === 'basic') {
+    await cache.put(url, resp.clone());
+  }
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS))
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // Always bypass HTTP cache for critical app shell files so every phone gets the latest update
+    await Promise.allSettled(CRITICAL_ASSETS.map((url) => cacheFreshUrl(cache, url)));
+    await Promise.allSettled(STATIC_ASSETS.map((url) => cache.add(url)));
+  })());
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('message', (event) => {
@@ -46,18 +56,22 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Network-first with a 3.5s timeout for HTML/navigation/manifest so slow mobile
-// networks still open immediately from cache while refreshing in the background.
-// Never cache cross-origin audio/API requests (e.g., Supabase Storage).
+// Network-first (no-store) with 3.5s fallback to cache for HTML, routes (/ & /player),
+// update-overlay.js, and manifest so every phone & installed PWA always receives updates immediately.
+// Never cache cross-origin audio/API requests (e.g., Supabase Storage / Backblaze B2).
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
+  const p = reqUrl.pathname;
   const isFreshRequest = event.request.mode === 'navigate' ||
-    reqUrl.pathname.endsWith('/') ||
-    reqUrl.pathname.endsWith('.html') ||
-    reqUrl.pathname.endsWith('.webmanifest');
+    p === '/' ||
+    p === '/player' ||
+    p.endsWith('/') ||
+    p.endsWith('.html') ||
+    p.endsWith('/update-overlay.js') ||
+    p.endsWith('.webmanifest');
 
   if (isFreshRequest) {
     event.respondWith(
@@ -70,21 +84,23 @@ self.addEventListener('fetch', (event) => {
         };
 
         const timer = setTimeout(() => {
-          caches.match(event.request).then((cached) => {
+          caches.match(event.request, { ignoreSearch: true }).then((cached) => {
             if (cached) finish(cached);
           });
         }, 3500);
 
-        fetch(event.request).then((resp) => {
+        fetch(new Request(event.request.url, { cache: 'no-store', redirect: 'follow' })).then((resp) => {
           clearTimeout(timer);
           if (resp && resp.status === 200 && resp.type === 'basic') {
             const clone = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
           }
           finish(resp);
         }).catch(() => {
           clearTimeout(timer);
-          caches.match(event.request).then((c) => finish(c || caches.match('./index.html')));
+          caches.match(event.request, { ignoreSearch: true }).then((c) =>
+            finish(c || caches.match('./player') || caches.match('./'))
+          );
         });
       })
     );
@@ -97,10 +113,10 @@ self.addEventListener('fetch', (event) => {
       return fetch(event.request).then((resp) => {
         if (resp && resp.status === 200 && resp.type === 'basic') {
           const clone = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
         }
         return resp;
-      }).catch(() => caches.match('./index.html'));
+      }).catch(() => caches.match('./'));
     })
   );
 });
@@ -112,7 +128,7 @@ self.addEventListener('notificationclick', (event) => {
       for (const client of clientsArr) {
         if ('focus' in client) return client.focus();
       }
-      if (self.clients.openWindow) return self.clients.openWindow('./player.html');
+      if (self.clients.openWindow) return self.clients.openWindow('./player');
     })
   );
 });

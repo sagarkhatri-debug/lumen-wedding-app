@@ -1,6 +1,22 @@
+/
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/index.html
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/player
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/player.html
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/update-overlay.js
+  Content-Type: application/javascript; charset=utf-8
+  Cache-Control: no-cache, no-store, must-revalidate
+
 /manifest.webmanifest
   Content-Type: application/manifest+json; charset=utf-8
-  Cache-Control: no-cache
+  Cache-Control: no-cache, no-store, must-revalidate
 
 /sw.js
   Content-Type: application/javascript; charset=utf-8
