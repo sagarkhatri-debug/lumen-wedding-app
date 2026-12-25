@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v99';
+const CACHE_NAME = 'lumen-music-shell-v100';
 const CRITICAL_ASSETS = [
   './',
   './player',
@@ -20,7 +20,9 @@ const STATIC_ASSETS = [
   './vendor/lame.min.js'
 ];
 
-const DL_NOTIF_TAG = 'lumen-bg-dl-agent';
+// Single unified notification tag across the entire app (never 2 download notification bars)
+const DL_NOTIF_TAG = 'lumen-offline-sync';
+const LEGACY_DL_TAG = 'lumen-bg-dl-agent';
 const ADMIN_NOTIF_TAG = 'lumen-admin-upload';
 const SYNC_TAG = 'lumen-bg-push-agent';
 
@@ -57,6 +59,7 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
     await self.clients.claim();
+    await cleanupLegacyNotifsAndFetches();
     try {
       const q = await loadBgQueue();
       if (q.length > 0) await scheduleBgPushSync();
@@ -65,13 +68,14 @@ self.addEventListener('activate', (event) => {
 });
 
 // =========================================================================
-// BACKGROUND DOWNLOAD PUSH AGENT (OS BackgroundFetch + SW Sync + Notifications)
+// SILENT BACKGROUND AUTO-DOWNLOAD & PUSH AGENT (1 Unified Notification Bar)
 // =========================================================================
 let bgRunning = false;
 let bgCancel = false;
 let bgLastBeatAt = 0;
 let bgTotalCount = 0;
 let bgDoneCount = 0;
+let bgRetryTimer = null;
 
 function openMainMusicDB() {
   return new Promise((resolve, reject) => {
@@ -173,6 +177,15 @@ async function loadBgQueue() {
   return Array.isArray(res) ? res : [];
 }
 
+async function mergeIntoBgQueue(newTracks) {
+  if (!Array.isArray(newTracks) || newTracks.length === 0) return;
+  const cur = await loadBgQueue();
+  const byId = new Map();
+  for (const t of cur) if (t && t.id) byId.set(t.id, t);
+  for (const t of newTracks) if (t && t.id) byId.set(t.id, t);
+  await saveBgQueue(Array.from(byId.values()));
+}
+
 async function postToClients(msg) {
   try {
     const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -197,47 +210,45 @@ function makeProgressBar(pct) {
   return '█'.repeat(filled) + '░'.repeat(totalBlocks - filled) + ` ${clamped}%`;
 }
 
-async function hasActiveNativeBgFetch() {
+async function cleanupLegacyNotifsAndFetches() {
   try {
-    if (!self.registration || !self.registration.backgroundFetch) return false;
-    const ids = await self.registration.backgroundFetch.getIds();
-    return Array.isArray(ids) && ids.some((id) => id.indexOf('lumen-bg-fetch-') === 0);
-  } catch {
-    return false;
-  }
+    if (self.registration && self.registration.getNotifications) {
+      const legacy = await self.registration.getNotifications({ tag: LEGACY_DL_TAG });
+      for (const n of legacy) n.close();
+    }
+  } catch {}
+  try {
+    if (self.registration && self.registration.backgroundFetch) {
+      const ids = await self.registration.backgroundFetch.getIds();
+      for (const id of ids) {
+        if (id.indexOf('lumen-bg-fetch-') === 0) {
+          const bf = await self.registration.backgroundFetch.get(id);
+          if (bf && typeof bf.abort === 'function') bf.abort().catch(() => {});
+          await bgQDelete('bgfetch_' + id);
+        }
+      }
+    }
+  } catch {}
 }
 
-// Unified Notification Controller (owned exclusively by SW Agent)
-async function showAgentDlNotif(title, body, opts = {}) {
+// Single unified notification controller (tag: 'lumen-offline-sync' ONLY — never 2 bars)
+async function showAgentDlNotif(title, body, final = false) {
   try {
     if (!self.registration || !self.registration.showNotification) return;
     if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') return;
-    if (!opts.force && (await hasActiveNativeBgFetch())) return; // OS BackgroundFetch renders its own native bar
-
-    const final = Boolean(opts.final);
-    const withActions = opts.withActions !== false;
-    const payload = {
+    try {
+      const legacy = await self.registration.getNotifications({ tag: LEGACY_DL_TAG });
+      for (const n of legacy) n.close();
+    } catch {}
+    await self.registration.showNotification(title, {
       body,
       tag: DL_NOTIF_TAG,
       icon: './icons/icon-192.png',
       badge: './icons/icon-192.png',
       silent: !final,
-      renotify: Boolean(opts.renotify),
-      requireInteraction: Boolean(opts.requireInteraction),
+      renotify: false,
       data: { kind: 'bg-dl', ts: Date.now() }
-    };
-    if (withActions && !final) {
-      payload.actions = [
-        { action: 'push-now', title: 'Push Now' },
-        { action: 'open-app', title: 'Open Player' }
-      ];
-    }
-    try {
-      await self.registration.showNotification(title, payload);
-    } catch {
-      delete payload.actions;
-      await self.registration.showNotification(title, payload);
-    }
+    });
   } catch {}
 }
 
@@ -260,8 +271,12 @@ async function showAdminAlertNotif(title, body) {
 async function closeAgentDownloadNotifs() {
   try {
     if (!self.registration || !self.registration.getNotifications) return;
-    const list = await self.registration.getNotifications({ tag: DL_NOTIF_TAG });
-    for (const n of list) n.close();
+    const [dlList, legacyList] = await Promise.all([
+      self.registration.getNotifications({ tag: DL_NOTIF_TAG }),
+      self.registration.getNotifications({ tag: LEGACY_DL_TAG })
+    ]);
+    for (const n of dlList) n.close();
+    for (const n of legacyList) n.close();
   } catch {}
 }
 
@@ -279,22 +294,23 @@ async function bumpAgentStats(engine, statusText) {
     await bgQPut('agent_meta', {
       lastPushAt: Date.now(),
       pushCount: (Number(prev && prev.pushCount) || 0) + 1,
-      lastEngine: engine || (prev && prev.lastEngine) || 'sw-push',
+      lastEngine: engine || (prev && prev.lastEngine) || 'sw-auto',
       lastState: statusText || 'Active'
     });
   } catch {}
 }
 
-// Autonomously refresh signed read URL directly inside SW even if every tab is closed!
+// Autonomously refresh signed read URL directly inside SW without bothering user!
 async function autonomousResignUrl(tr, force = false) {
   if (!tr || !tr.cloudPath) return tr ? tr.signedUrl : null;
   const ageMs = Date.now() - (Number(tr.signedUrlAt) || 0);
-  if (!force && tr.signedUrl && /^https?:\/\//i.test(tr.signedUrl) && (!tr.signedUrlAt || ageMs < 2700000)) {
+  const stillLooksFresh = tr.signedUrl && /^https?:\/\//i.test(tr.signedUrl) && (!tr.signedUrlAt || ageMs < 12600000);
+  if (!force && stillLooksFresh) {
     return tr.signedUrl;
   }
   const auth = await bgQGet('auth', null);
   if (!auth || !auth.apiUrl || !auth.anonKey || !auth.token) {
-    return tr.signedUrl || null;
+    return force ? null : (tr.signedUrl || null);
   }
   try {
     const headers = {
@@ -314,7 +330,9 @@ async function autonomousResignUrl(tr, force = false) {
         storage: tr.storageProvider || 'supabase'
       })
     });
-    if (!resp.ok) return null;
+    if (!resp.ok) {
+      return force ? null : (tr.signedUrl || null);
+    }
     const data = await resp.json();
     if (data && data.ok && data.signedUrl) {
       tr.signedUrl = data.signedUrl;
@@ -322,7 +340,7 @@ async function autonomousResignUrl(tr, force = false) {
       return data.signedUrl;
     }
   } catch {}
-  return null;
+  return force ? null : (tr.signedUrl || null);
 }
 
 async function storeDownloadedBlob(musicDb, tr, blob) {
@@ -346,13 +364,17 @@ async function storeDownloadedBlob(musicDb, tr, blob) {
   return await bgDbPutTrack(musicDb, rec);
 }
 
-async function runBgDownloadBatch(rawTracks, trigger = 'client') {
-  if (bgRunning) return;
-  const incoming = Array.isArray(rawTracks) && rawTracks.length > 0 ? rawTracks : await loadBgQueue();
-  const tracks = (Array.isArray(incoming) ? incoming : [])
-    .filter((t) => t && t.id && (t.cloudPath || (t.signedUrl && /^https?:\/\//i.test(t.signedUrl))))
-    .sort((a, b) => (Number(a.size) || 2 * 1024 * 1024) - (Number(b.size) || 2 * 1024 * 1024));
-  if (tracks.length === 0) return;
+async function runBgDownloadBatch(rawTracks, trigger = 'auto') {
+  if (bgRunning) {
+    if (Array.isArray(rawTracks) && rawTracks.length > 0) {
+      await mergeIntoBgQueue(rawTracks);
+    }
+    return;
+  }
+  if (bgRetryTimer) {
+    clearTimeout(bgRetryTimer);
+    bgRetryTimer = null;
+  }
 
   bgRunning = true;
   bgCancel = false;
@@ -360,9 +382,18 @@ async function runBgDownloadBatch(rawTracks, trigger = 'client') {
   bgTotalCount = 0;
   bgDoneCount = 0;
   let musicDb = null;
+
   try {
-    await bumpAgentStats('sw-push', `Running (${trigger})`);
+    await cleanupLegacyNotifsAndFetches();
+    const initialList = Array.isArray(rawTracks) && rawTracks.length > 0 ? rawTracks : await loadBgQueue();
+    const tracks = (Array.isArray(initialList) ? initialList : [])
+      .filter((t) => t && t.id && (t.cloudPath || (t.signedUrl && /^https?:\/\//i.test(t.signedUrl))))
+      .sort((a, b) => (Number(a.size) || 2 * 1024 * 1024) - (Number(b.size) || 2 * 1024 * 1024));
+    if (tracks.length === 0) return;
+
+    await bumpAgentStats('sw-auto', `Pushing (${trigger})`);
     musicDb = await openMainMusicDB();
+
     const pending = [];
     for (const t of tracks) {
       if (!(await bgDbGetTrackExists(musicDb, t.id))) pending.push(t);
@@ -376,6 +407,7 @@ async function runBgDownloadBatch(rawTracks, trigger = 'client') {
 
     await saveBgQueue(pending);
     await scheduleBgPushSync();
+
     const total = pending.length;
     bgTotalCount = total;
     let remainingBytes = pending.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
@@ -388,10 +420,10 @@ async function runBgDownloadBatch(rawTracks, trigger = 'client') {
     const startedAt = Date.now();
     const completedIds = new Set();
     const authNeededIds = new Set();
-    const concurrency = 4;
+    const concurrency = 3;
 
     await showAgentDlNotif(
-      `LUMEN AGENT — Pushing Downloads (0/${total})`,
+      `LUMEN MUSIC — Saving Offline (0/${total})`,
       `${makeProgressBar(0)}\n${pending[0].title} • ${total} left • ${(remainingBytes / (1024 * 1024)).toFixed(1)} MB`
     );
 
@@ -399,44 +431,46 @@ async function runBgDownloadBatch(rawTracks, trigger = 'client') {
       if (bgCancel) return;
       const est = Math.max(0, Number(tr.size) || 2 * 1024 * 1024);
       let ok = false;
+      let forceRefreshNext = false;
+
       for (let attempt = 0; attempt < 3 && !bgCancel; attempt++) {
         const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ac ? setTimeout(() => ac.abort(), 25000) : null;
+        const timer = ac ? setTimeout(() => ac.abort(), 65000) : null;
         try {
-          let fetchUrl = await autonomousResignUrl(tr, attempt > 0);
+          const fetchUrl = await autonomousResignUrl(tr, forceRefreshNext);
+          forceRefreshNext = false;
           if (!fetchUrl) {
             authNeededIds.add(tr.id);
             break;
           }
-          let resp = await fetch(fetchUrl, ac ? { signal: ac.signal } : undefined);
+          const resp = await fetch(fetchUrl, ac ? { signal: ac.signal } : undefined);
           if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+            // Token expired — re-sign immediately cleanly and retry next iteration
+            forceRefreshNext = true;
             const fresh = await autonomousResignUrl(tr, true);
             if (!fresh) {
               authNeededIds.add(tr.id);
               break;
             }
-            resp = await fetch(fresh, ac ? { signal: ac.signal } : undefined);
-            if (!resp.ok) {
-              authNeededIds.add(tr.id);
-              break;
-            }
+            continue;
           }
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           const blob = await resp.blob();
-          if (!blob || blob.size <= 0) throw new Error('Empty audio');
+          if (!blob || blob.size < 256) throw new Error('Invalid/empty audio response');
           const wrote = await storeDownloadedBlob(musicDb, tr, blob);
-          if (!wrote) throw new Error('IndexedDB full');
+          if (!wrote) throw new Error('IndexedDB write failed');
           downloadedBytes += blob.size;
           saved++;
           completedIds.add(tr.id);
           ok = true;
           break;
         } catch {
-          if (attempt < 2) await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+          if (attempt < 2) await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
         } finally {
           if (timer) clearTimeout(timer);
         }
       }
+
       if (!ok) failed++;
       remainingBytes = Math.max(0, remainingBytes - est);
       done++;
@@ -448,12 +482,13 @@ async function runBgDownloadBatch(rawTracks, trigger = 'client') {
       const etaText = speedBps > 1000 ? formatSwEta(remainingBytes / speedBps) : '';
       const remCount = Math.max(0, total - done);
       const nowMs = Date.now();
-      if (done === total || (nowMs - lastNotifAt) >= 900) {
+
+      if (done === total || (nowMs - lastNotifAt) >= 1200) {
         lastNotifAt = nowMs;
         const pct = total > 0 ? Math.round((done / total) * 100) : 0;
         const leftMb = (remainingBytes / (1024 * 1024)).toFixed(1);
         await showAgentDlNotif(
-          `LUMEN AGENT — Downloading (${done}/${total})`,
+          `LUMEN MUSIC — Saving Offline (${done}/${total})`,
           `${makeProgressBar(pct)}\n${tr.title} • ${remCount} left • ${leftMb} MB${etaText ? ` • ${etaText}` : ''}`
         );
         if (remCount > 0) {
@@ -482,18 +517,19 @@ async function runBgDownloadBatch(rawTracks, trigger = 'client') {
     });
     await Promise.all(workers);
 
-    const leftover = pending.filter((item) => !completedIds.has(item.id));
+    // Preserve any newly queued items while removing completed ones
+    const currentStored = await loadBgQueue();
+    const pendingById = new Map();
+    for (const item of pending) if (item && item.id && !completedIds.has(item.id)) pendingById.set(item.id, item);
+    for (const item of currentStored) if (item && item.id && !completedIds.has(item.id)) pendingById.set(item.id, item);
+    const leftover = Array.from(pendingById.values());
     await saveBgQueue(leftover);
 
-    if (leftover.length > 0) {
+    if (leftover.length > 0 && !bgCancel) {
       await scheduleBgPushSync();
-      await bumpAgentStats('sw-push', `Paused (${leftover.length} waiting push)`);
+      await bumpAgentStats('sw-auto', `Retrying (${leftover.length} left)`);
+      // Quietly tell page clients to refresh auth/links if needed — NO user push button in notification!
       if (authNeededIds.size > 0) {
-        await showAgentDlNotif(
-          `LUMEN AGENT — ${leftover.length} Song${leftover.length === 1 ? '' : 's'} Waiting`,
-          `Tap 'Push Now' or open LUMEN MUSIC briefly to refresh links & continue.`,
-          { force: true, requireInteraction: true, final: false }
-        );
         await postToClients({
           type: 'BG_DL_NEED_RESIGN',
           trackIds: leftover.map((x) => x.id),
@@ -502,21 +538,28 @@ async function runBgDownloadBatch(rawTracks, trigger = 'client') {
           total
         });
       } else {
-        await showAgentDlNotif(
-          `LUMEN AGENT — Pushing ${leftover.length} Remaining`,
-          `${saved} saved offline so far. Tap 'Push Now' to force immediate retry.`,
-          { force: true, requireInteraction: true, final: false }
-        );
         await postToClients({ type: 'BG_DL_DONE', saved, failed, total, remainingCount: leftover.length });
       }
+      await showAgentDlNotif(
+        `LUMEN MUSIC — Offline Sync (${saved} saved, ${leftover.length} pending)`,
+        `Continuing automatically in background when connection permits...`,
+        false
+      );
+      // Silent automatic SW retry after 12s while SW stays alive
+      bgRetryTimer = setTimeout(() => {
+        bgRetryTimer = null;
+        pushPendingFromSw('auto-retry').catch(() => {});
+      }, 12000);
     } else {
-      await bumpAgentStats('sw-push', `Complete (${saved} saved)`);
+      await bumpAgentStats('sw-auto', `Complete (${saved} saved)`);
       if (saved > 0) {
         await showAgentDlNotif(
-          'LUMEN AGENT — All Songs Saved Offline!',
+          'LUMEN MUSIC — All Songs Saved Offline!',
           `${makeProgressBar(100)}\n${saved} song${saved === 1 ? '' : 's'} ready without internet.`,
-          { final: true, withActions: false }
+          true
         );
+      } else {
+        await closeAgentDownloadNotifs();
       }
       await postToClients({ type: 'BG_DL_DONE', saved, failed, total, remainingCount: 0 });
     }
@@ -530,130 +573,11 @@ async function runBgDownloadBatch(rawTracks, trigger = 'client') {
 
 async function pushPendingFromSw(reason = 'sync') {
   if (bgRunning) return;
-  if (await hasActiveNativeBgFetch()) return;
   const q = await loadBgQueue();
   if (q.length > 0) {
     await runBgDownloadBatch(q, reason);
   }
 }
-
-// =========================================================================
-// NATIVE OS BACKGROUND FETCH HANDLERS (Chrome Android & WebAPK)
-// =========================================================================
-async function handleBgFetchCompletion(event, allSucceeded) {
-  const reg = event.registration;
-  const mapKey = 'bgfetch_' + reg.id;
-  let musicDb = null;
-  let saved = 0;
-  let failed = 0;
-  const completedIds = new Set();
-  try {
-    const batchTracks = (await bgQGet(mapKey, [])) || [];
-    const byUrl = new Map();
-    for (const t of batchTracks) {
-      if (t && t.signedUrl) byUrl.set(t.signedUrl, t);
-    }
-    const records = await reg.matchAll();
-    musicDb = await openMainMusicDB();
-
-    for (let i = 0; i < records.length; i++) {
-      const rec = records[i];
-      const tr = byUrl.get(rec.request && rec.request.url ? rec.request.url : '') || batchTracks[i];
-      if (!tr || !tr.id) continue;
-      try {
-        const resp = await rec.responseReady;
-        if (!resp || !resp.ok) {
-          failed++;
-          continue;
-        }
-        const blob = await resp.blob();
-        if (!blob || blob.size <= 0) {
-          failed++;
-          continue;
-        }
-        const wrote = await storeDownloadedBlob(musicDb, tr, blob);
-        if (wrote) {
-          completedIds.add(tr.id);
-          saved++;
-        } else {
-          failed++;
-        }
-      } catch {
-        failed++;
-      }
-    }
-
-    const oldPending = await loadBgQueue();
-    const mergedMap = new Map();
-    for (const p of oldPending) if (p && p.id && !completedIds.has(p.id)) mergedMap.set(p.id, p);
-    for (const b of batchTracks) if (b && b.id && !completedIds.has(b.id)) mergedMap.set(b.id, b);
-    const leftover = Array.from(mergedMap.values());
-    await saveBgQueue(leftover);
-    await bgQDelete(mapKey);
-
-    try {
-      await event.updateUI({
-        title: leftover.length === 0
-          ? `LUMEN MUSIC — Saved ${saved} Songs Offline!`
-          : `LUMEN MUSIC — ${saved} Saved (${leftover.length} Pending)`,
-        icons: [{ src: './icons/icon-192.png', sizes: '192x192', type: 'image/png' }]
-      });
-    } catch {}
-
-    await bumpAgentStats('bg-fetch', leftover.length === 0 ? `Saved ${saved}` : `${saved} saved, ${leftover.length} left`);
-    await postToClients({
-      type: 'BG_FETCH_FINISHED',
-      id: reg.id,
-      saved,
-      failed,
-      remainingCount: leftover.length,
-      allSucceeded
-    });
-
-    if (leftover.length > 0) {
-      await scheduleBgPushSync();
-      await showAgentDlNotif(
-        `LUMEN AGENT — ${leftover.length} Song${leftover.length === 1 ? '' : 's'} Left`,
-        `${saved} saved! Tap 'Push Now' to force download the rest.`,
-        { force: true, requireInteraction: true, final: false }
-      );
-      if (!allSucceeded && !bgRunning) {
-        await runBgDownloadBatch(leftover, 'bgfetch-continue');
-      }
-    } else {
-      await closeAgentDownloadNotifs();
-    }
-  } finally {
-    if (musicDb) { try { musicDb.close(); } catch {} }
-  }
-}
-
-self.addEventListener('backgroundfetchsuccess', (event) => {
-  event.waitUntil(handleBgFetchCompletion(event, true));
-});
-
-self.addEventListener('backgroundfetchfail', (event) => {
-  event.waitUntil(handleBgFetchCompletion(event, false));
-});
-
-self.addEventListener('backgroundfetchabort', (event) => {
-  event.waitUntil((async () => {
-    await bgQDelete('bgfetch_' + event.registration.id);
-    const q = await loadBgQueue();
-    if (q.length > 0) await scheduleBgPushSync();
-    await postToClients({ type: 'BG_FETCH_FINISHED', id: event.registration.id, saved: 0, failed: 0, remainingCount: q.length, aborted: true });
-  })());
-});
-
-self.addEventListener('backgroundfetchclick', (event) => {
-  event.waitUntil((async () => {
-    const clientsArr = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of clientsArr) {
-      if ('focus' in c) return c.focus();
-    }
-    if (self.clients.openWindow) return self.clients.openWindow('./player');
-  })());
-});
 
 self.addEventListener('sync', (event) => {
   if (event.tag === SYNC_TAG) {
@@ -689,33 +613,28 @@ self.addEventListener('message', (event) => {
     event.waitUntil(showAdminAlertNotif(event.data.title || 'New Song Added', event.data.body || ''));
   } else if (type === 'AGENT_APP_VISIBLE') {
     if (!bgRunning && !event.data.isCaching) {
-      event.waitUntil((async () => {
-        if (!(await hasActiveNativeBgFetch())) {
-          await closeAgentDownloadNotifs();
-        }
-      })());
+      event.waitUntil(closeAgentDownloadNotifs());
     }
   } else if (type === 'START_BG_DOWNLOAD') {
-    event.waitUntil(runBgDownloadBatch(event.data.tracks, event.data.trigger || 'start'));
+    event.waitUntil(runBgDownloadBatch(event.data.tracks, event.data.trigger || 'auto'));
   } else if (type === 'RESUME_BG_DOWNLOAD' || type === 'AGENT_PUSH_NOW') {
     event.waitUntil((async () => {
       await scheduleBgPushSync();
-      await pushPendingFromSw(type === 'AGENT_PUSH_NOW' ? 'force-push' : 'resume');
+      await pushPendingFromSw('auto-resume');
     })());
   } else if (type === 'STOP_BG_DOWNLOAD') {
     bgCancel = true;
   } else if (type === 'GET_BG_STATUS') {
     event.waitUntil((async () => {
-      const [activeBgFetch, queue, meta] = await Promise.all([
-        hasActiveNativeBgFetch(),
+      const [queue, meta] = await Promise.all([
         loadBgQueue(),
         bgQGet('agent_meta', null)
       ]);
       const payload = {
         type: 'BG_DL_STATUS',
         running: bgRunning,
-        activeBgFetch,
-        agentRunning: Boolean(bgRunning || activeBgFetch),
+        activeBgFetch: false,
+        agentRunning: Boolean(bgRunning),
         pendingCount: Array.isArray(queue) ? queue.length : 0,
         lastBeatAt: bgLastBeatAt,
         done: bgDoneCount,
@@ -793,20 +712,10 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('notificationclick', (event) => {
-  const action = event.action || '';
   event.notification.close();
-  if (action === 'push-now') {
-    event.waitUntil((async () => {
-      await scheduleBgPushSync();
-      await pushPendingFromSw('notif-push-now');
-      await postToClients({ type: 'AGENT_FORCE_PUSH' });
-    })());
-    return;
-  }
   event.waitUntil((async () => {
     const clientsArr = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of clientsArr) {
-      try { client.postMessage({ type: 'AGENT_FORCE_PUSH' }); } catch {}
       if ('focus' in client) return client.focus();
     }
     if (self.clients.openWindow) return self.clients.openWindow('./player');

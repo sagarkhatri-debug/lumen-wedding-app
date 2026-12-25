@@ -1,8 +1,13 @@
 {
-  "version": "99",
-  "minVersion": "99",
-  "updatedAt": "2026-12-25T16:40:00+05:00",
+  "version": "100",
+  "minVersion": "100",
+  "updatedAt": "2026-12-25T17:05:00+05:00",
   "changelog": [
+    {
+      "version": 100,
+      "title": "Single Unified Notification & Download Reliability Fix",
+      "note": "Removed duplicate notification bars & user-facing push prompts so all auto-downloading runs silently in the background with 65s timeout, 4h signed URLs, and 502 retry protection."
+    },
     {
       "version": 99,
       "title": "Merged Spatial Studio UI & Admin Vault",
@@ -11,17 +16,7 @@
     {
       "version": 98,
       "title": "Background Download Push Agent",
-      "note": "Added a dedicated Background Download Push Agent using Chrome OS Background Fetch, Background Sync, autonomous URL re-signing, and unified actionable download notifications."
-    },
-    {
-      "version": 97,
-      "title": "Self-Heal Guardian Agent & Open Entry",
-      "note": "Added an automatic Self-Heal Guardian Agent (visible live to Admin), fixed stalled background & auto-offline downloads on Android 15+, and opened login to everyone by unique name."
-    },
-    {
-      "version": 96,
-      "title": "Critical Startup & Click Fix",
-      "note": "Fixed the JavaScript syntax error that froze the splash logo and restored all navigation, play, favorite, and playlist click handlers."
+      "note": "Added a dedicated Background Download Push Agent with autonomous URL re-signing."
     }
   ]
 }

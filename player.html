@@ -58,7 +58,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=99" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=100" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2739,8 +2739,11 @@
         try {
           const reg = await getSwRegForNotify();
           if (reg && reg.getNotifications) {
-            const notes = await reg.getNotifications({ tag: 'lumen-offline-sync' });
-            notes.forEach(n => n.close());
+            const [unifiedNotes, legacyNotes] = await Promise.all([
+              reg.getNotifications({ tag: 'lumen-offline-sync' }).catch(() => []),
+              reg.getNotifications({ tag: 'lumen-bg-dl-agent' }).catch(() => [])
+            ]);
+            [...unifiedNotes, ...legacyNotes].forEach(n => n.close());
           }
         } catch {}
       }
@@ -2757,7 +2760,6 @@
         }
       });
 
-      let activeBgFetchRef = null;
       let agentLockResolver = null;
 
       function releaseBgAgentLock() {
@@ -2841,29 +2843,20 @@
                 <span id="offlineSaveTitle" class="truncate font-semibold">Downloading offline...</span>
               </span>
               <span class="inline-flex items-center gap-1.5 shrink-0">
-                <span id="offlineSaveEngineBadge" class="px-1.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-[9.5px] font-bold text-cyan-300">Push Agent</span>
+                <span id="offlineSaveEngineBadge" class="px-1.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-[9.5px] font-bold text-cyan-300">Auto Sync</span>
                 <span id="offlineSaveCount" class="tabular-nums text-emerald-300 font-bold">0/0</span>
               </span>
             </div>
             <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
               <div id="offlineSaveFill" class="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 transition-all duration-300" style="width: 4%"></div>
             </div>
-            <div class="flex items-center justify-between gap-2">
-              <div id="offlineSaveMeta" class="text-[10.5px] text-slate-300 tabular-nums truncate flex-1 min-w-0">Preparing offline download...</div>
-              <button id="offlinePushNowBtn" type="button" class="px-2 py-0.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[10px] font-bold text-emerald-300 cursor-pointer shrink-0">Push Now</button>
-            </div>
-            ${isAndroidUa ? `<div class="text-[10px] text-amber-300/90 leading-snug">Android 15+ tip: Set Browser/App Battery &rarr; Unrestricted so background agent keeps pushing when locked.</div>` : ''}
+            <div id="offlineSaveMeta" class="text-[10.5px] text-slate-300 tabular-nums truncate">Preparing offline download...</div>
+            ${isAndroidUa ? `<div class="text-[10px] text-amber-300/90 leading-snug">Android tip: Set Browser/App Battery &rarr; Unrestricted so downloads stay fast when locked.</div>` : ''}
             ${('Notification' in window && Notification.permission === 'default') ? `<button id="offlineEnableNotifyBtn" type="button" class="self-start mt-0.5 px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/45 text-[10px] font-semibold text-emerald-300 cursor-pointer">Enable Notification Panel Alerts</button>` : ''}
           `;
           syncToastContainerPosition();
           container.appendChild(banner);
           attachToastSwipeToDismiss(banner);
-          const pBtn = banner.querySelector('#offlinePushNowBtn');
-          if (pBtn) {
-            pBtn.addEventListener('click', () => {
-              pushDeviceAutoDownloads(true);
-            });
-          }
           const nBtn = banner.querySelector('#offlineEnableNotifyBtn');
           if (nBtn) {
             nBtn.addEventListener('click', async () => {
@@ -2935,7 +2928,7 @@
         }
       }
 
-      // Listen for Service Worker Background Push Agent & Native OS BackgroundFetch updates
+      // Listen for Service Worker Background Auto-Push Agent updates (Single Unified Notification Ownership)
       let swBgListenersBound = false;
       function bindSwBgDownloadListeners() {
         if (swBgListenersBound || !('serviceWorker' in navigator)) return;
@@ -2947,7 +2940,7 @@
             isCachingOffline = true;
             isSwDownloading = true;
             lastSwBgActivityAt = Date.now();
-            state.selfHeal.pushEngine = 'SW Push Agent';
+            state.selfHeal.pushEngine = 'SW Auto-Push';
             acquireBgAgentLock();
             if (d.trackId && !state.localObjectUrls.has(d.trackId)) {
               try {
@@ -2957,27 +2950,7 @@
                 }
               } catch {}
             }
-            updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '', true, 'SW Push Agent');
-          } else if (d.type === 'BG_FETCH_FINISHED') {
-            isCachingOffline = false;
-            isSwDownloading = false;
-            isManualCachingOffline = false;
-            activeBgFetchRef = null;
-            lastSwBgActivityAt = 0;
-            releaseBgAgentLock();
-            removeOfflineDownloadBanner();
-            await hydrateSavedOfflineTracksFromIdb();
-            if (d.saved > 0) {
-              state.selfHeal.pushEngine = 'OS BgFetch';
-              showToast(`Saved ${d.saved} song${d.saved === 1 ? '' : 's'} offline via OS Background Fetch!`, 'success');
-              if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-            }
-            updateSelectionHeader();
-            renderCurrentView();
-            updateAdminSelfHealCardUI();
-            if (d.remainingCount > 0 && state.autoOfflineSave && navigator.onLine) {
-              setTimeout(() => { pushDeviceAutoDownloads(false); }, 1800);
-            }
+            updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '', true, 'SW Auto-Push');
           } else if (d.type === 'BG_DL_NEED_RESIGN') {
             isCachingOffline = false;
             isSwDownloading = false;
@@ -2998,13 +2971,6 @@
             if (d.meta && Number.isFinite(d.meta.pushCount)) {
               state.selfHeal.pushCount = Number(d.meta.pushCount);
             }
-            if (d.activeBgFetch) {
-              isCachingOffline = true;
-              state.selfHeal.autoPushActive = true;
-              state.selfHeal.pushEngine = 'OS BgFetch';
-              updateAdminSelfHealCardUI();
-              return;
-            }
             if (d.running) {
               isSwDownloading = true;
               state.selfHeal.autoPushActive = true;
@@ -3014,7 +2980,7 @@
               return;
             }
             // OS (e.g., Samsung Android 15+ Auto RAM Clean) stopped the SW mid-batch; unstick lock & auto-push
-            if (isSwDownloading || (isCachingOffline && !activeBgFetchRef)) {
+            if (isSwDownloading || isCachingOffline) {
               isCachingOffline = false;
               isSwDownloading = false;
               isManualCachingOffline = false;
@@ -3053,93 +3019,6 @@
             pushDeviceAutoDownloads(true);
           }
         });
-      }
-
-      function attachBgFetchProgressMonitor(bgFetch, totalTracks, sampleTitle, estTotalBytes) {
-        if (!bgFetch) return;
-        activeBgFetchRef = bgFetch;
-        isCachingOffline = true;
-        state.selfHeal.pushEngine = 'OS BgFetch';
-        acquireBgAgentLock();
-        const updateFromBgFetch = () => {
-          const dt = Math.max(estTotalBytes || 1, Number(bgFetch.downloadTotal) || 1);
-          const dl = Math.max(0, Number(bgFetch.downloaded) || 0);
-          const ratio = Math.min(1, dl / dt);
-          const approxDone = Math.min(totalTracks, Math.round(ratio * totalTracks));
-          const remBytes = Math.max(0, dt - dl);
-          const remCount = Math.max(0, totalTracks - approxDone);
-          updateOfflineDownloadBanner(
-            approxDone,
-            totalTracks,
-            sampleTitle || 'OS Background Fetch',
-            remCount,
-            remBytes,
-            'keeps downloading if locked',
-            true,
-            'OS BgFetch'
-          );
-        };
-        updateFromBgFetch();
-        try { bgFetch.addEventListener('progress', updateFromBgFetch); } catch {}
-      }
-
-      async function reattachActiveBgFetchOnBoot() {
-        try {
-          const reg = await getSwRegForNotify();
-          if (!reg || !reg.backgroundFetch) return false;
-          const ids = await reg.backgroundFetch.getIds();
-          const activeId = Array.isArray(ids) ? ids.find((x) => x.indexOf('lumen-bg-fetch-') === 0) : '';
-          if (!activeId) return false;
-          const bgFetch = await reg.backgroundFetch.get(activeId);
-          if (!bgFetch) return false;
-          const pendingTracks = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id));
-          attachBgFetchProgressMonitor(
-            bgFetch,
-            Math.max(1, pendingTracks.length),
-            pendingTracks[0] ? pendingTracks[0].title : 'Offline Library',
-            Number(bgFetch.downloadTotal) || 0
-          );
-          return true;
-        } catch {
-          return false;
-        }
-      }
-
-      async function tryStartNativeBgFetch(payload, totalBytes) {
-        try {
-          const reg = await getSwRegForNotify();
-          if (!reg || !reg.backgroundFetch || !Array.isArray(payload) || payload.length === 0) return false;
-          const existingIds = await reg.backgroundFetch.getIds();
-          const existingId = Array.isArray(existingIds) ? existingIds.find((x) => x.indexOf('lumen-bg-fetch-') === 0) : '';
-          if (existingId) {
-            const existing = await reg.backgroundFetch.get(existingId);
-            if (existing) {
-              attachBgFetchProgressMonitor(existing, payload.length, payload[0].title, totalBytes);
-              return true;
-            }
-          }
-          const fetchId = `lumen-bg-fetch-${Date.now()}`;
-          await bgQueueDbPut('bgfetch_' + fetchId, payload);
-          await bgQueueDbPut('pending', payload);
-          const urls = payload.map((t) => t.signedUrl);
-          const bgFetch = await reg.backgroundFetch.fetch(fetchId, urls, {
-            title: `LUMEN MUSIC — Saving ${payload.length} Songs Offline`,
-            icons: [{ src: './icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
-            downloadTotal: Math.max(payload.length * 1024, totalBytes)
-          });
-          // Only stop SW loop AFTER native OS BackgroundFetch actually starts without rejecting
-          try {
-            if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-              navigator.serviceWorker.controller.postMessage({ type: 'STOP_BG_DOWNLOAD' });
-            }
-          } catch {}
-          isSwDownloading = false;
-          registerBgPushSchedules();
-          attachBgFetchProgressMonitor(bgFetch, payload.length, payload[0].title, totalBytes);
-          return true;
-        } catch {
-          return false;
-        }
       }
 
       async function prepareBgPayload(targets) {
@@ -3184,39 +3063,11 @@
         if (payload.length === 0) return false;
         isSwDownloading = true;
         lastSwBgActivityAt = Date.now();
-        state.selfHeal.pushEngine = 'SW Push Agent';
+        state.selfHeal.pushEngine = 'SW Auto-Push';
         acquireBgAgentLock();
         registerBgPushSchedules();
         navigator.serviceWorker.controller.postMessage({ type: 'START_BG_DOWNLOAD', tracks: payload, trigger: 'client-push' });
         return true;
-      }
-
-      let autoBgGestureUpgraderBound = false;
-      function installAutoBgFetchGestureUpgrader() {
-        if (autoBgGestureUpgraderBound) return;
-        autoBgGestureUpgraderBound = true;
-        const onFirstInteraction = async () => {
-          try {
-            if (!state.autoOfflineSave || !navigator.onLine || !isCloudConfigured()) return;
-            if (activeBgFetchRef) return;
-            const reg = await getSwRegForNotify();
-            if (!reg || !reg.backgroundFetch) return;
-            const missing = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id));
-            if (missing.length === 0) return;
-            const payload = await prepareBgPayload(missing);
-            if (payload.length === 0) return;
-            const totalBytes = missing.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
-            const promoted = await tryStartNativeBgFetch(payload, totalBytes);
-            if (promoted) {
-              state.selfHeal.pushCount = (Number(state.selfHeal.pushCount) || 0) + 1;
-              state.selfHeal.lastPushAt = Date.now();
-              state.selfHeal.autoPushActive = true;
-              state.selfHeal.lastAction = 'Auto-upgraded offline sync to OS Background Fetch';
-              updateAdminSelfHealCardUI();
-            }
-          } catch {}
-        };
-        document.addEventListener('pointerdown', () => { onFirstInteraction(); }, { capture: true, passive: true });
       }
 
       async function pushDeviceAutoDownloads(force = false) {
@@ -3251,11 +3102,11 @@
               isCachingOffline = false;
               isSwDownloading = false;
             }
-            const res = await saveCloudTracksOffline(null, !force, null, force);
+            const res = await saveCloudTracksOffline(null, !force, null);
             updateAdminSelfHealCardUI();
-            if (res && (res.delegatedToBgFetch || res.delegatedToSw)) return;
+            if (res && res.delegatedToSw) return;
           }
-          if ('serviceWorker' in navigator && navigator.serviceWorker.controller && !activeBgFetchRef) {
+          if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
             navigator.serviceWorker.controller.postMessage({ type: force ? 'AGENT_PUSH_NOW' : 'RESUME_BG_DOWNLOAD' });
           }
           updateAdminSelfHealCardUI();
@@ -3286,7 +3137,7 @@
         const lastAtLabel = sh.lastRunAt ? new Date(sh.lastRunAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Pending';
         const lastPushLabel = sh.lastPushAt ? new Date(sh.lastPushAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Booting';
 
-        const pushingLive = isCachingOffline || isSwDownloading || Boolean(activeBgFetchRef);
+        const pushingLive = isCachingOffline || isSwDownloading;
         let autoPushStateHtml = '';
         if (!navigator.onLine) {
           autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>Offline (Paused)</span>`;
@@ -3297,7 +3148,7 @@
         } else {
           autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Running &bull; Auto-Watch</span>`;
         }
-        const pushEng = activeBgFetchRef ? 'OS BgFetch' : (isSwDownloading ? 'SW Auto-Push' : (sh.pushEngine || (missingOffline === 0 ? 'All Saved' : 'SW Auto-Push')));
+        const pushEng = isSwDownloading ? 'SW Auto-Push' : (sh.pushEngine || (missingOffline === 0 ? 'All Saved' : 'SW Auto-Push'));
 
         return `
           <div class="flex items-center justify-between gap-2">
@@ -3338,10 +3189,7 @@
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] text-slate-400">
             <span id="adminSelfHealMsg" class="truncate flex-1 min-w-0">${escapeHtml(sh.lastAction || 'Monitoring active')} &bull; ${lastAtLabel}</span>
-            <div class="flex items-center gap-1.5 shrink-0">
-              ${missingOffline > 0 ? `<button id="forcePushBgNowBtn" type="button" class="px-2.5 py-1 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-300 text-[10.5px] font-semibold cursor-pointer transition-all">Force Push</button>` : ''}
-              <button id="runSelfHealNowBtn" type="button" class="px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 text-[10.5px] font-semibold cursor-pointer transition-all">${sh.running ? 'Checking...' : 'Run Check'}</button>
-            </div>
+            <button id="runSelfHealNowBtn" type="button" class="px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 text-[10.5px] font-semibold cursor-pointer transition-all shrink-0">${sh.running ? 'Checking...' : 'Run Check'}</button>
           </div>
         `;
       }
@@ -3351,14 +3199,6 @@
           if (!card || !state.isPermanentAdmin) return;
           card.innerHTML = renderAdminSelfHealCardContent();
           if (window.lucide) lucide.createIcons({ nodes: [card] });
-          const pushBtn = document.getElementById('forcePushBgNowBtn');
-          if (pushBtn) {
-            pushBtn.addEventListener('click', async () => {
-              pushBtn.disabled = true;
-              await pushDeviceAutoDownloads(true);
-              updateAdminSelfHealCardUI();
-            });
-          }
           const btn = document.getElementById('runSelfHealNowBtn');
           if (btn) {
             btn.addEventListener('click', async () => {
@@ -3458,7 +3298,7 @@
         }
       }
 
-      async function saveCloudTracksOffline(btnEl = null, silentIfEmpty = false, targetTrackIds = null, preferBgFetch = false) {
+      async function saveCloudTracksOffline(btnEl = null, silentIfEmpty = false, targetTrackIds = null) {
         const idFilter = targetTrackIds ? new Set(targetTrackIds) : null;
         const scopedTracks = idFilter
           ? state.tracks.filter(t => idFilter.has(t.id))
@@ -3473,7 +3313,7 @@
           return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline: 0 };
         }
         if (isCachingOffline) {
-          if (!silentIfEmpty) showToast('Offline save agent is already pushing...', 'info');
+          if (!silentIfEmpty) showToast('Offline save agent is already syncing...', 'info');
           return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline: 0 };
         }
         const targets = scopedTracks
@@ -3492,7 +3332,7 @@
           return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline };
         }
 
-        const isManual = Boolean(idFilter || btnEl || preferBgFetch);
+        const isManual = Boolean(idFilter || btnEl);
         isCachingOffline = true;
         if (isManual) isManualCachingOffline = true;
         updateSelectionHeader();
@@ -3502,14 +3342,7 @@
           const totalBytes = targets.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
           const payload = await prepareBgPayload(targets);
           if (payload.length > 0) {
-            const hasUserGesture = isManual || Boolean(navigator.userActivation && navigator.userActivation.isActive);
-            if (hasUserGesture) {
-              const startedBgFetch = await tryStartNativeBgFetch(payload, totalBytes);
-              if (startedBgFetch) {
-                return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline, delegatedToBgFetch: true };
-              }
-            }
-            updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalBytes, 'push agent active...', true, 'SW Push Agent');
+            updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalBytes, 'syncing in background...', true, 'SW Auto-Push');
             const startedSw = await dispatchToServiceWorkerBgDownload(targets, payload);
             if (startedSw) {
               return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline, delegatedToSw: true };
@@ -3527,7 +3360,7 @@
         let lastNotifAt = 0;
         const startedAt = Date.now();
         const isLowRam = document.documentElement.classList.contains('low-ram');
-        const concurrency = isLowRam ? 4 : 6;
+        const concurrency = isLowRam ? 2 : 3;
         let nextIndex = 0;
         let wakeLockSentinel = null;
         try {
@@ -3554,20 +3387,24 @@
             let lastFetchErr = null;
             for (let attempt = 0; attempt < 3; attempt++) {
               const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              const abortTimer = ac ? setTimeout(() => ac.abort(), 25000) : null;
+              const abortTimer = ac ? setTimeout(() => ac.abort(), 65000) : null;
               try {
-                let signedUrl = await getPlayableCloudUrl(track, attempt > 0);
+                let signedUrl = await getPlayableCloudUrl(track, false);
+                if (!signedUrl) throw new Error('Missing signed URL');
                 let resp = await fetch(signedUrl, ac ? { signal: ac.signal } : undefined);
-                if (resp.status === 400 || resp.status === 403) {
+                if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
                   signedUrl = await getPlayableCloudUrl(track, true);
+                  if (!signedUrl) throw new Error('Re-sign failed');
                   resp = await fetch(signedUrl, ac ? { signal: ac.signal } : undefined);
                 }
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                blob = await resp.blob();
+                const candidate = await resp.blob();
+                if (!candidate || candidate.size < 256) throw new Error('Empty audio payload');
+                blob = candidate;
                 break;
               } catch (fetchErr) {
                 lastFetchErr = fetchErr;
-                if (attempt < 2) await new Promise(r => setTimeout(r, 400 * (attempt + 1)));
+                if (attempt < 2) await new Promise(r => setTimeout(r, 700 * (attempt + 1)));
               } finally {
                 if (abortTimer) clearTimeout(abortTimer);
               }
@@ -3641,7 +3478,7 @@
           if (saved === targets.length) {
             const extra = alreadyOffline > 0 ? ` (${alreadyOffline} already offline)` : '';
             showToast(`Saved ${saved} song${saved === 1 ? '' : 's'} offline! Works without internet now.${extra}`, 'success');
-            if (document.hidden) {
+            if (document.hidden && !('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
               showBgDownloadNotification('LUMEN MUSIC — All Songs Saved!', `${saved} song${saved === 1 ? '' : 's'} ready for offline playback.`, true);
             } else {
               closeBgDownloadNotification();
@@ -3651,7 +3488,7 @@
               `Saved ${saved} of ${targets.length} songs offline${lastErr ? `: ${lastErr}` : '.'}`,
               saved > 0 ? 'info' : 'error'
             );
-            if (document.hidden && saved > 0) {
+            if (document.hidden && saved > 0 && !('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
               showBgDownloadNotification('LUMEN MUSIC — Offline Sync Paused', `Saved ${saved}/${targets.length} songs. Reopen app to resume.`, true);
             }
           }
@@ -9113,7 +8950,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v99 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v100 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9342,17 +9179,8 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=99_' + Date.now().toString(36));
+              location.replace('./player?_u=100_' + Date.now().toString(36));
             }
-          });
-        }
-
-        const forcePushBgNowBtn = document.getElementById('forcePushBgNowBtn');
-        if (forcePushBgNowBtn && state.isPermanentAdmin) {
-          forcePushBgNowBtn.addEventListener('click', async () => {
-            forcePushBgNowBtn.disabled = true;
-            await pushDeviceAutoDownloads(true);
-            updateAdminSelfHealCardUI();
           });
         }
 
@@ -10369,7 +10197,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=99_' + Date.now().toString(36));
+              location.replace('./player?_u=100_' + Date.now().toString(36));
             }
             return;
           }
@@ -10800,8 +10628,6 @@
         // Sync shared cloud library & activate Background Auto-Push Agent
         bindSwBgDownloadListeners();
         syncAgentAuthToSw();
-        installAutoBgFetchGestureUpgrader();
-        reattachActiveBgFetchOnBoot().catch(() => {});
         try {
           if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
             navigator.serviceWorker.controller.postMessage({ type: 'AGENT_APP_VISIBLE', isCaching: isCachingOffline });
@@ -10996,6 +10822,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=99"></script>
+  <script src="./update-overlay.js?v=100"></script>
 </body>
 </html>
