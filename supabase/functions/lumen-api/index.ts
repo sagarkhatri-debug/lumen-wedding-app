@@ -1,12 +1,24 @@
-// deno-lint-ignore-file
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const BUCKET = (Deno.env.get('BUCKET_NAME') || 'lumen-songs').trim();
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') || '').trim();
 const SERVICE_ROLE_KEY = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
 const LOUNGE_PASSWORD = Deno.env.get('LOUNGE_PASSWORD') || '';
+const DELETE_PIN = (Deno.env.get('DELETE_PIN') || '2009').trim();
+const ADMIN_LOCK_PASSWORD = 'lumen2009';
+const ENV_ADMIN_LOCK_PASSWORD = (Deno.env.get('ADMIN_LOCK_PASSWORD') || '').trim();
 const SESSION_SECRET = Deno.env.get('SESSION_SECRET') || '';
 const ALLOWED_ORIGIN_RAW = (Deno.env.get('ALLOWED_ORIGIN') || '').trim();
+const BACKUP_S3_ENDPOINT_RAW = (Deno.env.get('BACKUP_S3_ENDPOINT') || '').trim().replace(/\/+$/, '');
+const BACKUP_S3_ENDPOINT = BACKUP_S3_ENDPOINT_RAW && !/^https?:\/\//i.test(BACKUP_S3_ENDPOINT_RAW) ? `https://${BACKUP_S3_ENDPOINT_RAW}` : BACKUP_S3_ENDPOINT_RAW;
+const BACKUP_S3_BUCKET = (Deno.env.get('BACKUP_S3_BUCKET') || '').trim();
+const BACKUP_S3_ACCESS_KEY_ID = (Deno.env.get('BACKUP_S3_ACCESS_KEY_ID') || '').trim();
+const BACKUP_S3_SECRET_ACCESS_KEY = (Deno.env.get('BACKUP_S3_SECRET_ACCESS_KEY') || '').trim();
+const BACKUP_S3_REGION_RAW = (Deno.env.get('BACKUP_S3_REGION') || '').trim();
+const INFERRED_B2_REGION = (BACKUP_S3_ENDPOINT.match(/s3\.([a-z0-9-]+)\.backblazeb2\.com/i) || [])[1] || '';
+const BACKUP_S3_REGION = BACKUP_S3_REGION_RAW && BACKUP_S3_REGION_RAW.toLowerCase() !== 'auto' ? BACKUP_S3_REGION_RAW : (INFERRED_B2_REGION || BACKUP_S3_REGION_RAW || 'auto');
+const BACKUP_S3_LIMIT_BYTES = 10 * 1024 * 1024 * 1024;
+const SUPABASE_FAILOVER_BYTES = 920 * 1024 * 1024;
 
 function parseAllowedOrigins(raw: string): string[] {
   if (!raw) return [];
@@ -14,38 +26,27 @@ function parseAllowedOrigins(raw: string): string[] {
   for (const part of raw.split(',')) {
     let entry = part.trim().replace(/^['"]+|['"]+$/g, '').trim();
     if (!entry) continue;
-    if (!/^https?:\/\//i.test(entry)) {
-      entry = `https://${entry}`;
-    }
+    if (!/^https?:\/\//i.test(entry)) entry = `https://${entry}`;
     try {
       const origin = new URL(entry).origin;
-      if (origin && origin !== 'null' && !out.includes(origin)) {
-        out.push(origin);
-      }
-    } catch {
-      // Ignore malformed origin entries
-    }
+      if (origin && origin !== 'null' && !out.includes(origin)) out.push(origin);
+    } catch {}
   }
   return out;
 }
 
 const ALLOWED_ORIGINS = parseAllowedOrigins(ALLOWED_ORIGIN_RAW);
-const EXTRA_ALLOWED_ORIGINS = ['https://lumen-wedding-music.pages.dev'];
-for (const extraOrigin of EXTRA_ALLOWED_ORIGINS) {
-  if (!ALLOWED_ORIGINS.includes(extraOrigin)) {
-    ALLOWED_ORIGINS.push(extraOrigin);
-  }
+if (!ALLOWED_ORIGINS.includes('https://lumen-wedding-music.pages.dev')) {
+  ALLOWED_ORIGINS.push('https://lumen-wedding-music.pages.dev');
 }
 const LOCAL_DEV_ORIGIN_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/i;
 
-const MAX_BODY_BYTES = 16 * 1024; // 16 KB JSON request limit
-const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB (Supabase Free Tier file cap)
-const SIGNED_READ_TTL_SEC = 3600; // 1 hour
-const SESSION_TTL_SHORT_SEC = 12 * 3600; // 12 hours
-const SESSION_TTL_REMEMBER_SEC = 10 * 365 * 24 * 3600; // 10 years (permanent per device until password changes or Lock App)
-
-// Brute-force guard (per isolate IP window)
-const RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const MAX_BODY_BYTES = 16 * 1024;
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const SIGNED_READ_TTL_SEC = 14400;
+const SESSION_TTL_SHORT_SEC = 12 * 3600;
+const SESSION_TTL_REMEMBER_SEC = 10 * 365 * 24 * 3600;
+const RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
 const MAX_TRACKED_IPS = 5000;
 const FAILED_DELAY_MS = 600;
@@ -69,35 +70,20 @@ function getCorsHeaders(req: Request): { headers: Record<string, string>; blocke
     'Cache-Control': 'no-store',
     'Vary': 'Origin',
   };
-
   if (ALLOWED_ORIGINS.length > 0) {
     if (origin && (ALLOWED_ORIGINS.includes(origin) || LOCAL_DEV_ORIGIN_RE.test(origin))) {
       base['Access-Control-Allow-Origin'] = origin;
       return { headers: base, blocked: false };
     }
-    // Reject cross-origin browser requests from disallowed origins
-    if (origin) {
-      console.warn('CORS blocked origin:', origin, 'allowed_count:', ALLOWED_ORIGINS.length);
-      return { headers: base, blocked: true };
-    }
-    // Non-browser request without Origin header
+    if (origin) return { headers: base, blocked: true };
     return { headers: base, blocked: false };
   }
-
   base['Access-Control-Allow-Origin'] = origin || '*';
   return { headers: base, blocked: false };
 }
 
-function jsonResp(status: number, body: Record<string, unknown>, cors: Record<string, string>, extraHeaders?: Record<string, string>) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      ...cors,
-      ...(extraHeaders || {}),
-    },
-  });
-}
+const jsonResp = (status: number, body: Record<string, unknown>, cors: Record<string, string>, extraHeaders?: Record<string, string>) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors, ...(extraHeaders || {}) } });
 
 function base64UrlEncode(bytes: Uint8Array): string {
   let bin = '';
@@ -112,9 +98,7 @@ function base64UrlDecode(str: string): Uint8Array | null {
     const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
@@ -124,49 +108,168 @@ function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-async function hmacSha256(keyStr: string, msgStr: string): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(keyStr),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(msgStr));
-  return new Uint8Array(sig);
+const toHex = (bytes: Uint8Array) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+async function sha256Hex(str: string): Promise<string> {
+  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(str))));
+}
+async function hmacRaw(key: Uint8Array | string, msg: string): Promise<Uint8Array> {
+  const kBytes = (typeof key === 'string' ? encoder.encode(key) : key) as BufferSource;
+  const k = await crypto.subtle.importKey('raw', kBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, encoder.encode(msg)));
 }
 
-async function getPasswordFingerprint(): Promise<string> {
-  const mac = await hmacSha256(SESSION_SECRET, `pw-ver-v1::${LOUNGE_PASSWORD}`);
-  return base64UrlEncode(mac).slice(0, 16);
+const isBackupS3Configured = () => Boolean(BACKUP_S3_ENDPOINT && BACKUP_S3_BUCKET && BACKUP_S3_ACCESS_KEY_ID && BACKUP_S3_SECRET_ACCESS_KEY);
+
+function getBackupS3MissingSecrets(): string[] {
+  const missing: string[] = [];
+  if (!BACKUP_S3_ENDPOINT) missing.push('BACKUP_S3_ENDPOINT');
+  if (!BACKUP_S3_BUCKET) missing.push('BACKUP_S3_BUCKET');
+  if (!BACKUP_S3_ACCESS_KEY_ID) missing.push('BACKUP_S3_ACCESS_KEY_ID');
+  if (!BACKUP_S3_SECRET_ACCESS_KEY) missing.push('BACKUP_S3_SECRET_ACCESS_KEY');
+  return missing;
 }
 
-async function verifyPasswordConstantTime(candidate: string): Promise<boolean> {
-  const expected = await hmacSha256(SESSION_SECRET, `pw-check-v1::${LOUNGE_PASSWORD}`);
-  const actual = await hmacSha256(SESSION_SECRET, `pw-check-v1::${candidate}`);
-  return timingSafeEqualBytes(expected, actual);
+const awsEnc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+
+// Real AWS SigV4 S3 Presigner (works with Backblaze B2 & Cloudflare R2 — 10 GB Free)
+async function presignBackupS3Url(method: 'GET' | 'PUT' | 'DELETE' | 'HEAD', objectKey: string, expiresSec = 3600, extraQuery?: Record<string, string>): Promise<string> {
+  const ep = new URL(BACKUP_S3_ENDPOINT);
+  const host = ep.host;
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const region = BACKUP_S3_REGION || 'auto';
+  const scope = `${dateStamp}/${region}/s3/aws4_request`;
+  const cleanKey = objectKey ? objectKey.split('/').map(awsEnc).join('/') : '';
+  const canonicalUri = `/${awsEnc(BACKUP_S3_BUCKET)}${cleanKey ? '/' + cleanKey : ''}`;
+  const params: Array<[string, string]> = [
+    ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+    ['X-Amz-Credential', `${BACKUP_S3_ACCESS_KEY_ID}/${scope}`],
+    ['X-Amz-Date', amzDate],
+    ['X-Amz-Expires', String(expiresSec)],
+    ['X-Amz-SignedHeaders', 'host'],
+  ];
+  if (extraQuery) for (const [k, v] of Object.entries(extraQuery)) params.push([k, v]);
+  const sortByteOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const sortedQuery = params.map(([k, v]) => [awsEnc(k), awsEnc(v)] as [string, string]).sort((a, b) => sortByteOrder(a[0], b[0]) || sortByteOrder(a[1], b[1])).map(([k, v]) => `${k}=${v}`).join('&');
+  const canonicalReq = `${method}\n${canonicalUri}\n${sortedQuery}\nhost:${host}\n\nhost\nUNSIGNED-PAYLOAD`;
+  const strToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${await sha256Hex(canonicalReq)}`;
+  const kDate = await hmacRaw(`AWS4${BACKUP_S3_SECRET_ACCESS_KEY}`, dateStamp);
+  const kRegion = await hmacRaw(kDate, region);
+  const kService = await hmacRaw(kRegion, 's3');
+  const kSigning = await hmacRaw(kService, 'aws4_request');
+  const sig = toHex(await hmacRaw(kSigning, strToSign));
+  return `${ep.origin}${canonicalUri}?${sortedQuery}&X-Amz-Signature=${sig}`;
+}
+
+interface BackupS3Stats {
+  ok: boolean;
+  usedBytes: number;
+  fileCount: number;
+  songCount: number;
+  metaKeys: string[];
+  error: string;
+}
+
+async function getBackupS3Stats(): Promise<BackupS3Stats> {
+  if (!isBackupS3Configured()) {
+    return { ok: false, usedBytes: 0, fileCount: 0, songCount: 0, metaKeys: [], error: 'Secrets not configured' };
+  }
+  let usedBytes = 0;
+  let fileCount = 0;
+  const metaKeys: string[] = [];
+  let token = '';
+  try {
+    for (let page = 0; page < 10; page++) {
+      const q: Record<string, string> = { 'list-type': '2', 'max-keys': '1000' };
+      if (token) q['continuation-token'] = token;
+      const url = await presignBackupS3Url('GET', '', 300, q);
+      const resp = await fetch(url);
+      if (!resp.ok) {
+        const txt = await resp.text().catch(() => '');
+        const code = (txt.match(/<Code>([^<]+)<\/Code>/) || [])[1] || '';
+        const msg = (txt.match(/<Message>([^<]+)<\/Message>/) || [])[1] || '';
+        return { ok: false, usedBytes: 0, fileCount: 0, songCount: 0, metaKeys: [], error: `HTTP ${resp.status}${code ? ' ' + code : ''}${msg ? ': ' + msg.slice(0, 120) : ''}` };
+      }
+      const xml = await resp.text();
+      const itemRe = /<Contents>([\s\S]*?)<\/Contents>/g;
+      let im: RegExpExecArray | null;
+      while ((im = itemRe.exec(xml)) !== null) {
+        const block = im[1];
+        const km = block.match(/<Key>([^<]+)<\/Key>/);
+        const sm = block.match(/<Size>(\d+)<\/Size>/);
+        fileCount++;
+        if (sm) usedBytes += Number(sm[1]) || 0;
+        if (km) {
+          const k = km[1].trim();
+          if (META_PATH_RE.test(k)) metaKeys.push(k);
+        }
+      }
+      const trunc = /<IsTruncated>true<\/IsTruncated>/i.test(xml);
+      const ntok = (xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/) || [])[1] || '';
+      if (!trunc || !ntok) break;
+      token = ntok.replace(/&amp;/g, '&');
+    }
+    return { ok: true, usedBytes, fileCount, songCount: metaKeys.length, metaKeys, error: '' };
+  } catch (err: any) {
+    return { ok: false, usedBytes: 0, fileCount: 0, songCount: 0, metaKeys: [], error: String(err?.message || 'Connection failed').slice(0, 140) };
+  }
+}
+
+async function listBackupS3MetaKeys(): Promise<string[]> {
+  return (await getBackupS3Stats()).metaKeys;
+}
+
+async function checkBackupS3Ping(): Promise<{ ok: boolean; error: string }> {
+  if (!isBackupS3Configured()) return { ok: false, error: 'Secrets not configured' };
+  try {
+    const url = await presignBackupS3Url('GET', '', 120, { 'list-type': '2', 'max-keys': '1' });
+    const resp = await fetch(url);
+    if (!resp.ok) return { ok: false, error: `HTTP ${resp.status}` };
+    return { ok: true, error: '' };
+  } catch (err: any) {
+    return { ok: false, error: String(err?.message || 'Unreachable').slice(0, 100) };
+  }
+}
+
+async function getSupabaseStats(admin: any): Promise<{ usedBytes: number; songCount: number }> {
+  let bytes = 0; let songCount = 0; let offset = 0;
+  while (true) {
+    const { data: page } = await admin.storage.from(BUCKET).list('', { limit: 1000, offset });
+    if (!page || page.length === 0) break;
+    for (const item of page) {
+      bytes += Number(item?.metadata?.size || 0);
+      if (typeof item?.name === 'string' && META_PATH_RE.test(item.name)) songCount++;
+    }
+    if (page.length < 1000) break;
+    offset += 1000;
+  }
+  return { usedBytes: bytes, songCount };
+}
+
+async function getSupabaseUsedBytes(admin: any): Promise<number> {
+  return (await getSupabaseStats(admin)).usedBytes;
+}
+
+async function getPasswordFingerprint(): Promise<string> { return base64UrlEncode(await hmacRaw(SESSION_SECRET, `pw-ver-v1::${LOUNGE_PASSWORD}`)).slice(0, 16); }
+async function verifyPasswordConstantTime(candidate: string): Promise<boolean> { return timingSafeEqualBytes(await hmacRaw(SESSION_SECRET, `pw-check-v1::${LOUNGE_PASSWORD}`), await hmacRaw(SESSION_SECRET, `pw-check-v1::${candidate}`)); }
+async function verifyDeletePinConstantTime(candidate: string): Promise<boolean> { return timingSafeEqualBytes(await hmacRaw(SESSION_SECRET, `del-pin-v1::${DELETE_PIN}`), await hmacRaw(SESSION_SECRET, `del-pin-v1::${candidate}`)); }
+async function verifyAdminLockPasswordConstantTime(candidate: string): Promise<boolean> {
+  if (await timingSafeEqualBytes(await hmacRaw(SESSION_SECRET, `admin-lock-v1::${ADMIN_LOCK_PASSWORD}`), await hmacRaw(SESSION_SECRET, `admin-lock-v1::${candidate}`))) {
+    return true;
+  }
+  if (ENV_ADMIN_LOCK_PASSWORD && ENV_ADMIN_LOCK_PASSWORD !== 'lumenadmin2009' && await timingSafeEqualBytes(await hmacRaw(SESSION_SECRET, `admin-lock-v1::${ENV_ADMIN_LOCK_PASSWORD}`), await hmacRaw(SESSION_SECRET, `admin-lock-v1::${candidate}`))) {
+    return true;
+  }
+  return false;
 }
 
 async function issueSessionToken(remember: boolean): Promise<{ token: string; expiresAt: number }> {
   const nowSec = Math.floor(Date.now() / 1000);
-  const ttlSec = remember ? SESSION_TTL_REMEMBER_SEC : SESSION_TTL_SHORT_SEC;
-  const expiresAtSec = nowSec + ttlSec;
-  const nonceBytes = new Uint8Array(16);
-  crypto.getRandomValues(nonceBytes);
-  const payload = {
-    v: 1,
-    iat: nowSec,
-    exp: expiresAtSec,
-    n: base64UrlEncode(nonceBytes),
-    p: await getPasswordFingerprint(),
-  };
+  const expiresAtSec = nowSec + (remember ? SESSION_TTL_REMEMBER_SEC : SESSION_TTL_SHORT_SEC);
+  const nonceBytes = new Uint8Array(16); crypto.getRandomValues(nonceBytes);
+  const payload = { v: 1, iat: nowSec, exp: expiresAtSec, n: base64UrlEncode(nonceBytes), p: await getPasswordFingerprint() };
   const payloadB64 = base64UrlEncode(encoder.encode(JSON.stringify(payload)));
-  const sigBytes = await hmacSha256(SESSION_SECRET, payloadB64);
-  const sigB64 = base64UrlEncode(sigBytes);
-  return {
-    token: `${payloadB64}.${sigB64}`,
-    expiresAt: expiresAtSec * 1000,
-  };
+  return { token: `${payloadB64}.${base64UrlEncode(await hmacRaw(SESSION_SECRET, payloadB64))}`, expiresAt: expiresAtSec * 1000 };
 }
 
 async function verifySessionToken(req: Request): Promise<{ ok: boolean; expiresAt?: number }> {
@@ -174,434 +277,473 @@ async function verifySessionToken(req: Request): Promise<{ ok: boolean; expiresA
   if (!rawToken || rawToken.length > 512) return { ok: false };
   const dotIdx = rawToken.indexOf('.');
   if (dotIdx <= 0 || rawToken.indexOf('.', dotIdx + 1) !== -1) return { ok: false };
-
   const payloadB64 = rawToken.slice(0, dotIdx);
-  const sigB64 = rawToken.slice(dotIdx + 1);
-  const providedSig = base64UrlDecode(sigB64);
+  const providedSig = base64UrlDecode(rawToken.slice(dotIdx + 1));
   if (!providedSig || providedSig.length !== 32) return { ok: false };
-
-  const expectedSig = await hmacSha256(SESSION_SECRET, payloadB64);
-  if (!timingSafeEqualBytes(expectedSig, providedSig)) return { ok: false };
-
+  if (!timingSafeEqualBytes(await hmacRaw(SESSION_SECRET, payloadB64), providedSig)) return { ok: false };
   const payloadBytes = base64UrlDecode(payloadB64);
   if (!payloadBytes) return { ok: false };
-
   let payload: { v?: number; exp?: number; p?: string };
-  try {
-    payload = JSON.parse(decoder.decode(payloadBytes));
-  } catch {
-    return { ok: false };
-  }
-
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (payload.v !== 1 || typeof payload.exp !== 'number' || payload.exp <= nowSec) {
-    return { ok: false };
-  }
-
-  // Invalidates every issued token automatically when LOUNGE_PASSWORD changes
-  const currentFp = await getPasswordFingerprint();
-  if (typeof payload.p !== 'string') return { ok: false };
-  const a = encoder.encode(payload.p);
-  const b = encoder.encode(currentFp);
-  if (!timingSafeEqualBytes(a, b)) return { ok: false };
-
+  try { payload = JSON.parse(decoder.decode(payloadBytes)); } catch { return { ok: false }; }
+  if (payload.v !== 1 || typeof payload.exp !== 'number' || payload.exp <= Math.floor(Date.now() / 1000) || typeof payload.p !== 'string') return { ok: false };
+  if (!timingSafeEqualBytes(encoder.encode(payload.p), encoder.encode(await getPasswordFingerprint()))) return { ok: false };
   return { ok: true, expiresAt: payload.exp * 1000 };
 }
 
-function getClientIp(req: Request): string {
-  const cfIp = req.headers.get('cf-connecting-ip');
-  if (cfIp) return cfIp.trim().slice(0, 64);
-  const xff = req.headers.get('x-forwarded-for');
-  if (xff) return xff.split(',')[0].trim().slice(0, 64);
-  const realIp = req.headers.get('x-real-ip');
-  if (realIp) return realIp.trim().slice(0, 64);
-  return 'unknown';
-}
-
-function checkRateLimit(ip: string): { limited: boolean; retryAfterSec: number } {
-  const now = Date.now();
-  const rec = failedByIp.get(ip);
+const getClientIp = (req: Request) => (req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0] || req.headers.get('x-real-ip') || 'unknown').trim().slice(0, 64);
+function checkRateLimit(ip: string) {
+  const now = Date.now(); const rec = failedByIp.get(ip);
   if (!rec) return { limited: false, retryAfterSec: 0 };
-  if (now >= rec.resetAt) {
-    failedByIp.delete(ip);
-    return { limited: false, retryAfterSec: 0 };
-  }
-  if (rec.count >= MAX_FAILED_ATTEMPTS) {
-    return { limited: true, retryAfterSec: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
-  }
-  return { limited: false, retryAfterSec: 0 };
+  if (now >= rec.resetAt) { failedByIp.delete(ip); return { limited: false, retryAfterSec: 0 }; }
+  return rec.count >= MAX_FAILED_ATTEMPTS ? { limited: true, retryAfterSec: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) } : { limited: false, retryAfterSec: 0 };
 }
-
-function recordFailedAttempt(ip: string): void {
+function recordFailedAttempt(ip: string) {
   const now = Date.now();
   if (failedByIp.size >= MAX_TRACKED_IPS) {
-    for (const [k, v] of failedByIp) {
-      if (now >= v.resetAt) failedByIp.delete(k);
-    }
-    if (failedByIp.size >= MAX_TRACKED_IPS) {
-      const oldest = failedByIp.keys().next().value;
-      if (oldest !== undefined) failedByIp.delete(oldest);
-    }
+    for (const [k, v] of failedByIp) if (now >= v.resetAt) failedByIp.delete(k);
+    if (failedByIp.size >= MAX_TRACKED_IPS) { const o = failedByIp.keys().next().value; if (o !== undefined) failedByIp.delete(o); }
   }
-  const existing = failedByIp.get(ip);
-  if (!existing || now >= existing.resetAt) {
-    failedByIp.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
-  } else {
-    existing.count += 1;
-  }
+  const ex = failedByIp.get(ip);
+  if (!ex || now >= ex.resetAt) failedByIp.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS }); else ex.count += 1;
 }
+const clearFailedAttempts = (ip: string) => { failedByIp.delete(ip); };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const cleanText = (v: unknown, fb: string, max: number) => ((typeof v === 'string' ? v.replace(/[\u0000-\u001F\u007F]/g, '').trim() : '') || fb).slice(0, max);
+const normalizeNameKey = (v: unknown) => cleanText(v, '', 48).toLowerCase().replace(/\s+/g, ' ').trim();
+const sanitizeAudioMime = (v: unknown) => { const s = typeof v === 'string' ? v.trim().toLowerCase() : ''; return (s.startsWith('audio/') && s.length <= 64) ? s : 'audio/mpeg'; };
+const sanitizeDeviceKey = (v: unknown) => typeof v === 'string' ? v.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) : '';
 
-function clearFailedAttempts(ip: string): void {
-  failedByIp.delete(ip);
+const hasSagarName = (raw: unknown) => /sagar/i.test(normalizeNameKey(raw));
+const isAdminReservedName = (raw: unknown) => hasSagarName(raw);
+async function isNameTakenByAnotherDevice(admin: any, rawName: unknown, currentKey: string): Promise<boolean> {
+  const tg = normalizeNameKey(rawName); if (!tg) return false;
+  try { const { data: rows } = await admin.from('lumen_visitors').select('device_key, name').limit(500); return Array.isArray(rows) && rows.some((r: any) => String(r.device_key || '') !== currentKey && normalizeNameKey(r.name) === tg); } catch { return false; }
 }
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
-function cleanText(val: unknown, fallback: string, maxLen: number): string {
-  const s = typeof val === 'string' ? val.replace(/[\u0000-\u001F\u007F]/g, '').trim() : '';
-  return (s || fallback).slice(0, maxLen);
-}
-
-function sanitizeAudioMime(val: unknown): string {
-  const s = typeof val === 'string' ? val.trim().toLowerCase() : '';
-  if (s.startsWith('audio/') && s.length <= 64) return s;
-  return 'audio/mpeg';
-}
-
-function parseJsonBody(req: Request): Promise<Record<string, unknown> | null> {
-  return (async () => {
-    const contentLen = Number(req.headers.get('content-length') || 0);
-    if (contentLen > MAX_BODY_BYTES) return null;
-    const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) return null;
-    if (!raw.trim()) return {};
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : null;
-    } catch {
-      return null;
+async function verifyPermanentAdmin(admin: any, rawDeviceKey: unknown) {
+  const dk = sanitizeDeviceKey(rawDeviceKey); if (!dk || dk.length < 8) return { ok: false };
+  try {
+    const { data: row } = await admin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', dk).maybeSingle();
+    if (row && (row.is_admin === true || Number(row.id) === 1 || hasSagarName(row.name))) {
+      return { ok: true, visitorId: Number(row.id) || 1, name: String(row.name || '').trim() || 'Sagar Khatri' };
     }
-  })();
+    return { ok: false };
+  } catch { return { ok: false }; }
+}
+async function recordVisitorLocked(admin: any, rawDeviceKey: unknown, rawName: unknown) {
+  const dk = sanitizeDeviceKey(rawDeviceKey); const name = cleanText(rawName, '', 48); if (!dk || dk.length < 8 || !name) return { ok: true };
+  try {
+    const nowIso = new Date().toISOString();
+    const { data: ex } = await admin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', dk).maybeSingle();
+    if (ex && typeof ex.id === 'number') {
+      if (Number(ex.id) === 1 || ex.is_admin === true || hasSagarName(ex.name)) return { ok: true, lockedName: String(ex.name || '').trim(), isAdmin: true };
+      const en = normalizeNameKey(ex.name);
+      if (en && normalizeNameKey(name) !== en) return { ok: false, lockedName: String(ex.name || '').trim(), mismatch: true, isAdmin: false };
+      await admin.from('lumen_visitors').update({ updated_at: nowIso }).eq('device_key', dk);
+      return { ok: true, lockedName: String(ex.name || '').trim(), isAdmin: false };
+    }
+    const isSagarAdmin = hasSagarName(name);
+    await admin.from('lumen_visitors').insert({ device_key: dk, name, is_admin: isSagarAdmin, created_at: nowIso, updated_at: nowIso });
+    return { ok: true, lockedName: name, isAdmin: isSagarAdmin };
+  } catch { return { ok: true }; }
+}
+
+async function parseJsonBody(req: Request): Promise<Record<string, unknown> | null> {
+  if (Number(req.headers.get('content-length') || 0) > MAX_BODY_BYTES) return null;
+  const raw = await req.text(); if (raw.length > MAX_BODY_BYTES) return null; if (!raw.trim()) return {};
+  try { const p = JSON.parse(raw); return p && typeof p === 'object' && !Array.isArray(p) ? p as Record<string, unknown> : null; } catch { return null; }
 }
 
 Deno.serve(async (req: Request) => {
   const { headers: cors, blocked } = getCorsHeaders(req);
-
-  if (req.method === 'OPTIONS') {
-    if (blocked) return new Response(null, { status: 403, headers: cors });
-    return new Response(null, { status: 204, headers: cors });
-  }
-
-  if (blocked) {
-    return jsonResp(403, { error: 'Origin not allowed.' }, cors);
-  }
-
-  if (req.method !== 'POST') {
-    return jsonResp(405, { error: 'Method not allowed.' }, cors);
-  }
-
-  if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !LOUNGE_PASSWORD || SESSION_SECRET.length < 16) {
-    return jsonResp(500, { error: 'Server security secrets are not configured.' }, cors);
-  }
+  if (req.method === 'OPTIONS') return new Response(null, { status: blocked ? 403 : 204, headers: cors });
+  if (blocked) return jsonResp(403, { error: 'Origin not allowed.' }, cors);
+  if (req.method !== 'POST') return jsonResp(405, { error: 'Method not allowed.' }, cors);
+  if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !LOUNGE_PASSWORD || SESSION_SECRET.length < 16) return jsonResp(500, { error: 'Server security secrets are not configured.' }, cors);
 
   const body = await parseJsonBody(req);
-  if (!body) {
-    return jsonResp(400, { error: 'Invalid or oversized JSON request.' }, cors);
-  }
-
+  if (!body) return jsonResp(400, { error: 'Invalid or oversized JSON request.' }, cors);
   const action = typeof body.action === 'string' ? body.action : '';
 
-  // 1. UNLOCK (Password verified strictly server-side)
+  if (action === 'check-device-gate') {
+    const dk = sanitizeDeviceKey(body.deviceKey);
+    const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const adminCheck = await verifyPermanentAdmin(dbAdmin, dk);
+    if (adminCheck.ok) {
+      return jsonResp(200, { ok: true, mode: 'admin-password', isAdminDevice: true, name: adminCheck.name || 'Sagar Khatri' }, cors);
+    }
+    if (dk && dk.length >= 8) {
+      const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', dk).maybeSingle();
+      if (ex && typeof ex.id === 'number' && !ex.is_admin) {
+        return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: String(ex.name || '').trim() }, cors);
+      }
+    }
+    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true }, cors);
+  }
+
+  if (action === 'auto-enter-existing') {
+    const dk = sanitizeDeviceKey(body.deviceKey);
+    const remember = body.remember !== false;
+    if (!dk || dk.length < 8) return jsonResp(404, { ok: false, error: 'Device not registered yet.' }, cors);
+    const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    if ((await verifyPermanentAdmin(dbAdmin, dk)).ok) {
+      return jsonResp(403, { ok: false, requiresAdminPassword: true, error: 'Admin device requires password unlock.' }, cors);
+    }
+    const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', dk).maybeSingle();
+    if (!ex || typeof ex.id !== 'number' || ex.is_admin) {
+      return jsonResp(404, { ok: false, error: 'New user registration required.' }, cors);
+    }
+    await dbAdmin.from('lumen_visitors').update({ updated_at: new Date().toISOString() }).eq('device_key', dk);
+    const s = await issueSessionToken(remember);
+    return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: String(ex.name || '').trim(), nameLocked: true }, cors);
+  }
+
+  if (action === 'unlock-admin-lock') {
+    // Dedicated Admin password verification — ZERO rate/attempt limits ("no limit")
+    const dk = sanitizeDeviceKey(body.deviceKey);
+    const pw = typeof body.password === 'string' ? body.password : '';
+    const requestedName = cleanText(body.name, '', 48);
+    const remember = body.remember !== false;
+    const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const adminCheck = await verifyPermanentAdmin(dbAdmin, dk);
+    const isSagarEntry = hasSagarName(requestedName);
+    if (!adminCheck.ok && !isSagarEntry) {
+      return jsonResp(403, { ok: false, error: 'Admin password unlock requires a Sagar Admin account.' }, cors);
+    }
+    if (!pw || pw.length > 200 || !(await verifyAdminLockPasswordConstantTime(pw))) {
+      return jsonResp(401, { ok: false, error: 'Incorrect Admin password. Please try again (unlimited attempts).' }, cors);
+    }
+    const adminFinalName = (isSagarEntry ? requestedName : '') || adminCheck.name || 'Sagar Khatri';
+    const nowIso = new Date().toISOString();
+    if (dk && dk.length >= 8) {
+      const { data: ex } = await dbAdmin.from('lumen_visitors').select('id').eq('device_key', dk).maybeSingle();
+      if (ex && typeof ex.id === 'number') {
+        await dbAdmin.from('lumen_visitors').update({ name: adminFinalName, is_admin: true, updated_at: nowIso }).eq('device_key', dk);
+      } else {
+        await dbAdmin.from('lumen_visitors').insert({ device_key: dk, name: adminFinalName, is_admin: true, created_at: nowIso, updated_at: nowIso });
+      }
+    }
+    const s = await issueSessionToken(remember);
+    return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: adminFinalName, isAdmin: true }, cors);
+  }
+
+  if (action === 'unlock-by-name') {
+    const rawName = cleanText(body.name, '', 48); const remember = body.remember === true; const deviceKey = sanitizeDeviceKey(body.deviceKey);
+    const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const adminCheck = await verifyPermanentAdmin(dbAdmin, deviceKey);
+    if (adminCheck.ok) {
+      return jsonResp(403, { ok: false, requiresAdminPassword: true, adminName: adminCheck.name || 'Sagar Khatri', error: 'Admin access: please enter your Admin password.' }, cors);
+    }
+    if (!rawName || rawName.length < 2) return jsonResp(400, { error: 'Please enter your real name to continue.' }, cors);
+    if (hasSagarName(rawName)) {
+      return jsonResp(403, { ok: false, requiresAdminPassword: true, adminName: rawName, error: 'Admin access detected: please enter Admin password.' }, cors);
+    }
+    if (deviceKey && deviceKey.length >= 8) {
+      const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', deviceKey).maybeSingle();
+      if (ex && typeof ex.id === 'number' && !ex.is_admin) {
+        if (normalizeNameKey(ex.name) && normalizeNameKey(rawName) !== normalizeNameKey(ex.name)) return jsonResp(403, { ok: false, nameMismatch: true, error: 'Apne real name se login kro jo first time login krte waqt dala tha.' }, cors);
+        await dbAdmin.from('lumen_visitors').update({ updated_at: new Date().toISOString() }).eq('device_key', deviceKey);
+        const s = await issueSessionToken(remember); return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: String(ex.name || rawName), nameLocked: true }, cors);
+      }
+    }
+    if (await isNameTakenByAnotherDevice(dbAdmin, rawName, deviceKey)) {
+      return jsonResp(409, {
+        ok: false,
+        duplicateName: true,
+        existingName: rawName,
+        error: `Aap ke jesa naam "${rawName}" already registered hai! Apne naam ke sath apne papa ka naam lagayein — jaise "${rawName} Mahesh" ya "${rawName} Kumar" — phir Continue dabaein.`
+      }, cors);
+    }
+    const reg = await recordVisitorLocked(dbAdmin, deviceKey, rawName);
+    if (!reg.ok && reg.mismatch) return jsonResp(403, { ok: false, nameMismatch: true, error: 'Apne real name se login kro jo first time login krte waqt dala tha.' }, cors);
+    const s = await issueSessionToken(remember); return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: reg.lockedName || rawName, nameLocked: true }, cors);
+  }
+
   if (action === 'unlock') {
-    const ip = getClientIp(req);
-    const rl = checkRateLimit(ip);
-    if (rl.limited) {
-      return jsonResp(
-        429,
-        { error: 'Too many failed attempts. Please wait and try again.', retryAfterSec: rl.retryAfterSec },
-        cors,
-        { 'Retry-After': String(rl.retryAfterSec) }
-      );
-    }
-
-    const password = typeof body.password === 'string' ? body.password : '';
-    const remember = body.remember === true;
-
-    if (!password || password.length > 200) {
-      await sleep(FAILED_DELAY_MS);
-      recordFailedAttempt(ip);
-      return jsonResp(401, { error: 'Incorrect password.' }, cors);
-    }
-
-    const ok = await verifyPasswordConstantTime(password);
-    if (!ok) {
-      await sleep(FAILED_DELAY_MS);
-      recordFailedAttempt(ip);
-      return jsonResp(401, { error: 'Incorrect password.' }, cors);
-    }
-
+    const ip = getClientIp(req); const rl = checkRateLimit(ip);
+    if (rl.limited) return jsonResp(429, { error: 'Too many failed attempts. Please wait and try again.', retryAfterSec: rl.retryAfterSec }, cors, { 'Retry-After': String(rl.retryAfterSec) });
+    const pw = typeof body.password === 'string' ? body.password : '';
+    if (!pw || pw.length > 200 || !(await verifyPasswordConstantTime(pw))) { await sleep(FAILED_DELAY_MS); recordFailedAttempt(ip); return jsonResp(401, { error: 'Incorrect password.' }, cors); }
     clearFailedAttempts(ip);
-    const session = await issueSessionToken(remember);
-    return jsonResp(200, { ok: true, token: session.token, expiresAt: session.expiresAt }, cors);
+    await recordVisitorLocked(createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } }), body.deviceKey, body.visitorName);
+    const s = await issueSessionToken(body.remember === true); return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt }, cors);
   }
 
-  // All remaining actions strictly require a valid server-signed session token
   const auth = await verifySessionToken(req);
-  if (!auth.ok) {
-    return jsonResp(401, { error: 'Session invalid or expired. Please unlock again.' }, cors);
+  if (!auth.ok) return jsonResp(401, { error: 'Session invalid or expired. Please unlock again.' }, cors);
+  if (action === 'verify') return jsonResp(200, { ok: true, expiresAt: auth.expiresAt }, cors);
+  if (action === 'verify-delete-pin') {
+    const pin = typeof body.pin === 'string' ? body.pin.trim() : '';
+    if (!pin || pin.length > 32 || !(await verifyDeletePinConstantTime(pin))) return jsonResp(403, { error: 'Incorrect password.' }, cors);
+    return jsonResp(200, { ok: true }, cors);
   }
 
-  // 2. VERIFY (Lightweight check used on player boot & reconnect)
-  if (action === 'verify') {
-    return jsonResp(200, { ok: true, expiresAt: auth.expiresAt }, cors);
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  if (action === 'agent-health') {
+    const [dbRes, storeRes, b2Res] = await Promise.all([
+      admin.from('lumen_visitors').select('id').limit(1),
+      admin.storage.from(BUCKET).list('', { limit: 1 }),
+      isBackupS3Configured() ? checkBackupS3Ping() : Promise.resolve({ ok: false, error: 'Not configured' }),
+    ]);
+    const dbOk = !dbRes.error;
+    const storageOk = !storeRes.error;
+    const backupConfigured = isBackupS3Configured();
+    return jsonResp(200, {
+      ok: dbOk && storageOk,
+      agentOnline: true,
+      version: '44',
+      checks: {
+        dbOk,
+        storageOk,
+        backupConfigured,
+        backupOk: b2Res.ok,
+        backupError: b2Res.error,
+      },
+      serverTime: Date.now(),
+    }, cors);
   }
 
-  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  if (action === 'storage-status') {
+    if (!(await verifyPermanentAdmin(admin, body.deviceKey)).ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
+    const [supaStats, backupStats] = await Promise.all([
+      getSupabaseStats(admin),
+      isBackupS3Configured()
+        ? getBackupS3Stats()
+        : Promise.resolve({ ok: false, usedBytes: 0, fileCount: 0, songCount: 0, metaKeys: [], error: 'Secrets not configured' }),
+    ]);
+    return jsonResp(200, {
+      ok: true,
+      supabaseUsedBytes: supaStats.usedBytes,
+      supabaseSongCount: supaStats.songCount,
+      supabaseLimitBytes: 1024 * 1024 * 1024,
+      failoverBytes: SUPABASE_FAILOVER_BYTES,
+      backupConfigured: isBackupS3Configured(),
+      backupProvider: isBackupS3Configured() ? (BACKUP_S3_ENDPOINT.includes('r2.cloudflarestorage.com') ? 'Cloudflare R2 (10 GB Free)' : (BACKUP_S3_ENDPOINT.includes('backblazeb2.com') ? 'Backblaze B2 (10 GB Free)' : 'Backup S3 Storage')) : 'Not connected yet',
+      backupHealthOk: backupStats.ok,
+      backupUsedBytes: backupStats.usedBytes,
+      backupFileCount: backupStats.fileCount,
+      backupSongCount: backupStats.songCount,
+      backupLimitBytes: BACKUP_S3_LIMIT_BYTES,
+      backupRegion: isBackupS3Configured() ? BACKUP_S3_REGION : '',
+      backupError: isBackupS3Configured() ? backupStats.error : '',
+      backupMissing: getBackupS3MissingSecrets(),
+    }, cors);
+  }
 
-  // 3. LIST (Reads metadata server-side & returns batch Signed Play URLs)
+  if (action === 'check-access') {
+    const dk = sanitizeDeviceKey(body.deviceKey);
+    const ar = await verifyPermanentAdmin(admin, dk);
+    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri' }, cors);
+    if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify' }, cors);
+    const { data: vr } = await admin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', dk).maybeSingle();
+    if (!vr || typeof vr.id !== 'number') return jsonResp(200, { ok: true, allowed: false, reason: 'reverify' }, cors);
+    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean(vr.is_admin === true || Number(vr.id) === 1 || hasSagarName(vr.name)), name: String(vr.name || '').trim(), nameLocked: true }, cors);
+  }
+
+  if (action === 'register-visitor') {
+    const dk = sanitizeDeviceKey(body.deviceKey); const ac = await verifyPermanentAdmin(admin, dk);
+    if (!ac.ok && isAdminReservedName(body.name)) return jsonResp(403, { ok: false, adminReserved: true, error: 'This name is reserved for the Admin.' }, cors);
+    if (!ac.ok && await isNameTakenByAnotherDevice(admin, body.name, dk)) {
+      const nClean = cleanText(body.name, '', 48);
+      return jsonResp(409, {
+        ok: false,
+        duplicateName: true,
+        existingName: nClean,
+        error: `Aap ke jesa naam "${nClean}" already registered hai! Apne naam ke sath apne papa ka naam lagayein — jaise "${nClean} Mahesh" ya "${nClean} Kumar".`
+      }, cors);
+    }
+    const reg = await recordVisitorLocked(admin, dk, body.name);
+    if (!reg.ok && reg.mismatch) return jsonResp(403, { ok: false, nameMismatch: true, lockedName: reg.lockedName, error: 'Name is permanently locked to this device.' }, cors);
+    return jsonResp(200, { ok: true, lockedName: reg.lockedName, nameLocked: !reg.isAdmin }, cors);
+  }
+
+  if (action === 'check-admin') return jsonResp(200, { ok: true, isAdmin: (await verifyPermanentAdmin(admin, body.deviceKey)).ok }, cors);
+
+  if (action === 'list-visitors') {
+    if (!(await verifyPermanentAdmin(admin, body.deviceKey)).ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
+    const { data: rows, error: vErr } = await admin.from('lumen_visitors').select('id, name, is_admin, created_at, updated_at').order('id', { ascending: true }).limit(200);
+    if (vErr) return jsonResp(502, { error: 'Could not load visitor list.' }, cors);
+    return jsonResp(200, { ok: true, visitors: rows || [] }, cors);
+  }
+
+  if (action === 'remove-visitor') {
+    if (!(await verifyPermanentAdmin(admin, body.deviceKey)).ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
+    const tid = Number(body.targetId || 0);
+    if (!Number.isInteger(tid) || tid <= 1) return jsonResp(400, { error: 'Permanent Admin (ID #1) cannot be removed.' }, cors);
+    const { error: de } = await admin.from('lumen_visitors').delete().eq('id', tid).eq('is_admin', false);
+    if (de) return jsonResp(502, { error: 'Could not remove user.' }, cors);
+    return jsonResp(200, { ok: true, removedId: tid }, cors);
+  }
+
   if (action === 'list') {
-    const allMetaNames: string[] = [];
-    const limit = 1000;
-    let offset = 0;
-
+    const supaMetaNames: string[] = []; let offset = 0;
     while (true) {
-      const { data: page, error: listErr } = await admin.storage.from(BUCKET).list('', {
-        limit,
-        offset,
-        sortBy: { column: 'created_at', order: 'desc' },
-      });
-      if (listErr) {
-        return jsonResp(502, { error: 'Could not list private library.' }, cors);
-      }
+      const { data: page, error: le } = await admin.storage.from(BUCKET).list('', { limit: 1000, offset, sortBy: { column: 'created_at', order: 'desc' } });
+      if (le) return jsonResp(502, { error: 'Could not list private library.' }, cors);
       if (!page || page.length === 0) break;
-      for (const item of page) {
-        if (item && item.name && META_PATH_RE.test(item.name)) {
-          allMetaNames.push(item.name);
-        }
-      }
-      if (page.length < limit) break;
-      offset += limit;
+      for (const item of page) if (item?.name && META_PATH_RE.test(item.name)) supaMetaNames.push(item.name);
+      if (page.length < 1000) break; offset += 1000;
     }
-
-    if (allMetaNames.length === 0) {
-      return jsonResp(200, { ok: true, tracks: [], expiresAt: auth.expiresAt }, cors);
-    }
-
-    const metaResults = await Promise.allSettled(
-      allMetaNames.map(async (metaName) => {
-        const { data: blob, error } = await admin.storage.from(BUCKET).download(metaName);
-        if (error || !blob) throw new Error('metadata_download_failed');
-        const text = await blob.text();
-        const meta = JSON.parse(text);
-        if (!meta || typeof meta !== 'object') throw new Error('invalid_metadata');
-        const id = typeof meta.id === 'string' ? meta.id : '';
-        const audioPath = typeof meta.audioPath === 'string' ? meta.audioPath : '';
-        const audioMatch = audioPath.match(AUDIO_PATH_RE);
-        const metaMatch = metaName.match(META_PATH_RE);
-        if (!ID_RE.test(id) || !audioMatch || !metaMatch || audioMatch[1] !== id || metaMatch[1] !== id) {
-          throw new Error('path_mismatch');
-        }
-        return {
-          id,
-          title: cleanText(meta.title, 'Untitled Track', 200),
-          artist: cleanText(meta.artist, 'Unknown Artist', 160),
-          album: cleanText(meta.album, 'Shared Library', 160),
-          genre: cleanText(meta.genre, 'Shared Audio', 80),
-          duration: Number.isFinite(Number(meta.duration)) && Number(meta.duration) >= 0 ? Math.round(Number(meta.duration)) : 0,
-          size: Number.isFinite(Number(meta.size)) && Number(meta.size) >= 0 ? Math.round(Number(meta.size)) : 0,
-          mimeType: sanitizeAudioMime(meta.mimeType),
-          addedAt: Number.isFinite(Number(meta.addedAt)) ? Number(meta.addedAt) : Date.now(),
-          audioPath,
-          metadataPath: metaName,
-        };
-      })
-    );
-
-    const tracks = metaResults
-      .filter((r): r is PromiseFulfilledResult<{
-        id: string;
-        title: string;
-        artist: string;
-        album: string;
-        genre: string;
-        duration: number;
-        size: number;
-        mimeType: string;
-        addedAt: number;
-        audioPath: string;
-        metadataPath: string;
-      }> => r.status === 'fulfilled')
-      .map((r) => r.value);
-
-    const audioPaths = tracks.map((t) => t.audioPath);
-    const urlByPath = new Map<string, string>();
-    if (audioPaths.length > 0) {
-      const { data: signedList, error: signErr } = await admin.storage
-        .from(BUCKET)
-        .createSignedUrls(audioPaths, SIGNED_READ_TTL_SEC);
-      if (!signErr && Array.isArray(signedList)) {
-        for (const item of signedList) {
-          if (item && item.path && item.signedUrl && !item.error) {
-            urlByPath.set(item.path, item.signedUrl);
+    const supaTracks: any[] = [];
+    let sIdx = 0;
+    const sWorkers = Array.from({ length: Math.min(16, Math.max(1, supaMetaNames.length)) }, async () => {
+      while (sIdx < supaMetaNames.length) {
+        const metaName = supaMetaNames[sIdx++];
+        if (!metaName) continue;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const { data: blob, error } = await admin.storage.from(BUCKET).download(metaName);
+            if (error || !blob) throw new Error('err');
+            const meta = JSON.parse(await blob.text());
+            const id = typeof meta?.id === 'string' ? meta.id : ''; const ap = typeof meta?.audioPath === 'string' ? meta.audioPath : '';
+            const am = ap.match(AUDIO_PATH_RE); const mm = metaName.match(META_PATH_RE);
+            if (!ID_RE.test(id) || !am || !mm || am[1] !== id || mm[1] !== id) break;
+            supaTracks.push({ id, title: cleanText(meta.title, 'Untitled Track', 200), artist: cleanText(meta.artist, 'Unknown Artist', 160), album: cleanText(meta.album, 'Shared Library', 160), genre: cleanText(meta.genre, 'Shared Audio', 80), duration: Math.max(0, Math.round(Number(meta.duration) || 0)), size: Math.max(0, Math.round(Number(meta.size) || 0)), mimeType: sanitizeAudioMime(meta.mimeType), addedAt: Number(meta.addedAt) || Date.now(), uploadedBy: cleanText(meta.uploadedBy, '', 48), source: cleanText(meta.source, '', 40), audioPath: ap, metadataPath: metaName, storage: 'supabase' });
+            break;
+          } catch {
+            if (attempt === 0) await sleep(160);
           }
         }
       }
+    });
+    await Promise.all(sWorkers);
+
+    const urlByPath = new Map<string, string>();
+    const signPaths = supaTracks.map((t) => t.audioPath);
+    for (let i = 0; i < signPaths.length; i += 50) {
+      const chunk = signPaths.slice(i, i + 50);
+      const { data: sl } = await admin.storage.from(BUCKET).createSignedUrls(chunk, SIGNED_READ_TTL_SEC);
+      if (Array.isArray(sl)) for (const it of sl) if (it?.path && it.signedUrl && !it.error) urlByPath.set(it.path, it.signedUrl);
+    }
+    const exp = Date.now() + SIGNED_READ_TTL_SEC * 1000;
+    const enrichedSupa = supaTracks.map((t) => ({ ...t, signedUrl: urlByPath.get(t.audioPath) || null, signedUrlExpiresAt: exp }));
+
+    // Merge Backup 10 GB S3 tracks seamlessly if configured (bounded concurrency)
+    const enrichedBackup: any[] = [];
+    if (isBackupS3Configured()) {
+      const bKeys = await listBackupS3MetaKeys();
+      let bIdx = 0;
+      const bWorkers = Array.from({ length: Math.min(16, Math.max(1, bKeys.length)) }, async () => {
+        while (bIdx < bKeys.length) {
+          const metaName = bKeys[bIdx++];
+          if (!metaName) continue;
+          try {
+            const gu = await presignBackupS3Url('GET', metaName, 300);
+            const r = await fetch(gu); if (!r.ok) continue;
+            const meta = await r.json();
+            const id = typeof meta?.id === 'string' ? meta.id : ''; const ap = typeof meta?.audioPath === 'string' ? meta.audioPath : '';
+            const am = ap.match(AUDIO_PATH_RE); const mm = metaName.match(META_PATH_RE);
+            if (!ID_RE.test(id) || !am || !mm || am[1] !== id || mm[1] !== id) continue;
+            const signedUrl = await presignBackupS3Url('GET', ap, SIGNED_READ_TTL_SEC);
+            enrichedBackup.push({ id, title: cleanText(meta.title, 'Untitled Track', 200), artist: cleanText(meta.artist, 'Unknown Artist', 160), album: cleanText(meta.album, 'Shared Library', 160), genre: cleanText(meta.genre, 'Shared Audio', 80), duration: Math.max(0, Math.round(Number(meta.duration) || 0)), size: Math.max(0, Math.round(Number(meta.size) || 0)), mimeType: sanitizeAudioMime(meta.mimeType), addedAt: Number(meta.addedAt) || Date.now(), uploadedBy: cleanText(meta.uploadedBy, '', 48), source: cleanText(meta.source, '', 40), audioPath: ap, metadataPath: metaName, storage: 'backup', signedUrl, signedUrlExpiresAt: exp });
+          } catch {}
+        }
+      });
+      await Promise.all(bWorkers);
     }
 
-    const signedUrlExpiresAt = Date.now() + SIGNED_READ_TTL_SEC * 1000;
-    const enriched = tracks.map((t) => ({
-      ...t,
-      signedUrl: urlByPath.get(t.audioPath) || null,
-      signedUrlExpiresAt,
-    }));
-
-    return jsonResp(200, { ok: true, tracks: enriched, expiresAt: auth.expiresAt }, cors);
+    return jsonResp(200, { ok: true, tracks: [...enrichedSupa, ...enrichedBackup], expiresAt: auth.expiresAt }, cors);
   }
 
-  // 4. SIGN-READ (Refresh a single Signed Play URL)
   if (action === 'sign-read') {
     const audioPath = typeof body.audioPath === 'string' ? body.audioPath.trim() : '';
-    if (!AUDIO_PATH_RE.test(audioPath)) {
-      return jsonResp(400, { error: 'Invalid audio path.' }, cors);
+    if (!AUDIO_PATH_RE.test(audioPath)) return jsonResp(400, { error: 'Invalid audio path.' }, cors);
+    if (body.storage === 'backup' && isBackupS3Configured()) {
+      const signedUrl = await presignBackupS3Url('GET', audioPath, SIGNED_READ_TTL_SEC);
+      return jsonResp(200, { ok: true, signedUrl, signedUrlExpiresAt: Date.now() + SIGNED_READ_TTL_SEC * 1000 }, cors);
     }
-    const { data, error } = await admin.storage
-      .from(BUCKET)
-      .createSignedUrl(audioPath, SIGNED_READ_TTL_SEC);
-    if (error || !data || !data.signedUrl) {
-      return jsonResp(404, { error: 'Could not sign audio URL.' }, cors);
-    }
-    return jsonResp(
-      200,
-      { ok: true, signedUrl: data.signedUrl, signedUrlExpiresAt: Date.now() + SIGNED_READ_TTL_SEC * 1000 },
-      cors
-    );
+    const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(audioPath, SIGNED_READ_TTL_SEC);
+    if (error || !data?.signedUrl) return jsonResp(404, { error: 'Could not sign audio URL.' }, cors);
+    return jsonResp(200, { ok: true, signedUrl: data.signedUrl, signedUrlExpiresAt: Date.now() + SIGNED_READ_TTL_SEC * 1000 }, cors);
   }
 
-  // 5. UPLOAD-INIT (Generate direct Signed Upload URL so large audio skips Edge RAM)
   if (action === 'upload-init') {
     const id = typeof body.id === 'string' ? body.id.trim() : '';
     const ext = typeof body.ext === 'string' ? body.ext.trim().toLowerCase().replace(/^\./, '') : '';
     const size = Number(body.size || 0);
-    const replace = body.replace === true;
+    if (!ID_RE.test(id) || !AUDIO_EXT_SET.has(ext)) return jsonResp(400, { error: 'Invalid track ID or audio extension.' }, cors);
+    if (!Number.isFinite(size) || size <= 0 || size > MAX_UPLOAD_BYTES) return jsonResp(400, { error: 'File must be between 1 byte and 50 MB.' }, cors);
+    const audioPath = `${id}.${ext}`; const metadataPath = `${id}.json`;
 
-    if (!ID_RE.test(id) || !AUDIO_EXT_SET.has(ext)) {
-      return jsonResp(400, { error: 'Invalid track ID or audio extension.' }, cors);
-    }
-    if (!Number.isFinite(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
-      return jsonResp(400, { error: 'File must be between 1 byte and 50 MB.' }, cors);
-    }
-
-    const audioPath = `${id}.${ext}`;
-    const metadataPath = `${id}.json`;
-    const { data, error } = await admin.storage
-      .from(BUCKET)
-      .createSignedUploadUrl(audioPath, { upsert: replace });
-    if (error || !data || !data.signedUrl) {
-      return jsonResp(409, { error: 'Could not create upload URL (file may already exist).' }, cors);
+    // Automatic failover to Backup 10 GB S3 when Supabase hits >= 920 MB (~90%)
+    if (isBackupS3Configured()) {
+      const used = await getSupabaseUsedBytes(admin);
+      if (used >= SUPABASE_FAILOVER_BYTES) {
+        const uploadUrl = await presignBackupS3Url('PUT', audioPath, 900);
+        return jsonResp(200, { ok: true, storage: 'backup', audioPath, metadataPath, uploadUrl }, cors);
+      }
     }
 
-    return jsonResp(
-      200,
-      { ok: true, audioPath, metadataPath, uploadUrl: data.signedUrl },
-      cors
-    );
+    const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(audioPath, { upsert: body.replace === true });
+    if (error || !data?.signedUrl) return jsonResp(409, { error: 'Could not create upload URL.' }, cors);
+    return jsonResp(200, { ok: true, storage: 'supabase', audioPath, metadataPath, uploadUrl: data.signedUrl }, cors);
   }
 
-  // 5b. DELETE-OBJECT (Clean up superseded audio file when recompressing .m4a -> .mp3)
   if (action === 'delete-object') {
-    const audioPath = typeof body.audioPath === 'string' ? body.audioPath.trim() : '';
-    if (!AUDIO_PATH_RE.test(audioPath)) {
-      return jsonResp(400, { error: 'Invalid audio path.' }, cors);
+    const ap = typeof body.audioPath === 'string' ? body.audioPath.trim() : '';
+    if (!AUDIO_PATH_RE.test(ap)) return jsonResp(400, { error: 'Invalid audio path.' }, cors);
+    if (body.storage === 'backup' && isBackupS3Configured()) {
+      await fetch(await presignBackupS3Url('DELETE', ap, 300), { method: 'DELETE' });
+      return jsonResp(200, { ok: true }, cors);
     }
-    const { error: rmErr } = await admin.storage.from(BUCKET).remove([audioPath]);
-    if (rmErr) {
-      return jsonResp(502, { error: 'Could not remove superseded audio object.' }, cors);
-    }
+    const { error: rmErr } = await admin.storage.from(BUCKET).remove([ap]);
+    if (rmErr) return jsonResp(502, { error: 'Could not remove superseded audio object.' }, cors);
     return jsonResp(200, { ok: true }, cors);
   }
 
-  // 6. UPLOAD-COMMIT (Verify audio uploaded & write sanitized metadata JSON server-side)
   if (action === 'upload-commit') {
     const id = typeof body.id === 'string' ? body.id.trim() : '';
-    const audioPath = typeof body.audioPath === 'string' ? body.audioPath.trim() : '';
-    const match = audioPath.match(AUDIO_PATH_RE);
-    if (!ID_RE.test(id) || !match || match[1] !== id) {
-      return jsonResp(400, { error: 'Invalid track metadata reference.' }, cors);
-    }
-
-    // Confirm the audio object actually exists in the private bucket
-    const { data: found, error: listErr } = await admin.storage.from(BUCKET).list('', {
-      search: audioPath,
-      limit: 10,
-    });
-    const exists = !listErr && Array.isArray(found) && found.some((f) => f && f.name === audioPath);
-    if (!exists) {
-      return jsonResp(400, { error: 'Audio file was not found in storage.' }, cors);
-    }
-
+    const ap = typeof body.audioPath === 'string' ? body.audioPath.trim() : '';
+    const m = ap.match(AUDIO_PATH_RE);
+    if (!ID_RE.test(id) || !m || m[1] !== id) return jsonResp(400, { error: 'Invalid track metadata reference.' }, cors);
     const metadataPath = `${id}.json`;
+    const isBackup = body.storage === 'backup' && isBackupS3Configured();
     const metadata = {
       id,
       title: cleanText(body.title, 'Untitled Track', 200),
       artist: cleanText(body.artist, 'Unknown Artist', 160),
       album: cleanText(body.album, 'Shared Library', 160),
       genre: cleanText(body.genre, 'Shared Audio', 80),
-      duration: Number.isFinite(Number(body.duration)) && Number(body.duration) >= 0 ? Math.round(Number(body.duration)) : 0,
-      size: Number.isFinite(Number(body.size)) && Number(body.size) >= 0 ? Math.round(Number(body.size)) : 0,
+      duration: Math.max(0, Math.round(Number(body.duration) || 0)),
+      size: Math.max(0, Math.round(Number(body.size) || 0)),
       mimeType: sanitizeAudioMime(body.mimeType),
-      addedAt: Number.isFinite(Number(body.addedAt)) ? Number(body.addedAt) : Date.now(),
-      audioPath,
+      addedAt: Number(body.addedAt) || Date.now(),
+      uploadedBy: cleanText(body.uploadedBy, '', 48),
+      source: cleanText(body.source, 'Device Upload', 40),
+      audioPath: ap,
+      storage: isBackup ? 'backup' : 'supabase',
     };
 
-    const { error: metaErr } = await admin.storage.from(BUCKET).upload(
-      metadataPath,
-      new Blob([JSON.stringify(metadata)], { type: 'application/json' }),
-      { contentType: 'application/json', upsert: true }
-    );
-    if (metaErr) {
-      await admin.storage.from(BUCKET).remove([audioPath]);
-      return jsonResp(502, { error: 'Could not save track metadata.' }, cors);
+    if (isBackup) {
+      const putMeta = await presignBackupS3Url('PUT', metadataPath, 300);
+      const mr = await fetch(putMeta, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(metadata) });
+      if (!mr.ok) return jsonResp(502, { error: 'Could not save backup metadata.' }, cors);
+      const signedUrl = await presignBackupS3Url('GET', ap, SIGNED_READ_TTL_SEC);
+      return jsonResp(200, { ok: true, storage: 'backup', audioPath: ap, metadataPath, signedUrl, signedUrlExpiresAt: Date.now() + SIGNED_READ_TTL_SEC * 1000 }, cors);
     }
 
-    const { data: signed } = await admin.storage
-      .from(BUCKET)
-      .createSignedUrl(audioPath, SIGNED_READ_TTL_SEC);
-
-    return jsonResp(
-      200,
-      {
-        ok: true,
-        audioPath,
-        metadataPath,
-        signedUrl: signed?.signedUrl || null,
-        signedUrlExpiresAt: Date.now() + SIGNED_READ_TTL_SEC * 1000,
-      },
-      cors
-    );
+    const { data: found, error: listErr } = await admin.storage.from(BUCKET).list('', { search: ap, limit: 10 });
+    if (listErr || !Array.isArray(found) || !found.some((f) => f?.name === ap)) return jsonResp(400, { error: 'Audio file was not found in storage.' }, cors);
+    const { error: metaErr } = await admin.storage.from(BUCKET).upload(metadataPath, new Blob([JSON.stringify(metadata)], { type: 'application/json' }), { contentType: 'application/json', upsert: true });
+    if (metaErr) { await admin.storage.from(BUCKET).remove([ap]); return jsonResp(502, { error: 'Could not save track metadata.' }, cors); }
+    const { data: signed } = await admin.storage.from(BUCKET).createSignedUrl(ap, SIGNED_READ_TTL_SEC);
+    return jsonResp(200, { ok: true, storage: 'supabase', audioPath: ap, metadataPath, signedUrl: signed?.signedUrl || null, signedUrlExpiresAt: Date.now() + SIGNED_READ_TTL_SEC * 1000 }, cors);
   }
 
-  // 7. DELETE (Delete paired audio + metadata from private bucket)
   if (action === 'delete') {
-    const audioPath = typeof body.audioPath === 'string' ? body.audioPath.trim() : '';
-    const metadataPath = typeof body.metadataPath === 'string' ? body.metadataPath.trim() : '';
-    const audioMatch = audioPath.match(AUDIO_PATH_RE);
-    const metaMatch = metadataPath.match(META_PATH_RE);
-
-    if (!audioMatch || !metaMatch || audioMatch[1] !== metaMatch[1]) {
-      return jsonResp(400, { error: 'Invalid or mismatched track paths.' }, cors);
+    const ap = typeof body.audioPath === 'string' ? body.audioPath.trim() : '';
+    const mp = typeof body.metadataPath === 'string' ? body.metadataPath.trim() : '';
+    const am = ap.match(AUDIO_PATH_RE); const mm = mp.match(META_PATH_RE);
+    if (!am || !mm || am[1] !== mm[1]) return jsonResp(400, { error: 'Invalid or mismatched track paths.' }, cors);
+    if (body.storage === 'backup' && isBackupS3Configured()) {
+      await Promise.all([
+        fetch(await presignBackupS3Url('DELETE', ap, 300), { method: 'DELETE' }),
+        fetch(await presignBackupS3Url('DELETE', mp, 300), { method: 'DELETE' }),
+      ]);
+      return jsonResp(200, { ok: true }, cors);
     }
-
-    const { error: rmErr } = await admin.storage.from(BUCKET).remove([audioPath, metadataPath]);
-    if (rmErr) {
-      return jsonResp(502, { error: 'Could not delete track from private storage.' }, cors);
-    }
-
+    const { error: rmErr } = await admin.storage.from(BUCKET).remove([ap, mp]);
+    if (rmErr) return jsonResp(502, { error: 'Could not delete track from private storage.' }, cors);
     return jsonResp(200, { ok: true }, cors);
   }
 

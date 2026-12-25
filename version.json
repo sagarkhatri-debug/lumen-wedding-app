@@ -1,8 +1,13 @@
 {
-  "version": "1.0.2",
-  "minVersion": "1.0.2",
-  "updatedAt": "2026-12-25T18:10:00+05:00",
+  "version": "1.0.3",
+  "minVersion": "1.0.3",
+  "updatedAt": "2026-12-25T18:20:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.3",
+      "title": "Sagar Admin Access Restored Across All Devices",
+      "note": "Any Sagar admin login now unlocks full Admin controls with Admin password while keeping instant name-only entry for all other guests."
+    },
     {
       "version": "1.0.2",
       "title": "Offline-First Speed & Zero-Hang Reliability",

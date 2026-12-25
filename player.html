@@ -50,7 +50,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.0.2" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.3" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -9196,17 +9196,6 @@
               </div>
               <div class="flex flex-wrap items-center gap-2 pt-0.5">
                 <button id="settingsCopyAppLinkBtn" type="button" class="px-3.5 py-1.5 rounded-full surface-card hover:border-violet-500/40 text-xs font-semibold text-violet-300 inline-flex items-center gap-1.5 cursor-pointer">
-                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                  <span>Copy Link</span>
-                </button>
-                <button id="settingsShareAppLinkBtn" type="button" class="px-3.5 py-1.5 rounded-full surface-card hover:border-cyan-500/40 text-xs font-semibold text-cyan-300 inline-flex items-center gap-1.5 cursor-pointer">
-                  <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
-                  <span>Share App Link</span>
-                </button>
-                ${state.isInstalled ? `
-                  <span class="px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-300 inline-flex items-center gap-1.5">
-                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
-                    <span>Already Installed</span>
                   </span>
                 ` : `
                   <button id="settingsInstallNowBtn" type="button" class="px-3.5 py-1.5 rounded-full lumen-btn-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
@@ -9449,7 +9438,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.2_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.3_' + Date.now().toString(36));
             }
           });
         }
@@ -10932,6 +10921,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.2"></script>
+  <script src="./update-overlay.js?v=1.0.3"></script>
 </body>
 </html>
