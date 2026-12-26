@@ -52,7 +52,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.3" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.4" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -888,11 +888,11 @@
     #expandedArtworkBox {
       transition: scale 0.24s cubic-bezier(0.32, 0.72, 0, 1), translate 0.24s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.22s ease;
     }
-    body.is-dj-dancing:not(.is-scrolling) :where(#sidePanelArtClick, #expandedArtworkBox) {
+    body.is-dj-dancing :where(#sidePanelArtClick, #expandedArtworkBox) {
       transition: box-shadow 0.14s ease;
       will-change: scale, translate;
     }
-    body.is-dj-dancing:not(.is-scrolling) #sidePanelArtClick {
+    body.is-dj-dancing #sidePanelArtClick {
       scale: var(--dj-art-scale, 1);
       translate: 0 var(--dj-art-y, 0px);
       box-shadow: 0 18px calc(36px + var(--dj-beat-glow, 0) * 24px) -10px var(--glow-purple);
@@ -4221,15 +4221,9 @@
           const sideVisible = Boolean(sideCanvas && window.innerWidth >= 1280 && state.rightPanelOpen);
           const isMashupLive = Boolean(typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused);
           const isAnyAudioPlaying = Boolean(state.isPlaying || isMashupLive);
-          const isScrolling = document.body.classList.contains('is-scrolling');
           const wantDance = Boolean(isAnyAudioPlaying && !document.hidden && !reduceMotion);
           const wantCanvas = Boolean(isAnyAudioPlaying && state.visualizerEnabled && !document.hidden && (mainVisible || sideVisible));
           const shouldAnimate = Boolean(wantCanvas || wantDance);
-
-          if (shouldAnimate && isScrolling) {
-            vizRafId = requestAnimationFrame(tick);
-            return;
-          }
 
           let activeBins = freqData;
           if (shouldAnimate) {
@@ -9511,7 +9505,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.3 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.4 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9741,7 +9735,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.3_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.4_' + Date.now().toString(36));
             }
           });
         }
@@ -11252,6 +11246,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.3"></script>
+  <script src="./update-overlay.js?v=1.2.4"></script>
 </body>
 </html>

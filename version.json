@@ -1,8 +1,13 @@
 {
-  "version": "1.2.3",
-  "minVersion": "1.2.3",
-  "updatedAt": "2026-12-26T11:32:00+05:00",
+  "version": "1.2.4",
+  "minVersion": "1.2.4",
+  "updatedAt": "2026-12-26T11:39:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.4",
+      "title": "Keep Animations Running Smoothly While Scrolling",
+      "note": "Removed scroll-time freeze on Now Playing artwork pinch-out & live equalizer visualizer so animations keep flowing without stopping during scroll."
+    },
     {
       "version": "1.2.3",
       "title": "Now Playing Artwork-Only Spring Pinch-Out",
