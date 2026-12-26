@@ -1,8 +1,13 @@
 {
-  "version": "1.1.8",
-  "minVersion": "1.1.8",
-  "updatedAt": "2026-12-26T10:42:00+05:00",
+  "version": "1.1.9",
+  "minVersion": "1.1.9",
+  "updatedAt": "2026-12-26T10:55:00+05:00",
   "changelog": [
+    {
+      "version": "1.1.9",
+      "title": "Quick-Response DJ Lights, Admin-Only Upload Alerts & 3-Try Admin Guard",
+      "note": "Snappier beat-onset DJ lighting, preloaded zero-lag shell, Admin-only upload notifications, and 3-attempt Admin verification shifting failed claimers permanently to normal users."
+    },
     {
       "version": "1.1.8",
       "title": "Instant Zero-Reload Updates & 60FPS Silky Optimization",

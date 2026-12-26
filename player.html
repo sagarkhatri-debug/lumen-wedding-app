@@ -50,7 +50,9 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.1.8" as="script" />
+  <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
+  <link rel="preload" href="./vendor/lucide.min.js" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.1.9" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -800,7 +802,7 @@
     @keyframes photoZoomIn { from { opacity: 0; transform: scale(0.58); filter: blur(6px); } to { opacity: 1; transform: scale(1); filter: blur(0); } }
     .dev-photo-zoom-in { animation: photoZoomIn 0.34s cubic-bezier(0.16, 1, 0.3, 1); }
 
-    #splashScreen { transition: opacity 0.4s ease, visibility 0.4s ease; }
+    #splashScreen { transition: opacity 0.22s ease, visibility 0.22s ease; }
     #splashScreen.hidden-splash { opacity: 0; visibility: hidden; pointer-events: none; }
 
     /* Mobile GPU Budget & Low-RAM Safeguards (higher specificity beats liquid-glass overrides cleanly) */
@@ -953,7 +955,7 @@
       pointer-events: none;
       overflow: hidden;
       opacity: 0;
-      transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.12s ease-out;
       --dj-bass: 0.40;
       --dj-kick: 0;
     }
@@ -2497,6 +2499,7 @@
 
         if (newOnes.length === 0) return;
         const isAdm = Boolean(state.isPermanentAdmin);
+        if (!isAdm) return; // Upload alerts ("user uploaded this") go strictly to Admin only
         const uploaders = Array.from(new Set(newOnes.map(t => (t.uploadedBy || '').trim()).filter(Boolean)));
         const sources = Array.from(new Set(newOnes.map(t => (t.uploadSource || '').trim()).filter(Boolean)));
         let notifyTitle = 'New Song Added';
@@ -2505,28 +2508,24 @@
           const t0 = newOnes[0];
           const who = (t0.uploadedBy || '').trim();
           const src = (t0.uploadSource || '').trim();
-          if (isAdm) {
-            notifyMsg = `${who || 'A user'} added "${t0.title}"${src ? ` (from ${src})` : ''}`;
-          } else {
-            notifyMsg = who ? `${who} uploaded song: "${t0.title}"` : `New song uploaded: "${t0.title}"`;
-          }
-          showToast(notifyMsg, 'success', isAdm ? 7000 : 5500);
+          notifyMsg = `${who || 'A user'} uploaded "${t0.title}"${src ? ` (from ${src})` : ''}`;
+          showToast(notifyMsg, 'success', 7000);
         } else if (newOnes.length <= 3) {
           const names = newOnes.map(t => `"${t.title}"`).join(', ');
-          const srcPart = (isAdm && sources.length === 1) ? ` (from ${sources[0]})` : '';
+          const srcPart = sources.length === 1 ? ` (from ${sources[0]})` : '';
           notifyMsg = uploaders.length === 1
             ? `${uploaders[0]} uploaded: ${names}${srcPart}`
             : `New songs uploaded: ${names}${srcPart}`;
-          showToast(notifyMsg, 'success', isAdm ? 7000 : 5500);
+          showToast(notifyMsg, 'success', 7000);
         } else {
-          const srcPart = (isAdm && sources.length === 1) ? ` (from ${sources[0]})` : '';
+          const srcPart = sources.length === 1 ? ` (from ${sources[0]})` : '';
           notifyMsg = uploaders.length === 1
             ? `${uploaders[0]} uploaded ${newOnes.length} songs${srcPart}! ("${newOnes[0].title}", "${newOnes[1].title}" & more)`
             : `${newOnes.length} new songs uploaded${srcPart}! ("${newOnes[0].title}", "${newOnes[1].title}" & more)`;
-          showToast(notifyMsg, 'success', isAdm ? 7500 : 6000);
+          showToast(notifyMsg, 'success', 7500);
         }
         // Admin native phone/desktop pop-up notification routed through unified SW Agent
-        if (isAdm && notifyMsg && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        if (notifyMsg && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           try {
             if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
               navigator.serviceWorker.controller.postMessage({
@@ -2782,16 +2781,7 @@
                 const perm = await Notification.requestPermission();
                 if (perm === 'granted') {
                   nBtn.remove();
-                  try {
-                    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-                      navigator.serviceWorker.controller.postMessage({
-                        type: 'AGENT_ADMIN_NOTIFY',
-                        title: 'LUMEN AGENT — Notifications Active',
-                        body: 'Background Download Push Agent now handles all sync & push notifications!'
-                      });
-                    }
-                  } catch {}
-                  showToast('Background agent notifications enabled!', 'success', 2500);
+                  showToast('Background download alerts enabled!', 'success', 2500);
                 }
               } catch {}
             });
@@ -4242,15 +4232,16 @@
 
       const synthFreqData = new Uint8Array(64);
       function fillReactiveSpectrum(outArr, phaseSec, isCrossfading) {
-        const beat = Math.pow(Math.max(0, Math.sin(phaseSec * Math.PI * 2.1)), 2);
-        const groove = 0.5 + 0.5 * Math.sin(phaseSec * 4.7);
+        const beat = Math.pow(Math.max(0, Math.sin(phaseSec * Math.PI * 3.1)), 2.2);
+        const snare = Math.pow(Math.max(0, -Math.sin(phaseSec * Math.PI * 3.1)), 2.0);
+        const groove = 0.5 + 0.5 * Math.sin(phaseSec * 5.8);
         for (let i = 0; i < outArr.length; i++) {
           const norm = i / outArr.length;
-          const bassBoost = norm < 0.28 ? beat * 0.65 : 0;
-          const midWave = 0.45 * Math.abs(Math.sin(phaseSec * 5.2 + i * 0.48));
-          const hiShimmer = norm > 0.55 ? 0.36 * Math.abs(Math.cos(phaseSec * 9.3 - i * 0.62)) : 0;
+          const bassBoost = norm < 0.30 ? beat * 0.72 : 0;
+          const midWave = 0.48 * Math.abs(Math.sin(phaseSec * 6.4 + i * 0.48));
+          const hiShimmer = norm > 0.52 ? (0.34 * snare + 0.28 * Math.abs(Math.cos(phaseSec * 10.5 - i * 0.62))) : 0;
           const mixBoost = isCrossfading ? 0.16 : 0;
-          const level = Math.min(1, Math.max(0.14, (0.28 + bassBoost + midWave * groove + hiShimmer + mixBoost) * (1 - norm * 0.32)));
+          const level = Math.min(1, Math.max(0.12, (0.24 + bassBoost + midWave * groove + hiShimmer + mixBoost) * (1 - norm * 0.28)));
           outArr[i] = Math.round(level * 255);
         }
       }
@@ -4272,6 +4263,8 @@
       }
 
       let djPrevBass = 0;
+      let djAvgBass = 0.35;
+      let djAvgHigh = 0.28;
       let djKickLevel = 0;
       let djPhase = 0;
       let djSceneIdx = 0;
@@ -4311,12 +4304,12 @@
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        // Beat-driven step & palette rotation so multiple colors blink & change with every beat
-        if ((kick > 0.30 && (tNow - djLastBeatStepMs) > 260) || (tNow - djLastBeatStepMs) > 620) {
+        // Fast beat-driven step & palette rotation so multiple colors blink right on every hit
+        if ((kick > 0.24 && (tNow - djLastBeatStepMs) > 135) || (tNow - djLastBeatStepMs) > 340) {
           djLastBeatStepMs = tNow;
           djBeatStep = (djBeatStep + 1) % 64;
         }
-        if ((kick > 0.42 && (tNow - djLastSceneSwitchMs) > 1100) || (tNow - djLastSceneSwitchMs) > 3200) {
+        if ((kick > 0.36 && (tNow - djLastSceneSwitchMs) > 780) || (tNow - djLastSceneSwitchMs) > 2100) {
           djLastSceneSwitchMs = tNow;
           djSceneIdx = (djSceneIdx + 1) % DJ_CONCERT_PALETTES.length;
         }
@@ -4566,6 +4559,7 @@
           cancelAnimationFrame(vizRafId);
           vizRafId = null;
         }
+        lastVizRenderMs = 0;
         const mainCanvas = document.getElementById('mainVisualizerCanvas');
         const sideCanvas = document.getElementById('sideVisualizerCanvas');
         const expandedEl = document.getElementById('expandedPlayer');
@@ -4589,8 +4583,8 @@
           const wantCanvas = Boolean(isAnyAudioPlaying && state.visualizerEnabled && !document.hidden && (mainVisible || sideVisible));
           const shouldAnimate = Boolean(wantCanvas || wantLights || wantDance);
 
-          // 60FPS Frame Budget Optimization: keep 60fps UI/touch silky on phones (~30-36fps visuals + skip during scroll)
-          const minStepMs = (isLowRam || window.innerWidth < 1024) ? 28 : 16;
+          // Adaptive frame pacing: quick 20ms (~50fps) when beat lights are live, 28ms on mobile idle, pause while scrolling
+          const minStepMs = lastVizRenderMs === 0 ? 0 : ((isLowRam || window.innerWidth < 1024) ? (wantLights ? 20 : 28) : 16);
           if (shouldAnimate && ((tNow - lastVizRenderMs) < minStepMs || isScrolling)) {
             vizRafId = requestAnimationFrame(tick);
             return;
@@ -4621,13 +4615,17 @@
             for (let i = 0; i < 8; i++) bSum += activeBins[i] || 0;
             for (let i = 8; i < 22; i++) mSum += activeBins[i] || 0;
             for (let i = 22; i < 40; i++) hSum += activeBins[i] || 0;
-            bass = Math.min(1, (bSum / (8 * 255)) * 1.35);
-            mid = Math.min(1, (mSum / (14 * 255)) * 1.45);
-            high = Math.min(1, (hSum / (18 * 255)) * 1.55);
-            const kickHit = Math.max(0, bass - djPrevBass) * 4.2;
+            bass = Math.min(1, (bSum / (8 * 255)) * 1.42);
+            mid = Math.min(1, (mSum / (14 * 255)) * 1.48);
+            high = Math.min(1, (hSum / (18 * 255)) * 1.58);
+            djAvgBass = djAvgBass * 0.86 + bass * 0.14;
+            djAvgHigh = djAvgHigh * 0.84 + high * 0.16;
+            const bassTransient = Math.max(0, bass - djAvgBass) * 6.4;
+            const instantJump = Math.max(0, bass - djPrevBass) * 5.2;
+            const highSnap = Math.max(0, high - djAvgHigh) * 3.8;
             djPrevBass = bass;
-            djKickLevel = Math.min(1, Math.max(djKickLevel * 0.82, kickHit));
-            djPhase += 0.022 + bass * 0.048 + djKickLevel * 0.038;
+            djKickLevel = Math.min(1, Math.max(djKickLevel * 0.72, bassTransient, instantJump, highSnap));
+            djPhase += 0.024 + bass * 0.052 + djKickLevel * 0.042;
           } else {
             djKickLevel = 0;
             djPrevBass = 0;
@@ -6431,18 +6429,10 @@
           let msg = '';
           let tone = 'info';
           if (isCloudConfigured()) {
-            const who = getVisitorName();
-            const whoPrefix = who ? `${who} uploaded` : 'Uploaded';
-            if (sharedCount === importedCount && skippedCount === 0) {
-              msg = `${whoPrefix} ${importedCount} song${importedCount > 1 ? 's' : ''} to the shared library!`;
-              tone = 'success';
-            } else {
-              msg = `${who ? who + ' imported' : 'Imported'} ${importedCount} song${importedCount > 1 ? 's' : ''} (${sharedCount} synced to cloud${failedCloudCount > 0 ? `, ${failedCloudCount} device-only` : ''}${skippedCount > 0 ? `, ${skippedCount} skipped` : ''}).`;
-              tone = failedCloudCount > 0 || skippedCount > 0 ? 'warning' : 'success';
-            }
+            msg = `Uploaded ${importedCount} song${importedCount > 1 ? 's' : ''} (${sharedCount} synced to shared library${failedCloudCount > 0 ? `, ${failedCloudCount} device-only` : ''}${skippedCount > 0 ? `, ${skippedCount} skipped` : ''}).`;
+            tone = failedCloudCount > 0 || skippedCount > 0 ? 'warning' : 'success';
           } else {
-            const who = getVisitorName();
-            msg = `${who ? who + ' imported' : 'Imported'} ${importedCount} song${importedCount > 1 ? 's' : ''} on this device only (cloud storage not configured).`;
+            msg = `Imported ${importedCount} song${importedCount > 1 ? 's' : ''} on this device only (cloud storage not configured).`;
           }
           showToast(msg, tone, 4800);
 
@@ -9921,7 +9911,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.1.8 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.1.9 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -10157,7 +10147,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.1.8_' + Date.now().toString(36));
+              location.replace('./player?_u=1.1.9_' + Date.now().toString(36));
             }
           });
         }
@@ -10871,21 +10861,24 @@
         // Preload / warm all app shell & UI assets quietly in background for old unlocked users
         const warmAppAssets = () => {
           const urls = [
+            './manifest.webmanifest',
             './icons/icon-192.png',
+            './icons/icon-512.png',
             './icons/cover-1.jpg',
             './icons/cover-2.jpg',
             './icons/cover-3.jpg',
             './icons/cover-4.jpg',
-            './icons/sagar-profile.jpg'
+            './icons/sagar-profile.jpg',
+            './vendor/lame.min.js'
           ];
           urls.forEach((u) => {
             try { fetch(u, { cache: 'force-cache' }).catch(() => {}); } catch {}
           });
         };
         if (typeof window.requestIdleCallback === 'function') {
-          window.requestIdleCallback(warmAppAssets, { timeout: 2500 });
+          window.requestIdleCallback(warmAppAssets, { timeout: 1400 });
         } else {
-          setTimeout(warmAppAssets, 1600);
+          setTimeout(warmAppAssets, 650);
         }
         document.getElementById('sidebarNewPlaylistBtn').addEventListener('click', openCreatePlaylistModal);
 
@@ -11430,7 +11423,7 @@
           const splash = document.getElementById('splashScreen');
           if (splash) splash.classList.add('hidden-splash');
         };
-        const splashGuard = setTimeout(hideSplash, 1400);
+        const splashGuard = setTimeout(hideSplash, 850);
         document.documentElement.style.visibility = '';
 
         // Verify session token in background so app opens instantaneously (<150ms) on every device
@@ -11671,6 +11664,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.1.8"></script>
+  <script src="./update-overlay.js?v=1.1.9"></script>
 </body>
 </html>

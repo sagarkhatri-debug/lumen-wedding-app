@@ -13,7 +13,9 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="prefetch" href="./player" as="document" />
-  <link rel="preload" href="./update-overlay.js?v=1.1.8" as="script" />
+  <link rel="prefetch" href="./vendor/tailwind.min.js" as="script" />
+  <link rel="prefetch" href="./vendor/lucide.min.js" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.1.9" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -1203,6 +1205,115 @@
       transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
     }
     .dev-social-link:hover { transform: translateY(-2px); color: #FFFFFF; }
+
+    /* Admin Name Match Verification / Normal Shift Modal */
+    .admin-claim-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(6, 7, 15, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .admin-claim-modal.is-open { display: flex; }
+    .admin-claim-card {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 26px;
+      padding: 22px;
+      background: rgba(16, 18, 32, 0.96);
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      color: #F8FAFC;
+    }
+    html:not(.dark) .admin-claim-card {
+      background: rgba(255, 255, 255, 0.97);
+      border-color: rgba(124, 58, 237, 0.25);
+      color: #0F172A;
+    }
+    .admin-claim-title {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      margin: 0 0 6px;
+    }
+    .admin-claim-desc {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #94A3B8;
+      margin: 0 0 14px;
+    }
+    html:not(.dark) .admin-claim-desc { color: #475569; }
+    .admin-claim-box {
+      border-radius: 16px;
+      padding: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      margin-bottom: 12px;
+    }
+    html:not(.dark) .admin-claim-box {
+      background: rgba(15, 23, 42, 0.035);
+      border-color: rgba(15, 23, 42, 0.10);
+    }
+    .admin-claim-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+      color: #C4B5FD;
+    }
+    html:not(.dark) .admin-claim-label { color: #6D28D9; }
+    .admin-claim-input {
+      width: 100%;
+      box-sizing: border-box;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 13.5px;
+      font-family: inherit;
+      background: rgba(10, 12, 22, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #F8FAFC;
+      outline: none;
+    }
+    html:not(.dark) .admin-claim-input {
+      background: #FFFFFF;
+      border-color: rgba(15, 23, 42, 0.16);
+      color: #0F172A;
+    }
+    .admin-claim-input:focus { border-color: #8B5CF6; }
+    .admin-claim-btn {
+      width: 100%;
+      margin-top: 9px;
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #FFFFFF;
+      background: linear-gradient(135deg, #7C3AED 0%, #2563EB 100%);
+    }
+    .admin-claim-btn.alt {
+      background: linear-gradient(135deg, #059669 0%, #0891B2 100%);
+    }
+    .admin-claim-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .admin-claim-msg {
+      min-height: 18px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #FB7185;
+      margin: 4px 0 8px;
+      line-height: 1.4;
+    }
+    .admin-claim-msg.ok { color: #34D399; }
     .dev-social-link.ig {
       background: linear-gradient(135deg, rgba(192, 38, 211, 0.25), rgba(244, 63, 94, 0.25), rgba(251, 191, 36, 0.25));
       border: 1px solid rgba(236, 72, 153, 0.35);
@@ -1581,6 +1692,37 @@
     </div>
   </div>
 
+  <!-- Admin Name Match / 3-Try Admin Verification & Normal Shift Modal -->
+  <div id="adminClaimModal" class="admin-claim-modal" role="dialog" aria-modal="true" aria-labelledby="adminClaimTitle">
+    <div class="admin-claim-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px">
+        <h3 id="adminClaimTitle" class="admin-claim-title">Admin Name Detected</h3>
+        <button id="adminClaimCloseBtn" type="button" style="width:30px;height:30px;border-radius:999px;border:1px solid rgba(148,163,184,0.28);background:transparent;color:inherit;cursor:pointer;font-size:16px;line-height:1" aria-label="Close">&times;</button>
+      </div>
+      <p id="adminClaimDesc" class="admin-claim-desc">This is Admin's name. If you are Admin, enter the Admin password below. If you are not Admin, please enter your name with your Father's name to continue as a normal user.</p>
+
+      <div id="adminClaimPwdBox" class="admin-claim-box">
+        <div class="admin-claim-label">
+          <span>I am Admin (Password)</span>
+          <span id="adminClaimAttemptsBadge" style="color:#FBBF24">3 attempts left</span>
+        </div>
+        <input id="adminClaimPwdInput" type="password" class="admin-claim-input" placeholder="Enter Admin password" autocomplete="off" />
+        <button id="adminClaimVerifyBtn" type="button" class="admin-claim-btn">Verify as Admin</button>
+      </div>
+
+      <div id="adminClaimFatherBox" class="admin-claim-box" style="margin-bottom:8px">
+        <div class="admin-claim-label">
+          <span id="adminClaimFatherLabel">Not Admin? Enter Name + Father's Name</span>
+        </div>
+        <input id="adminClaimFatherInput" type="text" maxlength="48" class="admin-claim-input" placeholder="e.g. Sagar Mahesh" autocomplete="off" />
+        <button id="adminClaimNormalBtn" type="button" class="admin-claim-btn alt">Save &amp; Enter as Normal User</button>
+      </div>
+
+      <div id="adminClaimMsg" class="admin-claim-msg"></div>
+      <button id="adminClaimShiftedGoBtn" type="button" class="admin-claim-btn alt" style="display:none;margin-top:4px">Enter App as Normal User</button>
+    </div>
+  </div>
+
   <!-- Developer Profile Photo Lightbox -->
   <div id="devPhotoLightbox" class="dev-lightbox" role="dialog" aria-modal="true" aria-label="Enlarged profile photo">
     <button id="closeDevPhotoBtn" type="button" class="dev-close-btn" style="top:20px;right:20px;width:40px;height:40px" aria-label="Close enlarged photo">
@@ -1814,6 +1956,218 @@
         }, 320);
       }
 
+      // Quietly warm player shell & vendor scripts so entering player happens with zero load delay
+      (function warmPlayerAssets() {
+        var runWarm = function () {
+          ['./player', './vendor/tailwind.min.js', './vendor/lucide.min.js', './icons/icon-192.png', './icons/sagar-profile.jpg'].forEach(function (u) {
+            try { fetch(u, { cache: 'force-cache' }).catch(function () {}); } catch (e) {}
+          });
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(runWarm, { timeout: 1500 });
+        } else {
+          setTimeout(runWarm, 400);
+        }
+      })();
+
+      // Admin Name Match / Normal Shift Modal Wiring
+      var claimModal = document.getElementById('adminClaimModal');
+      var claimTitle = document.getElementById('adminClaimTitle');
+      var claimDesc = document.getElementById('adminClaimDesc');
+      var claimPwdBox = document.getElementById('adminClaimPwdBox');
+      var claimPwdInput = document.getElementById('adminClaimPwdInput');
+      var claimVerifyBtn = document.getElementById('adminClaimVerifyBtn');
+      var claimAttemptsBadge = document.getElementById('adminClaimAttemptsBadge');
+      var claimFatherBox = document.getElementById('adminClaimFatherBox');
+      var claimFatherLabel = document.getElementById('adminClaimFatherLabel');
+      var claimFatherInput = document.getElementById('adminClaimFatherInput');
+      var claimNormalBtn = document.getElementById('adminClaimNormalBtn');
+      var claimMsg = document.getElementById('adminClaimMsg');
+      var claimShiftedGoBtn = document.getElementById('adminClaimShiftedGoBtn');
+      var claimCloseBtn = document.getElementById('adminClaimCloseBtn');
+      var ADMIN_LOCKED_KEY = 'lumen_admin_locked_v1';
+      var shiftedNormalPayload = null;
+      var claimBaseName = '';
+
+      function setClaimMsg(txt, isOk) {
+        if (!claimMsg) return;
+        claimMsg.textContent = txt || '';
+        claimMsg.classList.toggle('ok', Boolean(isOk));
+      }
+
+      function showShiftedToNormalUI(payload, msgText) {
+        shiftedNormalPayload = payload || shiftedNormalPayload;
+        try { localStorage.setItem(ADMIN_LOCKED_KEY, '1'); } catch (e) {}
+        if (claimTitle) claimTitle.textContent = 'Shifted to Normal Users';
+        if (claimDesc) claimDesc.textContent = msgText || 'You are not Admin, that why you are shifted to normal users.';
+        if (claimPwdBox) claimPwdBox.style.display = 'none';
+        if (claimFatherLabel) claimFatherLabel.textContent = 'Save Your Name + Father Name (Optional)';
+        if (claimFatherInput && !claimFatherInput.value.trim()) {
+          claimFatherInput.placeholder = (claimBaseName || 'Sagar') + ' [Father Name]';
+        }
+        if (claimNormalBtn) claimNormalBtn.textContent = 'Save Father Name & Enter';
+        if (claimShiftedGoBtn) {
+          claimShiftedGoBtn.style.display = (shiftedNormalPayload && shiftedNormalPayload.token) ? 'block' : 'none';
+        }
+        setClaimMsg(msgText || 'You are not Admin, that why you are shifted to normal users.', false);
+      }
+
+      function openAdminClaimModal(enteredName, attemptsRemaining, alreadyShifted, shiftedData) {
+        claimBaseName = String(enteredName || 'Sagar').split(/\s+/)[0] || 'Sagar';
+        if (claimFatherInput && !claimFatherInput.value.trim()) {
+          claimFatherInput.value = '';
+          claimFatherInput.placeholder = 'e.g. ' + claimBaseName + ' Mahesh';
+        }
+        if (alreadyShifted) {
+          if (claimModal) claimModal.classList.add('is-open');
+          showShiftedToNormalUI(shiftedData || null, 'You are not Admin, that why you are shifted to normal users.');
+          return;
+        }
+        if (claimTitle) claimTitle.textContent = 'Admin Name Detected';
+        if (claimDesc) claimDesc.textContent = "This is Admin's name. If you are Admin, enter the Admin password below. If you are not Admin, please enter your name with your Father's name also and save.";
+        if (claimPwdBox) claimPwdBox.style.display = 'block';
+        if (claimFatherLabel) claimFatherLabel.textContent = "Not Admin? Enter Your Name + Father's Name";
+        if (claimNormalBtn) claimNormalBtn.textContent = 'Save & Enter as Normal User';
+        if (claimShiftedGoBtn) claimShiftedGoBtn.style.display = 'none';
+        var left = typeof attemptsRemaining === 'number' ? Math.max(1, attemptsRemaining) : 3;
+        if (claimAttemptsBadge) claimAttemptsBadge.textContent = left + ' attempt' + (left === 1 ? '' : 's') + ' left';
+        if (claimPwdInput) claimPwdInput.value = '';
+        setClaimMsg('', false);
+        if (claimModal) claimModal.classList.add('is-open');
+        setTimeout(function () { if (claimPwdInput) claimPwdInput.focus(); }, 100);
+      }
+
+      function closeAdminClaimModal() {
+        if (claimModal) claimModal.classList.remove('is-open');
+      }
+      if (claimCloseBtn) claimCloseBtn.addEventListener('click', closeAdminClaimModal);
+
+      function buildApiHeaders(token) {
+        var h = { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY };
+        if (SUPABASE_KEY.indexOf('eyJ') === 0) h['Authorization'] = 'Bearer ' + SUPABASE_KEY;
+        if (token) h['x-lumen-token'] = token;
+        return h;
+      }
+
+      if (claimVerifyBtn) {
+        claimVerifyBtn.addEventListener('click', async function () {
+          var pw = claimPwdInput ? claimPwdInput.value : '';
+          if (!pw) {
+            setClaimMsg('Please enter Admin password (or use the Father Name option below).', false);
+            return;
+          }
+          claimVerifyBtn.disabled = true;
+          claimVerifyBtn.textContent = 'Verifying...';
+          try {
+            var r = await fetch(API_URL, {
+              method: 'POST',
+              headers: buildApiHeaders(),
+              body: JSON.stringify({
+                action: 'unlock-admin-lock',
+                password: pw,
+                name: claimBaseName || pendingAdminName || '',
+                fatherName: claimFatherInput ? claimFatherInput.value.trim() : '',
+                remember: Boolean(rememberCheckbox.checked),
+                deviceKey: getOrCreateDeviceKey()
+              })
+            });
+            var d = null;
+            try { d = await r.json(); } catch (e) {}
+            if (r.ok && d && d.ok && typeof d.token === 'string') {
+              closeAdminClaimModal();
+              grantAccessAndEnter(d, Boolean(rememberCheckbox.checked));
+              return;
+            }
+            if (d && d.shiftedToNormal) {
+              showShiftedToNormalUI(d, d.error || 'You are not Admin, that why you are shifted to normal users.');
+              return;
+            }
+            var left = (d && typeof d.attemptsLeft === 'number') ? d.attemptsLeft : null;
+            if (left !== null && claimAttemptsBadge) {
+              claimAttemptsBadge.textContent = left + ' attempt' + (left === 1 ? '' : 's') + ' left';
+            }
+            setClaimMsg((d && d.error) ? d.error : 'Incorrect Admin password.', false);
+            if (claimPwdInput) { claimPwdInput.focus(); claimPwdInput.select(); }
+          } catch (err) {
+            setClaimMsg('Network error verifying password.', false);
+          } finally {
+            claimVerifyBtn.disabled = false;
+            claimVerifyBtn.textContent = 'Verify as Admin';
+          }
+        });
+      }
+
+      if (claimNormalBtn) {
+        claimNormalBtn.addEventListener('click', async function () {
+          var fullWithFather = claimFatherInput ? claimFatherInput.value.trim() : '';
+          if (!fullWithFather || fullWithFather.split(/\s+/).filter(Boolean).length < 2) {
+            setClaimMsg("Please enter both your name and your Father's name (e.g. Sagar Mahesh).", false);
+            if (claimFatherInput) claimFatherInput.focus();
+            return;
+          }
+          claimNormalBtn.disabled = true;
+          var prevText = claimNormalBtn.textContent;
+          claimNormalBtn.textContent = 'Saving...';
+          try {
+            if (shiftedNormalPayload && shiftedNormalPayload.token) {
+              var sr = await fetch(API_URL, {
+                method: 'POST',
+                headers: buildApiHeaders(shiftedNormalPayload.token),
+                body: JSON.stringify({
+                  action: 'save-shifted-father-name',
+                  name: fullWithFather,
+                  deviceKey: getOrCreateDeviceKey()
+                })
+              });
+              var sd = null;
+              try { sd = await sr.json(); } catch (e) {}
+              if (!sr.ok || !sd || !sd.ok) {
+                setClaimMsg((sd && sd.error) ? sd.error : 'Could not save Father Name. Try another combination.', false);
+                return;
+              }
+              shiftedNormalPayload.name = sd.name || fullWithFather;
+              closeAdminClaimModal();
+              grantAccessAndEnter(shiftedNormalPayload, Boolean(rememberCheckbox.checked));
+              return;
+            }
+            var nr = await fetch(API_URL, {
+              method: 'POST',
+              headers: buildApiHeaders(),
+              body: JSON.stringify({
+                action: 'unlock-by-name',
+                name: fullWithFather,
+                confirmNormal: true,
+                remember: Boolean(rememberCheckbox.checked),
+                deviceKey: getOrCreateDeviceKey()
+              })
+            });
+            var nd = null;
+            try { nd = await nr.json(); } catch (e) {}
+            if (nr.ok && nd && nd.ok && typeof nd.token === 'string') {
+              try { localStorage.setItem(ADMIN_LOCKED_KEY, '1'); } catch (e) {}
+              closeAdminClaimModal();
+              grantAccessAndEnter(nd, Boolean(rememberCheckbox.checked));
+              return;
+            }
+            setClaimMsg((nd && nd.error) ? nd.error : "Please include your Father's name cleanly.", false);
+          } catch (err) {
+            setClaimMsg('Network error saving name.', false);
+          } finally {
+            claimNormalBtn.disabled = false;
+            claimNormalBtn.textContent = prevText;
+          }
+        });
+      }
+
+      if (claimShiftedGoBtn) {
+        claimShiftedGoBtn.addEventListener('click', function () {
+          if (shiftedNormalPayload && shiftedNormalPayload.token) {
+            closeAdminClaimModal();
+            grantAccessAndEnter(shiftedNormalPayload, Boolean(rememberCheckbox.checked));
+          }
+        });
+      }
+
       // Check device role on load: Admin ID #1 gets password prompt (no limit); existing users skip re-asking name!
       (async function initDeviceGate() {
         if (!navigator.onLine) return;
@@ -1931,7 +2285,11 @@
           }
 
           resetButton(spin);
-          if (data && data.requiresAdminPassword) {
+          if (data && data.adminNameMatch) {
+            openAdminClaimModal(enteredVal, data.attemptsRemaining, false, null);
+          } else if (data && data.shiftedToNormal) {
+            openAdminClaimModal(enteredVal, 0, true, data);
+          } else if (data && data.requiresAdminPassword) {
             pendingAdminName = data.adminName || enteredVal || pendingAdminName || 'Sagar Khatri';
             enableAdminPasswordMode(pendingAdminName);
             triggerError('Admin access detected: please enter your Admin password.');
@@ -2193,6 +2551,6 @@
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=1.1.8"></script>
+  <script src="./update-overlay.js?v=1.1.9"></script>
 </body>
 </html>

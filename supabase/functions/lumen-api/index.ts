@@ -68,6 +68,8 @@ function getCorsHeaders(req: Request): { headers: Record<string, string>; blocke
     'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-lumen-token',
     'Access-Control-Max-Age': '86400',
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Cache-Control': 'no-store',
     'Vary': 'Origin',
   };
@@ -316,6 +318,26 @@ const sanitizeDeviceKey = (v: unknown) => typeof v === 'string' ? v.trim().repla
 
 const hasSagarName = (raw: unknown) => /sagar/i.test(normalizeNameKey(raw));
 const isAdminReservedName = (raw: unknown) => hasSagarName(raw);
+async function matchesAdminName(admin: any, rawName: unknown): Promise<boolean> {
+  if (hasSagarName(rawName)) return true;
+  const nk = normalizeNameKey(rawName);
+  if (!nk) return false;
+  try {
+    const { data: admins } = await admin.from('lumen_visitors').select('name').or('is_admin.eq.true,id.eq.1').limit(20);
+    return Array.isArray(admins) && admins.some((a: any) => {
+      const an = normalizeNameKey(a.name);
+      return an && (an === nk || an.split(' ').some((w: string) => w.length >= 4 && w === nk));
+    });
+  } catch { return false; }
+}
+async function isExactAdminFullName(admin: any, rawName: unknown): Promise<boolean> {
+  const nk = normalizeNameKey(rawName);
+  if (!nk || nk === 'sagar' || nk === 'sagar khatri') return true;
+  try {
+    const { data: admins } = await admin.from('lumen_visitors').select('name').or('is_admin.eq.true,id.eq.1').limit(20);
+    return Array.isArray(admins) && admins.some((a: any) => normalizeNameKey(a.name) === nk);
+  } catch { return false; }
+}
 async function isNameTakenByAnotherDevice(admin: any, rawName: unknown, currentKey: string): Promise<boolean> {
   const tg = normalizeNameKey(rawName); if (!tg) return false;
   try { const { data: rows } = await admin.from('lumen_visitors').select('device_key, name').limit(500); return Array.isArray(rows) && rows.some((r: any) => String(r.device_key || '') !== currentKey && normalizeNameKey(r.name) === tg); } catch { return false; }
@@ -323,28 +345,34 @@ async function isNameTakenByAnotherDevice(admin: any, rawName: unknown, currentK
 async function verifyPermanentAdmin(admin: any, rawDeviceKey: unknown) {
   const dk = sanitizeDeviceKey(rawDeviceKey); if (!dk || dk.length < 8) return { ok: false };
   try {
-    const { data: row } = await admin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', dk).maybeSingle();
-    if (row && (row.is_admin === true || Number(row.id) === 1 || hasSagarName(row.name))) {
+    const { data: row } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
+    if (row && (row.is_admin === true || Number(row.id) === 1) && row.admin_locked !== true) {
       return { ok: true, visitorId: Number(row.id) || 1, name: String(row.name || '').trim() || 'Sagar Khatri' };
     }
     return { ok: false };
   } catch { return { ok: false }; }
 }
-async function recordVisitorLocked(admin: any, rawDeviceKey: unknown, rawName: unknown) {
+async function recordVisitorLocked(admin: any, rawDeviceKey: unknown, rawName: unknown, forceLockedNormal = false) {
   const dk = sanitizeDeviceKey(rawDeviceKey); const name = cleanText(rawName, '', 48); if (!dk || dk.length < 8 || !name) return { ok: true };
   try {
     const nowIso = new Date().toISOString();
-    const { data: ex } = await admin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', dk).maybeSingle();
+    const { data: ex } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
     if (ex && typeof ex.id === 'number') {
-      if (Number(ex.id) === 1 || ex.is_admin === true || hasSagarName(ex.name)) return { ok: true, lockedName: String(ex.name || '').trim(), isAdmin: true };
-      const en = normalizeNameKey(ex.name);
-      if (en && normalizeNameKey(name) !== en) return { ok: false, lockedName: String(ex.name || '').trim(), mismatch: true, isAdmin: false };
-      await admin.from('lumen_visitors').update({ updated_at: nowIso }).eq('device_key', dk);
-      return { ok: true, lockedName: String(ex.name || '').trim(), isAdmin: false };
+      if ((Number(ex.id) === 1 || ex.is_admin === true) && ex.admin_locked !== true) {
+        return { ok: true, lockedName: String(ex.name || '').trim(), isAdmin: true };
+      }
+      const existingStr = String(ex.name || '').trim();
+      if (existingStr.startsWith('__pending_normal_')) {
+        await admin.from('lumen_visitors').update({ name, is_admin: false, admin_locked: forceLockedNormal || Boolean(ex.admin_locked), updated_at: nowIso }).eq('device_key', dk);
+        return { ok: true, lockedName: name, isAdmin: false };
+      }
+      const en = normalizeNameKey(existingStr);
+      if (en && normalizeNameKey(name) !== en) return { ok: false, lockedName: existingStr, mismatch: true, isAdmin: false };
+      await admin.from('lumen_visitors').update({ updated_at: nowIso, admin_locked: forceLockedNormal || Boolean(ex.admin_locked) }).eq('device_key', dk);
+      return { ok: true, lockedName: existingStr, isAdmin: false };
     }
-    const isSagarAdmin = hasSagarName(name);
-    await admin.from('lumen_visitors').insert({ device_key: dk, name, is_admin: isSagarAdmin, created_at: nowIso, updated_at: nowIso });
-    return { ok: true, lockedName: name, isAdmin: isSagarAdmin };
+    await admin.from('lumen_visitors').insert({ device_key: dk, name, is_admin: false, admin_locked: forceLockedNormal, created_at: nowIso, updated_at: nowIso });
+    return { ok: true, lockedName: name, isAdmin: false };
   } catch { return { ok: true }; }
 }
 
@@ -373,12 +401,17 @@ Deno.serve(async (req: Request) => {
       return jsonResp(200, { ok: true, mode: 'admin-password', isAdminDevice: true, name: adminCheck.name || 'Sagar Khatri' }, cors);
     }
     if (dk && dk.length >= 8) {
-      const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', dk).maybeSingle();
-      if (ex && typeof ex.id === 'number' && !ex.is_admin) {
-        return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: String(ex.name || '').trim() }, cors);
+      const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin, admin_locked, admin_failed_attempts').eq('device_key', dk).maybeSingle();
+      if (ex && typeof ex.id === 'number') {
+        const exName = String(ex.name || '').trim();
+        const isPending = exName.startsWith('__pending_normal_');
+        if (!isPending && !ex.is_admin) {
+          return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: exName, adminLocked: Boolean(ex.admin_locked) }, cors);
+        }
+        return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: Boolean(ex.admin_locked), attemptsRemaining: Math.max(0, 3 - Number(ex.admin_failed_attempts || 0)) }, cors);
       }
     }
-    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true }, cors);
+    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: false, attemptsRemaining: 3 }, cors);
   }
 
   if (action === 'auto-enter-existing') {
@@ -389,38 +422,112 @@ Deno.serve(async (req: Request) => {
     if ((await verifyPermanentAdmin(dbAdmin, dk)).ok) {
       return jsonResp(403, { ok: false, requiresAdminPassword: true, error: 'Admin device requires password unlock.' }, cors);
     }
-    const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', dk).maybeSingle();
-    if (!ex || typeof ex.id !== 'number' || ex.is_admin) {
+    const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
+    const exName = ex ? String(ex.name || '').trim() : '';
+    if (!ex || typeof ex.id !== 'number' || (ex.is_admin && ex.admin_locked !== true) || exName.startsWith('__pending_normal_')) {
       return jsonResp(404, { ok: false, error: 'New user registration required.' }, cors);
     }
     await dbAdmin.from('lumen_visitors').update({ updated_at: new Date().toISOString() }).eq('device_key', dk);
     const s = await issueSessionToken(remember);
-    return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: String(ex.name || '').trim(), nameLocked: true }, cors);
+    return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: exName, nameLocked: true, isAdmin: false, adminLocked: Boolean(ex.admin_locked) }, cors);
   }
 
   if (action === 'unlock-admin-lock') {
-    // Dedicated Admin password verification — ZERO rate/attempt limits ("no limit")
     const dk = sanitizeDeviceKey(body.deviceKey);
     const pw = typeof body.password === 'string' ? body.password : '';
     const requestedName = cleanText(body.name, '', 48);
+    const fatherNameOpt = cleanText(body.fatherName, '', 48);
     const remember = body.remember !== false;
     const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
     const adminCheck = await verifyPermanentAdmin(dbAdmin, dk);
-    const isSagarEntry = hasSagarName(requestedName);
-    if (!adminCheck.ok && !isSagarEntry) {
-      return jsonResp(403, { ok: false, error: 'Admin password unlock requires a Sagar Admin account.' }, cors);
+
+    // Check if this device was already permanently shifted to normal users after 3 failed attempts
+    let exRow: any = null;
+    if (dk && dk.length >= 8) {
+      const { data } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin, admin_locked, admin_failed_attempts').eq('device_key', dk).maybeSingle();
+      exRow = data;
     }
+    if (!adminCheck.ok && exRow && exRow.admin_locked === true) {
+      const existingValidName = exRow.name && !String(exRow.name).startsWith('__pending_normal_') ? String(exRow.name).trim() : '';
+      const s = existingValidName ? await issueSessionToken(remember) : null;
+      return jsonResp(403, {
+        ok: false,
+        shiftedToNormal: true,
+        adminLocked: true,
+        token: s?.token,
+        expiresAt: s?.expiresAt,
+        name: existingValidName || undefined,
+        isAdmin: false,
+        error: 'You are not Admin, that why you are shifted to normal users.'
+      }, cors);
+    }
+
+    const isClaimingAdmin = adminCheck.ok || await matchesAdminName(dbAdmin, requestedName);
+    if (!isClaimingAdmin) {
+      return jsonResp(403, { ok: false, error: 'Admin password unlock requires an Admin name.' }, cors);
+    }
+
     if (!pw || pw.length > 200 || !(await verifyAdminLockPasswordConstantTime(pw))) {
-      return jsonResp(401, { ok: false, error: 'Incorrect Admin password. Please try again (unlimited attempts).' }, cors);
+      // Existing verified Admin ID #1 keeps unlimited attempts ("no limit")
+      if (adminCheck.ok) {
+        return jsonResp(401, { ok: false, error: 'Incorrect Admin password. Please try again (unlimited attempts).' }, cors);
+      }
+      // New / claiming device gets 3 attempts -> permanently shifts to normal user on 3rd failure!
+      const prevFails = Number(exRow?.admin_failed_attempts || 0);
+      const nextFails = Math.min(3, prevFails + 1);
+      const nowIso = new Date().toISOString();
+
+      if (nextFails >= 3) {
+        const cleanBase = cleanText(requestedName.split(/\s+/)[0], 'User', 24) || 'User';
+        const suffix = (dk && dk.length >= 4) ? dk.slice(-4).toUpperCase() : Math.random().toString(36).slice(2, 6).toUpperCase();
+        const shiftedName = (fatherNameOpt && fatherNameOpt.split(/\s+/).length >= 2 && !(await isExactAdminFullName(dbAdmin, fatherNameOpt)) && !(await isNameTakenByAnotherDevice(dbAdmin, fatherNameOpt, dk)))
+          ? fatherNameOpt
+          : `${cleanBase} (Normal #${suffix})`;
+        if (dk && dk.length >= 8) {
+          if (exRow && typeof exRow.id === 'number') {
+            const finalKeep = (exRow.name && !String(exRow.name).startsWith('__pending_normal_')) ? String(exRow.name).trim() : shiftedName;
+            await dbAdmin.from('lumen_visitors').update({ name: finalKeep, is_admin: false, admin_locked: true, admin_failed_attempts: 3, updated_at: nowIso }).eq('device_key', dk);
+          } else {
+            await dbAdmin.from('lumen_visitors').insert({ device_key: dk, name: shiftedName, is_admin: false, admin_locked: true, admin_failed_attempts: 3, created_at: nowIso, updated_at: nowIso });
+          }
+        }
+        const s = await issueSessionToken(remember);
+        return jsonResp(403, {
+          ok: false,
+          shiftedToNormal: true,
+          adminLocked: true,
+          attemptsLeft: 0,
+          token: s.token,
+          expiresAt: s.expiresAt,
+          name: shiftedName,
+          isAdmin: false,
+          error: 'You are not Admin, that why you are shifted to normal users.'
+        }, cors);
+      }
+
+      if (dk && dk.length >= 8) {
+        if (exRow && typeof exRow.id === 'number') {
+          await dbAdmin.from('lumen_visitors').update({ admin_failed_attempts: nextFails, is_admin: false, updated_at: nowIso }).eq('device_key', dk);
+        } else {
+          await dbAdmin.from('lumen_visitors').insert({ device_key: dk, name: `__pending_normal_${dk.slice(0, 8)}`, is_admin: false, admin_locked: false, admin_failed_attempts: nextFails, created_at: nowIso, updated_at: nowIso });
+        }
+      }
+      const left = 3 - nextFails;
+      return jsonResp(401, {
+        ok: false,
+        wrongAdminPassword: true,
+        attemptsLeft: left,
+        error: `Incorrect Admin password. ${left} attempt${left === 1 ? '' : 's'} left before shifting to normal user.`
+      }, cors);
     }
-    const adminFinalName = (isSagarEntry ? requestedName : '') || adminCheck.name || 'Sagar Khatri';
+
+    const adminFinalName = (requestedName && await matchesAdminName(dbAdmin, requestedName) ? requestedName : '') || adminCheck.name || 'Sagar Khatri';
     const nowIso = new Date().toISOString();
     if (dk && dk.length >= 8) {
-      const { data: ex } = await dbAdmin.from('lumen_visitors').select('id').eq('device_key', dk).maybeSingle();
-      if (ex && typeof ex.id === 'number') {
-        await dbAdmin.from('lumen_visitors').update({ name: adminFinalName, is_admin: true, updated_at: nowIso }).eq('device_key', dk);
+      if (exRow && typeof exRow.id === 'number') {
+        await dbAdmin.from('lumen_visitors').update({ name: adminFinalName, is_admin: true, admin_locked: false, admin_failed_attempts: 0, updated_at: nowIso }).eq('device_key', dk);
       } else {
-        await dbAdmin.from('lumen_visitors').insert({ device_key: dk, name: adminFinalName, is_admin: true, created_at: nowIso, updated_at: nowIso });
+        await dbAdmin.from('lumen_visitors').insert({ device_key: dk, name: adminFinalName, is_admin: true, admin_locked: false, admin_failed_attempts: 0, created_at: nowIso, updated_at: nowIso });
       }
     }
     const s = await issueSessionToken(remember);
@@ -429,23 +536,69 @@ Deno.serve(async (req: Request) => {
 
   if (action === 'unlock-by-name') {
     const rawName = cleanText(body.name, '', 48); const remember = body.remember === true; const deviceKey = sanitizeDeviceKey(body.deviceKey);
+    const confirmNormal = body.confirmNormal === true;
     const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
     const adminCheck = await verifyPermanentAdmin(dbAdmin, deviceKey);
     if (adminCheck.ok) {
       return jsonResp(403, { ok: false, requiresAdminPassword: true, adminName: adminCheck.name || 'Sagar Khatri', error: 'Admin access: please enter your Admin password.' }, cors);
     }
     if (!rawName || rawName.length < 2) return jsonResp(400, { error: 'Please enter your real name to continue.' }, cors);
-    if (hasSagarName(rawName)) {
-      return jsonResp(403, { ok: false, requiresAdminPassword: true, adminName: rawName, error: 'Admin access detected: please enter Admin password.' }, cors);
-    }
+
+    let exRow: any = null;
     if (deviceKey && deviceKey.length >= 8) {
-      const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', deviceKey).maybeSingle();
-      if (ex && typeof ex.id === 'number' && !ex.is_admin) {
-        if (normalizeNameKey(ex.name) && normalizeNameKey(rawName) !== normalizeNameKey(ex.name)) return jsonResp(403, { ok: false, nameMismatch: true, error: 'Apne real name se login kro jo first time login krte waqt dala tha.' }, cors);
+      const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin, admin_locked, admin_failed_attempts').eq('device_key', deviceKey).maybeSingle();
+      exRow = ex;
+    }
+
+    // Check if device already shifted/registered as non-admin
+    if (exRow && typeof exRow.id === 'number' && !exRow.is_admin) {
+      const exStr = String(exRow.name || '').trim();
+      const isPending = exStr.startsWith('__pending_normal_');
+      if (!isPending && !confirmNormal) {
+        if (normalizeNameKey(exStr) && normalizeNameKey(rawName) !== normalizeNameKey(exStr)) {
+          return jsonResp(403, { ok: false, nameMismatch: true, error: 'Apne real name se login kro jo first time login krte waqt dala tha.' }, cors);
+        }
         await dbAdmin.from('lumen_visitors').update({ updated_at: new Date().toISOString() }).eq('device_key', deviceKey);
-        const s = await issueSessionToken(remember); return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: String(ex.name || rawName), nameLocked: true }, cors);
+        const s = await issueSessionToken(remember);
+        return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: exStr, nameLocked: true, isAdmin: false, adminLocked: Boolean(exRow.admin_locked) }, cors);
       }
     }
+
+    if (confirmNormal) {
+      const words = rawName.split(/\s+/).filter(Boolean);
+      if (words.length < 2 || await isExactAdminFullName(dbAdmin, rawName)) {
+        return jsonResp(400, { ok: false, needsFatherName: true, error: 'Please enter both your name and your Father\'s name (e.g. Sagar Mahesh) to continue as a normal user.' }, cors);
+      }
+      if (await isNameTakenByAnotherDevice(dbAdmin, rawName, deviceKey)) {
+        return jsonResp(409, {
+          ok: false,
+          duplicateName: true,
+          existingName: rawName,
+          error: `Aap ke jesa naam "${rawName}" already registered hai! Apne naam ke sath apne papa ka naam lagayein — jaise "${rawName} Mahesh" ya "${rawName} Kumar".`
+        }, cors);
+      }
+      const regN = await recordVisitorLocked(dbAdmin, deviceKey, rawName, true);
+      if (!regN.ok && regN.mismatch) return jsonResp(403, { ok: false, nameMismatch: true, error: 'Apne real name se login kro jo first time login krte waqt dala tha.' }, cors);
+      const s = await issueSessionToken(remember);
+      return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: regN.lockedName || rawName, nameLocked: true, isAdmin: false, adminLocked: true }, cors);
+    }
+
+    if (exRow && exRow.admin_locked === true) {
+      const leftMsg = 'You are not Admin, that why you are shifted to normal users. Please enter your name with your Father\'s name.';
+      return jsonResp(403, { ok: false, shiftedToNormal: true, adminLocked: true, error: leftMsg }, cors);
+    }
+
+    if (await matchesAdminName(dbAdmin, rawName)) {
+      const fails = Number(exRow?.admin_failed_attempts || 0);
+      return jsonResp(403, {
+        ok: false,
+        adminNameMatch: true,
+        adminName: rawName,
+        attemptsRemaining: Math.max(1, 3 - fails),
+        error: "This is Admin's name. If you are Admin, enter the Admin password — otherwise enter your name with your Father's name."
+      }, cors);
+    }
+
     if (await isNameTakenByAnotherDevice(dbAdmin, rawName, deviceKey)) {
       return jsonResp(409, {
         ok: false,
@@ -454,9 +607,9 @@ Deno.serve(async (req: Request) => {
         error: `Aap ke jesa naam "${rawName}" already registered hai! Apne naam ke sath apne papa ka naam lagayein — jaise "${rawName} Mahesh" ya "${rawName} Kumar" — phir Continue dabaein.`
       }, cors);
     }
-    const reg = await recordVisitorLocked(dbAdmin, deviceKey, rawName);
+    const reg = await recordVisitorLocked(dbAdmin, deviceKey, rawName, false);
     if (!reg.ok && reg.mismatch) return jsonResp(403, { ok: false, nameMismatch: true, error: 'Apne real name se login kro jo first time login krte waqt dala tha.' }, cors);
-    const s = await issueSessionToken(remember); return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: reg.lockedName || rawName, nameLocked: true }, cors);
+    const s = await issueSessionToken(remember); return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: reg.lockedName || rawName, nameLocked: true, isAdmin: false }, cors);
   }
 
   if (action === 'unlock') {
@@ -492,7 +645,7 @@ Deno.serve(async (req: Request) => {
     return jsonResp(200, {
       ok: dbOk && storageOk,
       agentOnline: true,
-      version: '44',
+      version: '46',
       checks: {
         dbOk,
         storageOk,
@@ -536,9 +689,30 @@ Deno.serve(async (req: Request) => {
     const ar = await verifyPermanentAdmin(admin, dk);
     if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri' }, cors);
     if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify' }, cors);
-    const { data: vr } = await admin.from('lumen_visitors').select('id, name, is_admin').eq('device_key', dk).maybeSingle();
-    if (!vr || typeof vr.id !== 'number') return jsonResp(200, { ok: true, allowed: false, reason: 'reverify' }, cors);
-    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean(vr.is_admin === true || Number(vr.id) === 1 || hasSagarName(vr.name)), name: String(vr.name || '').trim(), nameLocked: true }, cors);
+    const { data: vr } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
+    const vrName = vr ? String(vr.name || '').trim() : '';
+    if (!vr || typeof vr.id !== 'number' || vrName.startsWith('__pending_normal_')) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify' }, cors);
+    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean((vr.is_admin === true || Number(vr.id) === 1) && vr.admin_locked !== true), name: vrName, nameLocked: true }, cors);
+  }
+
+  if (action === 'save-shifted-father-name') {
+    const dk = sanitizeDeviceKey(body.deviceKey);
+    const fullName = cleanText(body.name, '', 48);
+    if (!dk || dk.length < 8 || !fullName || fullName.split(/\s+/).filter(Boolean).length < 2) {
+      return jsonResp(400, { ok: false, error: 'Please enter both your name and your Father\'s name.' }, cors);
+    }
+    if (await isExactAdminFullName(admin, fullName)) {
+      return jsonResp(400, { ok: false, error: 'Please include your own Father\'s name.' }, cors);
+    }
+    if (await isNameTakenByAnotherDevice(admin, fullName, dk)) {
+      return jsonResp(409, { ok: false, duplicateName: true, error: `Name "${fullName}" already exists. Add a middle/last name.` }, cors);
+    }
+    const { data: vr } = await admin.from('lumen_visitors').select('id, is_admin').eq('device_key', dk).maybeSingle();
+    if (!vr || vr.is_admin === true || Number(vr.id) === 1) {
+      return jsonResp(403, { ok: false, error: 'Cannot update this account.' }, cors);
+    }
+    await admin.from('lumen_visitors').update({ name: fullName, admin_locked: true, is_admin: false, updated_at: new Date().toISOString() }).eq('device_key', dk);
+    return jsonResp(200, { ok: true, name: fullName, isAdmin: false, adminLocked: true }, cors);
   }
 
   if (action === 'register-visitor') {
@@ -562,9 +736,10 @@ Deno.serve(async (req: Request) => {
 
   if (action === 'list-visitors') {
     if (!(await verifyPermanentAdmin(admin, body.deviceKey)).ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
-    const { data: rows, error: vErr } = await admin.from('lumen_visitors').select('id, name, is_admin, created_at, updated_at').order('id', { ascending: true }).limit(200);
+    const { data: rows, error: vErr } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked, created_at, updated_at').order('id', { ascending: true }).limit(200);
     if (vErr) return jsonResp(502, { error: 'Could not load visitor list.' }, cors);
-    return jsonResp(200, { ok: true, visitors: rows || [] }, cors);
+    const cleanRows = (rows || []).filter((r: any) => !String(r.name || '').startsWith('__pending_normal_'));
+    return jsonResp(200, { ok: true, visitors: cleanRows }, cors);
   }
 
   if (action === 'remove-visitor') {
