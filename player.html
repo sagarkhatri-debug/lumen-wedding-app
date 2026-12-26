@@ -50,7 +50,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.0.4" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.5" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -9212,13 +9212,6 @@
                 <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${state.isInstalled ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : (state.deferredPrompt || earlyDeferredPrompt || window.__lumenDeferredPrompt) ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/35' : 'bg-violet-500/15 text-violet-300 border border-violet-500/30'}">${state.isInstalled ? 'Installed' : (state.deferredPrompt || earlyDeferredPrompt || window.__lumenDeferredPrompt) ? '1-Tap Ready' : 'PWA Link'}</span>
               </div>
               <div class="text-xs text-slate-400 leading-relaxed">
-                Share this link so friends open the direct app install prompt instead of the regular web page.
-              </div>
-              <div class="flex items-center gap-2 p-2 rounded-xl surface-inset">
-                <input id="settingsInstallLinkInput" type="text" readonly value="${escapeHtml(getAppInstallUrl())}" class="w-full bg-transparent text-[11px] font-mono text-slate-300 outline-none select-all px-1" aria-label="Direct app install link" />
-              </div>
-              <div class="flex flex-wrap items-center gap-2 pt-0.5">
-                <button id="settingsCopyAppLinkBtn" type="button" class="px-3.5 py-1.5 rounded-full surface-card hover:border-violet-500/40 text-xs font-semibold text-violet-300 inline-flex items-center gap-1.5 cursor-pointer">
                   <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                   <span>Copy Link</span>
                 </button>
@@ -9243,7 +9236,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.4 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.5 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9472,7 +9465,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.4_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.5_' + Date.now().toString(36));
             }
           });
         }
@@ -10947,6 +10940,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.4"></script>
+  <script src="./update-overlay.js?v=1.0.5"></script>
 </body>
 </html>
