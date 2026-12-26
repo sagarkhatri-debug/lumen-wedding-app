@@ -1,8 +1,13 @@
 {
-  "version": "1.2.0",
-  "minVersion": "1.2.0",
-  "updatedAt": "2026-12-26T11:06:00+05:00",
+  "version": "1.2.1",
+  "minVersion": "1.2.1",
+  "updatedAt": "2026-12-26T11:20:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.1",
+      "title": "Selective Beat-Synced Controls",
+      "note": "Focused pinch-in / pinch-out beat dance exclusively on Hero buttons & status pills, Top Header action circles, and the Now Playing artwork card for ultra-clean 0-lag playback."
+    },
     {
       "version": "1.2.0",
       "title": "Zero-Lag 60FPS Mode & Full App Toggle Beat Dance",

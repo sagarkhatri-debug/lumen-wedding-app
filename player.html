@@ -52,7 +52,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.0" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.1" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -881,92 +881,38 @@
       will-change: scale;
     }
 
-    /* Beat-Synced DJ Pinch-In / Pinch-Out Toggles & Micro-UI Dance (100% GPU compositor `scale`, 0 layout/paint) */
+    /* Selective Beat-Synced Pinch-In / Pinch-Out Dance (Hero pills/buttons, Topbar icons, & Now Playing Artwork) */
     body.is-dj-dancing:not(.is-scrolling) :where(
       #defaultHeader button.rounded-full,
-      aside .sidebar-nav-btn,
-      aside #sidebarAddSongsBtn,
-      aside #sidebarShareHelperBtn,
-      aside #sidebarSongCount,
-      aside #sidebarFavCount,
-      aside #sidebarFxBadge,
-      aside #sidebarMashupBadge,
-      aside [data-open-dev-modal],
-      aside [data-open-playlist],
-      #mobilePillStrip .mobile-pill-btn,
-      nav[aria-label="Mobile navigation"] .mobile-bottom-btn,
-      nav[aria-label="Mobile navigation"] [data-open-dev-modal],
-      #miniPlayer button.rounded-full,
-      #miniPlayer #miniPlayerExpandArea .w-11,
-      #sidePanelArtClick,
-      #sidePanelFavBtn,
-      #expandedPlayer button.rounded-full,
-      #modalBox button.rounded-full,
-      #themePickerMenu .theme-opt-card,
-      #mainContent button.rounded-full,
-      #mainContent .surface-elevated.rounded-full,
-      #mainContent .surface-inset.rounded-full,
-      #mainContent .lumen-btn-primary,
-      #mainContent [data-fx-preset],
-      #mainContent .grid > .surface-card,
-      #mainContent .grid > .surface-elevated,
-      #mainContent section .grid.grid-cols-2 > img
+      #defaultHeader #profileCircleBtn,
+      #homeHeroSection .rounded-full,
+      #sidePanelArtClick
     ) {
       transition: scale 36ms linear;
       will-change: scale;
     }
     body.is-dj-dancing:not(.is-scrolling) :where(
-      #defaultHeader button.rounded-full:nth-child(odd),
-      aside .sidebar-nav-btn:nth-child(odd),
-      #mobilePillStrip .mobile-pill-btn:nth-child(odd),
-      nav[aria-label="Mobile navigation"] .mobile-bottom-btn:nth-child(odd),
-      #miniPlayer button.rounded-full:nth-child(odd),
-      #expandedPlayer button.rounded-full:nth-child(odd),
-      #modalBox button.rounded-full:nth-child(odd),
-      #themePickerMenu .theme-opt-card:nth-child(odd),
-      #mainContent button.rounded-full:nth-child(odd),
-      #mainContent .grid > .surface-card:nth-child(odd),
-      #mainContent .grid > .surface-elevated:nth-child(odd),
-      #mainContent section .grid.grid-cols-2 > img:nth-child(odd),
-      aside #sidebarAddSongsBtn,
-      aside .nav-item-active,
-      aside #sidebarFxBadge,
-      aside #sidebarMashupBadge,
-      #mainContent .lumen-btn-primary
+      #defaultHeader #topAddSongsBtn,
+      #defaultHeader #themeToggleBtn,
+      #defaultHeader #settingsBtn,
+      #homeHeroSection #homeHeroBadge,
+      #homeHeroSection #heroAddSongsBtn,
+      #homeHeroSection [data-open-share-helper],
+      #homeHeroSection [data-app-version-badge]
     ) {
       scale: var(--dj-pinch-out, 1);
     }
     body.is-dj-dancing:not(.is-scrolling) :where(
-      #defaultHeader button.rounded-full:nth-child(even),
-      aside .sidebar-nav-btn:nth-child(even),
-      #mobilePillStrip .mobile-pill-btn:nth-child(even),
-      nav[aria-label="Mobile navigation"] .mobile-bottom-btn:nth-child(even),
-      #miniPlayer button.rounded-full:nth-child(even),
-      #expandedPlayer button.rounded-full:nth-child(even),
-      #modalBox button.rounded-full:nth-child(even),
-      #themePickerMenu .theme-opt-card:nth-child(even),
-      #mainContent button.rounded-full:nth-child(even),
-      #mainContent .grid > .surface-card:nth-child(even),
-      #mainContent .grid > .surface-elevated:nth-child(even),
-      #mainContent section .grid.grid-cols-2 > img:nth-child(even),
-      aside #sidebarShareHelperBtn,
-      aside #sidebarSongCount,
-      aside #sidebarFavCount,
-      #mainContent .surface-elevated.rounded-full,
-      #mainContent .surface-inset.rounded-full
+      #defaultHeader #syncCloudBtn,
+      #defaultHeader #toggleRightPanelBtn,
+      #homeHeroSection #heroPlayAllBtn,
+      #homeHeroSection #homeHeroBadgesRow > :first-child
     ) {
       scale: var(--dj-pinch-in, 1);
     }
-    body.is-dj-dancing:not(.is-scrolling) #miniPlayBtn,
-    body.is-dj-dancing:not(.is-scrolling) #expandedPlayBtn,
-    body.is-dj-dancing:not(.is-scrolling) #miniPlayerExpandArea .w-11,
-    body.is-dj-dancing:not(.is-scrolling) #profileCircleBtn,
-    body.is-dj-dancing:not(.is-scrolling) #fxPowerToggleBtn,
-    body.is-dj-dancing:not(.is-scrolling) #mashupStartBtn {
-      scale: var(--dj-kick-scale, 1);
-    }
+    body.is-dj-dancing:not(.is-scrolling) #defaultHeader #profileCircleBtn,
     body.is-dj-dancing:not(.is-scrolling) #sidePanelArtClick {
-      scale: calc(1 + (var(--dj-kick-scale, 1) - 1) * 0.55);
+      scale: var(--dj-kick-scale, 1);
     }
     body.is-dj-dancing button:active {
       scale: 0.94 !important;
@@ -4256,23 +4202,6 @@
       }
 
       let lastVizRenderMs = 0;
-      let cachedDanceTargets = null;
-      function getDanceTargets() {
-        if (cachedDanceTargets) return cachedDanceTargets;
-        cachedDanceTargets = [
-          document.getElementById('defaultHeader'),
-          document.querySelector('aside'),
-          document.querySelector('nav[aria-label="Mobile navigation"]'),
-          document.getElementById('mobilePillStrip'),
-          document.getElementById('miniPlayer'),
-          document.getElementById('desktopRightPanel'),
-          document.getElementById('expandedPlayer'),
-          document.getElementById('modalBox'),
-          document.getElementById('themePickerMenu'),
-          document.getElementById('mainContent')
-        ].filter(Boolean);
-        return cachedDanceTargets;
-      }
 
       function startVisualizerLoop() {
         if (vizRafId) {
@@ -4284,9 +4213,10 @@
         const sideCanvas = document.getElementById('sideVisualizerCanvas');
         const expandedEl = document.getElementById('expandedPlayer');
         const expArtEqCanvas = document.getElementById('expandedArtEqCanvas');
+        const headerEl = document.getElementById('defaultHeader');
+        const sideArtEl = document.getElementById('sidePanelArtClick');
         const isLowRam = document.documentElement.classList.contains('low-ram');
         const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const danceTargets = getDanceTargets();
         const tick = (nowMs) => {
           const tNow = nowMs || performance.now();
           const mainVisible = Boolean(mainCanvas && expandedEl && !expandedEl.classList.contains('hidden'));
@@ -4346,32 +4276,32 @@
             djPrevBass = 0;
           }
 
-          // Pure Beat-Reactive Pinch-In / Pinch-Out Toggles Dance across scoped UI containers (0 layout thrash)
+          // Selective Beat-Reactive Pinch Dance ONLY on the user-selected Hero pills/buttons, Topbar icons, & Now Playing art
+          const heroEl = document.getElementById('homeHeroSection');
           if (wantDance) {
             const grooveWave = Math.sin(djPhase * 2.25);
             const pOut = Math.min(1.060, Math.max(0.955, 1 + (grooveWave * (0.017 + bass * 0.020)) + djKickLevel * 0.032)).toFixed(4);
             const pIn = Math.min(1.045, Math.max(0.946, 1 - (grooveWave * (0.017 + mid * 0.020)) - djKickLevel * 0.018)).toFixed(4);
-            const kScale = Math.min(1.072, 1 + djKickLevel * 0.044 + bass * 0.022).toFixed(4);
+            const kScale = Math.min(1.055, 1 + djKickLevel * 0.036 + bass * 0.018).toFixed(4);
             if (!document.body.classList.contains('is-dj-dancing')) document.body.classList.add('is-dj-dancing');
-            for (let i = 0; i < danceTargets.length; i++) {
-              const dt = danceTargets[i];
-              // Skip heavy #mainContent cascade on long song list views so 500+ rows stay locked at 60fps
-              if (dt.id === 'mainContent' && (state.currentView === 'songs' || state.currentView === 'playlist-detail' || state.currentView === 'recent' || state.currentView === 'mostplayed' || state.currentView === 'favorites')) continue;
-              dt.style.setProperty('--dj-pinch-out', pOut);
-              dt.style.setProperty('--dj-pinch-in', pIn);
-              dt.style.setProperty('--dj-kick-scale', kScale);
-            }
+            [headerEl, heroEl, sideArtEl].forEach((el) => {
+              if (!el) return;
+              el.style.setProperty('--dj-pinch-out', pOut);
+              el.style.setProperty('--dj-pinch-in', pIn);
+              el.style.setProperty('--dj-kick-scale', kScale);
+            });
             if (mainVisible && expandedEl) {
               expandedEl.style.setProperty('--exp-art-scale', Math.min(1.055, 1 + djKickLevel * 0.035 + bass * 0.018).toFixed(4));
             }
           } else {
             if (document.body.classList.contains('is-dj-dancing')) {
               document.body.classList.remove('is-dj-dancing');
-              for (let i = 0; i < danceTargets.length; i++) {
-                danceTargets[i].style.removeProperty('--dj-pinch-out');
-                danceTargets[i].style.removeProperty('--dj-pinch-in');
-                danceTargets[i].style.removeProperty('--dj-kick-scale');
-              }
+              [headerEl, heroEl, sideArtEl].forEach((el) => {
+                if (!el) return;
+                el.style.removeProperty('--dj-pinch-out');
+                el.style.removeProperty('--dj-pinch-in');
+                el.style.removeProperty('--dj-kick-scale');
+              });
             }
             if (expandedEl) expandedEl.style.setProperty('--exp-art-scale', '1');
           }
@@ -7272,12 +7202,12 @@
         container.innerHTML = `
           <div class="space-y-7 animate-view">
             <!-- Luxury Spotlight Hero -->
-            <section class="relative overflow-hidden rounded-[28px] surface-card p-5 sm:p-7 md:p-8">
+            <section id="homeHeroSection" class="relative overflow-hidden rounded-[28px] surface-card p-5 sm:p-7 md:p-8">
               <div class="absolute -top-28 -right-24 w-80 h-80 rounded-full pointer-events-none" style="background: radial-gradient(circle, var(--glow-purple) 0%, transparent 70%);"></div>
               <div class="absolute -bottom-28 left-1/4 w-72 h-72 rounded-full pointer-events-none" style="background: radial-gradient(circle, var(--glow-cyan) 0%, transparent 72%);"></div>
               <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div class="min-w-0">
-                  <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full surface-inset text-violet-400 text-[11px] font-bold tracking-wide mb-3">
+                  <div id="homeHeroBadge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full surface-inset text-violet-400 text-[11px] font-bold tracking-wide mb-3">
                     <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
                     <span>${localTracks.length} Song${localTracks.length === 1 ? '' : 's'} &bull; Spatial Cloud Library</span>
                   </div>
@@ -7301,7 +7231,7 @@
                       <span>Share / VidMate</span>
                     </button>
                   </div>
-                  <div class="mt-4 flex flex-wrap items-center gap-2">
+                  <div id="homeHeroBadgesRow" class="mt-4 flex flex-wrap items-center gap-2">
                     ${renderNetworkStatusBadge()}
                     ${renderAppVersionBadge()}
                   </div>
@@ -9571,7 +9501,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.0 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.1 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9801,7 +9731,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.0_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.1_' + Date.now().toString(36));
             }
           });
         }
@@ -11312,6 +11242,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.0"></script>
+  <script src="./update-overlay.js?v=1.2.1"></script>
 </body>
 </html>
