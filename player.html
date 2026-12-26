@@ -50,7 +50,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.0.3" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.4" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2710,7 +2710,11 @@
                 }
               } catch {}
             }
-            updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '', true, 'SW Auto-Push');
+            if (isManualCachingOffline) {
+              updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '', true, 'SW Auto-Push');
+            } else {
+              updateAdminSelfHealCardUI();
+            }
           } else if (d.type === 'BG_DL_NEED_RESIGN') {
             isCachingOffline = false;
             isSwDownloading = false;
@@ -2766,7 +2770,9 @@
             removeOfflineDownloadBanner();
             await hydrateSavedOfflineTracksFromIdb();
             if (d.saved > 0) {
-              showToast(`Saved ${d.saved} song${d.saved === 1 ? '' : 's'} offline! Works without internet now.`, 'success');
+              if (isManualCachingOffline) {
+                showToast(`Saved ${d.saved} song${d.saved === 1 ? '' : 's'} offline! Works without internet now.`, 'success');
+              }
               if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
             }
             updateSelectionHeader();
@@ -2783,33 +2789,40 @@
 
       async function prepareBgPayload(targets) {
         const payload = [];
-        for (const tr of targets) {
-          try {
-            const url = tr.signedUrl && tr.signedUrlExpiresAt > (Date.now() + 300000)
-              ? tr.signedUrl
-              : await getPlayableCloudUrl(tr, false);
-            if (!url) continue;
-            payload.push({
-              id: tr.id,
-              title: tr.title,
-              artist: tr.artist,
-              album: tr.album,
-              genre: tr.genre || 'Shared Audio',
-              duration: tr.duration || 0,
-              size: Number(tr.size) || 2 * 1024 * 1024,
-              mimeType: tr.mimeType || 'audio/mpeg',
-              cover: tr.cover || '',
-              addedAt: tr.addedAt || Date.now(),
-              uploadedBy: tr.uploadedBy || '',
-              uploadSource: tr.uploadSource || '',
-              cloudPath: tr.cloudPath,
-              metadataPath: tr.metadataPath || null,
-              storageProvider: tr.storageProvider || 'supabase',
-              signedUrl: url,
-              signedUrlAt: Date.now()
-            });
-          } catch {}
-        }
+        let next = 0;
+        const workerCount = Math.min(8, Math.max(1, targets.length));
+        const workers = Array.from({ length: workerCount }, async () => {
+          while (next < targets.length) {
+            const tr = targets[next++];
+            if (!tr) continue;
+            try {
+              const url = tr.signedUrl && tr.signedUrlExpiresAt > (Date.now() + 300000)
+                ? tr.signedUrl
+                : await getPlayableCloudUrl(tr, false);
+              if (!url) continue;
+              payload.push({
+                id: tr.id,
+                title: tr.title,
+                artist: tr.artist,
+                album: tr.album,
+                genre: tr.genre || 'Shared Audio',
+                duration: tr.duration || 0,
+                size: Number(tr.size) || 2 * 1024 * 1024,
+                mimeType: tr.mimeType || 'audio/mpeg',
+                cover: tr.cover || '',
+                addedAt: tr.addedAt || Date.now(),
+                uploadedBy: tr.uploadedBy || '',
+                uploadSource: tr.uploadSource || '',
+                cloudPath: tr.cloudPath,
+                metadataPath: tr.metadataPath || null,
+                storageProvider: tr.storageProvider || 'supabase',
+                signedUrl: url,
+                signedUrlAt: Date.now()
+              });
+            } catch {}
+          }
+        });
+        await Promise.all(workers);
         return payload;
       }
 
@@ -3102,7 +3115,9 @@
           const totalBytes = targets.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
           const payload = await prepareBgPayload(targets);
           if (payload.length > 0) {
-            updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalBytes, 'syncing in background...', true, 'SW Auto-Push');
+            if (isManual) {
+              updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalBytes, 'syncing in background...', true, 'SW Auto-Push');
+            }
             const startedSw = await dispatchToServiceWorkerBgDownload(targets, payload);
             if (startedSw) {
               return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline, delegatedToSw: true };
@@ -3120,7 +3135,7 @@
         let lastNotifAt = 0;
         const startedAt = Date.now();
         const isLowRam = document.documentElement.classList.contains('low-ram');
-        const concurrency = isLowRam ? 2 : 3;
+        const concurrency = isLowRam ? 3 : 5;
         let nextIndex = 0;
         let wakeLockSentinel = null;
         try {
@@ -3215,14 +3230,18 @@
             const nowMs = Date.now();
             if (completedCount === targets.length || (nowMs - lastNotifAt) >= 1200) {
               lastNotifAt = nowMs;
-              updateOfflineDownloadBanner(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText);
+              if (isManual) {
+                updateOfflineDownloadBanner(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText);
+              }
             }
             if (btnEl) btnEl.textContent = `Saving ${completedCount}/${targets.length}...`;
           }
         };
 
         try {
-          updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalRemainingBytes, 'starting...');
+          if (isManual) {
+            updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalRemainingBytes, 'starting...');
+          }
           const workers = Array.from({ length: Math.min(concurrency, targets.length) }, async () => {
             while (nextIndex < targets.length) {
               const idx = nextIndex++;
@@ -3237,17 +3256,21 @@
           }
           if (saved === targets.length) {
             const extra = alreadyOffline > 0 ? ` (${alreadyOffline} already offline)` : '';
-            showToast(`Saved ${saved} song${saved === 1 ? '' : 's'} offline! Works without internet now.${extra}`, 'success');
+            if (isManual) {
+              showToast(`Saved ${saved} song${saved === 1 ? '' : 's'} offline! Works without internet now.${extra}`, 'success');
+            }
             if (document.hidden && !('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
               showBgDownloadNotification('LUMEN MUSIC — All Songs Saved!', `${saved} song${saved === 1 ? '' : 's'} ready for offline playback.`, true);
             } else {
               closeBgDownloadNotification();
             }
           } else {
-            showToast(
-              `Saved ${saved} of ${targets.length} songs offline${lastErr ? `: ${lastErr}` : '.'}`,
-              saved > 0 ? 'info' : 'error'
-            );
+            if (isManual) {
+              showToast(
+                `Saved ${saved} of ${targets.length} songs offline${lastErr ? `: ${lastErr}` : '.'}`,
+                saved > 0 ? 'info' : 'error'
+              );
+            }
             if (document.hidden && saved > 0 && !('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
               showBgDownloadNotification('LUMEN MUSIC — Offline Sync Paused', `Saved ${saved}/${targets.length} songs. Reopen app to resume.`, true);
             }
@@ -9220,7 +9243,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.3 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.4 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9449,7 +9472,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.3_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.4_' + Date.now().toString(36));
             }
           });
         }
@@ -10035,16 +10058,14 @@
           }
         }, 900);
 
-        // Silent backend auto cache reset & background refresh (zero visible interruption)
+        // Silent backend refresh (cache stays preserved until a real new update arrives via version.json)
         let lastSilentRefreshAt = Date.now();
         let lastBgHiddenAt = 0;
         function silentBackendHousekeeping(forceSync = false) {
           if (!navigator.onLine) return;
-          // 1) Silently prune stale old SW caches without touching IndexedDB songs/playlists/session
           try {
-            if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-              navigator.serviceWorker.controller.postMessage({ type: 'PRUNE_OLD_CACHES' });
-              if (isSwDownloading) navigator.serviceWorker.controller.postMessage({ type: 'GET_BG_STATUS' });
+            if ('serviceWorker' in navigator && navigator.serviceWorker.controller && isSwDownloading) {
+              navigator.serviceWorker.controller.postMessage({ type: 'GET_BG_STATUS' });
             }
           } catch {}
           // 2) Silently refresh cloud metadata & signed play URLs in background
@@ -10689,29 +10710,23 @@
           const splash = document.getElementById('splashScreen');
           if (splash) splash.classList.add('hidden-splash');
         };
-        // Safety fallback: never leave the splash screen stuck on slow mobile networks
         const splashGuard = setTimeout(hideSplash, 1400);
         document.documentElement.style.visibility = '';
 
-        // Strictly verify server-signed session token when online (with 6.5s timeout so slow mobile networks never stall startup)
+        // Verify session token in background so app opens instantaneously (<150ms) on every device
         if (navigator.onLine && isCloudConfigured()) {
-          try {
-            const v = await Promise.race([
-              lumenApi('verify'),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('Verify timeout')), 6500))
-            ]);
+          lumenApi('verify').then((v) => {
             if (v && v.expiresAt) {
               try {
                 if (sessionStorage.getItem(LOUNGE_TOKEN_KEY)) sessionStorage.setItem(LOUNGE_EXP_KEY, String(v.expiresAt));
                 if (localStorage.getItem(LOUNGE_TOKEN_KEY)) localStorage.setItem(LOUNGE_EXP_KEY, String(v.expiresAt));
               } catch {}
             }
-          } catch (err) {
+          }).catch((err) => {
             if (String(err && err.message || '').includes('Session')) {
               try { window.location.replace('./?reason=expired'); } catch {}
-              return;
             }
-          }
+          });
         }
 
         setupPWA();
@@ -10932,6 +10947,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.3"></script>
+  <script src="./update-overlay.js?v=1.0.4"></script>
 </body>
 </html>

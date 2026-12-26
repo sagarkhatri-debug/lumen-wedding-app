@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v1.0.3';
+const CACHE_NAME = 'lumen-music-shell-v1.0.4';
 const CRITICAL_ASSETS = [
   './',
   './player',
@@ -50,17 +50,24 @@ async function cacheFreshUrl(cache, url) {
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await Promise.allSettled(CRITICAL_ASSETS.map((u) => cacheFreshUrl(cache, u)));
-    Promise.allSettled(STATIC_ASSETS.map((u) => cacheFreshUrl(cache, u))).catch(() => {});
+    // Warm critical assets quickly with a 6s cap so slow mobile connections never stall SW activation
+    await Promise.race([
+      Promise.allSettled(CRITICAL_ASSETS.map((u) => cacheFreshUrl(cache, u))),
+      new Promise((resolve) => setTimeout(resolve, 6000))
+    ]);
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
+    // Only clear old caches when a NEW version SW activates
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
     await self.clients.claim();
+    caches.open(CACHE_NAME).then((cache) => {
+      Promise.allSettled([...CRITICAL_ASSETS, ...STATIC_ASSETS].map((u) => cacheFreshUrl(cache, u))).catch(() => {});
+    }).catch(() => {});
     await cleanupLegacyNotifsAndFetches();
     try {
       const q = await loadBgQueue();
@@ -422,7 +429,7 @@ async function runBgDownloadBatch(rawTracks, trigger = 'auto') {
     const startedAt = Date.now();
     const completedIds = new Set();
     const authNeededIds = new Set();
-    const concurrency = 3;
+    const concurrency = 6;
 
     await showAgentDlNotif(
       `LUMEN MUSIC — Saving Offline (0/${total})`,
@@ -481,17 +488,18 @@ async function runBgDownloadBatch(rawTracks, trigger = 'auto') {
 
       const elapsedSec = Math.max(0.5, (Date.now() - startedAt) / 1000);
       const speedBps = downloadedBytes > 0 ? downloadedBytes / elapsedSec : 0;
+      const speedText = speedBps > 1024 ? `${(speedBps / (1024 * 1024) >= 1 ? (speedBps / (1024 * 1024)).toFixed(1) + ' MB/s' : Math.round(speedBps / 1024) + ' KB/s')}` : '';
       const etaText = speedBps > 1000 ? formatSwEta(remainingBytes / speedBps) : '';
       const remCount = Math.max(0, total - done);
       const nowMs = Date.now();
 
-      if (done === total || (nowMs - lastNotifAt) >= 1200) {
+      if (done === total || (nowMs - lastNotifAt) >= 1000) {
         lastNotifAt = nowMs;
         const pct = total > 0 ? Math.round((done / total) * 100) : 0;
         const leftMb = (remainingBytes / (1024 * 1024)).toFixed(1);
         await showAgentDlNotif(
-          `LUMEN MUSIC — Saving Offline (${done}/${total})`,
-          `${makeProgressBar(pct)}\n${tr.title} • ${remCount} left • ${leftMb} MB${etaText ? ` • ${etaText}` : ''}`
+          `LUMEN MUSIC — Offline Sync (${done}/${total})`,
+          `${makeProgressBar(pct)}\n${tr.title} • ${remCount} left • ${leftMb} MB${speedText ? ` • ${speedText}` : ''}${etaText ? ` • ${etaText}` : ''}`
         );
         if (remCount > 0) {
           saveBgQueue(pending.filter((item) => !completedIds.has(item.id))).catch(() => {});
@@ -675,25 +683,36 @@ self.addEventListener('fetch', (event) => {
 
   if (isFreshRequest) {
     event.respondWith((async () => {
+      // Serve cached shell instantly (<20ms) while no update is pending; version.json stays live & ?_u= bypasses SW
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(reqUrl.pathname, { ignoreSearch: true })
+        || await cache.match(event.request, { ignoreSearch: true });
+      if (cached) {
+        return await stripRedirect(cached);
+      }
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ac ? setTimeout(() => ac.abort(), 7000) : null;
       try {
-        const netResp = await fetch(event.request.url, { cache: 'no-store', redirect: 'follow' });
+        const netResp = await fetch(event.request.url, {
+          cache: 'default',
+          redirect: 'follow',
+          signal: ac ? ac.signal : undefined
+        });
         if (netResp && netResp.status === 200) {
           const clean = await stripRedirect(netResp);
-          const clone = clean.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(reqUrl.pathname, clone)).catch(() => {});
+          cache.put(reqUrl.pathname, clean.clone()).catch(() => {});
           return clean;
         }
         return await stripRedirect(netResp);
       } catch {
-        const cached = await caches.match(reqUrl.pathname, { ignoreSearch: true })
-          || await caches.match(event.request, { ignoreSearch: true })
-          || await caches.match('./player')
-          || await caches.match('./');
-        if (cached) return await stripRedirect(cached);
+        const fb = await caches.match('./player', { ignoreSearch: true }) || await caches.match('./', { ignoreSearch: true });
+        if (fb) return await stripRedirect(fb);
         return new Response('Offline — please check internet and refresh.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }
         });
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     })());
     return;

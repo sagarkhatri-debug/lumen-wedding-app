@@ -1,8 +1,13 @@
 {
-  "version": "1.0.3",
-  "minVersion": "1.0.3",
-  "updatedAt": "2026-12-25T18:20:00+05:00",
+  "version": "1.0.4",
+  "minVersion": "1.0.4",
+  "updatedAt": "2026-12-26T08:42:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.4",
+      "title": "Instant Open, Smart Cache & Snaptube-Speed Offline Sync",
+      "note": "Cache now clears only when a real update arrives so the app opens instantly on every device, plus 6-stream parallel background auto-downloading straight into IndexedDB."
+    },
     {
       "version": "1.0.3",
       "title": "Sagar Admin Access Restored Across All Devices",
