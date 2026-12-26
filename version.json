@@ -1,8 +1,13 @@
 {
-  "version": "1.2.7",
-  "minVersion": "1.2.7",
-  "updatedAt": "2026-12-26T19:05:00+05:00",
+  "version": "1.2.8",
+  "minVersion": "1.2.8",
+  "updatedAt": "2026-12-26T19:26:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.8",
+      "title": "Unified OS Download Notification Bar + Admin Auto Clear Cache (All Users)",
+      "note": "Restored unified Android/desktop notification panel progress bar during both background auto-downloading and manual offline sync, and added Admin 'Auto Clear Cache in All User Devices' control (auto-enabled by default while keeping offline songs 100% safe)."
+    },
     {
       "version": "1.2.7",
       "title": "Crystal-Clear Audio Quality, Smooth Background Playback & Zero-Hang GPU Motion",

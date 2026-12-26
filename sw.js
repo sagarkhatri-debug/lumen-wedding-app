@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v1.2.7';
+const CACHE_NAME = 'lumen-music-shell-v1.2.8';
 const VENDOR_CACHE_NAME = 'lumen-vendor-v1';
 const SHELL_ASSETS = [
   './',
@@ -850,10 +850,36 @@ self.addEventListener('message', (event) => {
     self.skipWaiting();
   } else if (type === 'PRELOAD_APP_ALL') {
     event.waitUntil(runSwPreloadAll(Boolean(event.data.forceRefresh)));
-  } else if (type === 'PRUNE_OLD_CACHES') {
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== VENDOR_CACHE_NAME).map((k) => caches.delete(k)))
-    ).catch(() => {});
+  } else if (type === 'PRUNE_OLD_CACHES' || type === 'AUTO_CLEAR_STALE_CACHES') {
+    event.waitUntil((async () => {
+      try {
+        const keys = await caches.keys();
+        // Auto-clear all outdated/stale caches while preserving active shell & offline songs (IndexedDB)
+        await Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== VENDOR_CACHE_NAME).map((k) => caches.delete(k)));
+      } catch {}
+      if (event.ports && event.ports[0]) {
+        try { event.ports[0].postMessage({ ok: true, mode: 'stale-cleared', cache: CACHE_NAME }); } catch {}
+      }
+    })());
+  } else if (type === 'CLEAR_ALL_USER_CACHES') {
+    event.waitUntil((async () => {
+      try {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      } catch {}
+      // Re-warm fresh shell cleanly in background (offline songs in LumenMusicDB stay 100% safe!)
+      try {
+        const shellCache = await caches.open(CACHE_NAME);
+        await Promise.race([
+          Promise.allSettled(SHELL_ASSETS.map((u) => cacheFreshUrl(shellCache, u, true))),
+          new Promise((resolve) => setTimeout(resolve, 4500))
+        ]);
+      } catch {}
+      await postToClients({ type: 'SW_CACHES_CLEARED', ts: Date.now(), cache: CACHE_NAME });
+      if (event.ports && event.ports[0]) {
+        try { event.ports[0].postMessage({ ok: true, mode: 'all-cleared', cache: CACHE_NAME }); } catch {}
+      }
+    })());
   } else if (type === 'CLEAR_ALL_CACHES' || type === 'PURGE_FOR_UPDATE') {
     event.waitUntil((async () => {
       try {

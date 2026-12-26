@@ -381,7 +381,7 @@ const DEFAULT_PRELOAD_SIGNAL = {
   autoPreloadDefault: true,
   triggeredAt: null as string | null,
   triggeredBy: 'System Default',
-  version: '1.2.5',
+  version: '1.2.8',
 };
 let cachedPreloadSignal: { value: typeof DEFAULT_PRELOAD_SIGNAL; at: number } | null = null;
 
@@ -399,7 +399,7 @@ async function getPreloadSignal(admin: any, bypassCache = false) {
         autoPreloadDefault: parsed.autoPreloadDefault !== false,
         triggeredAt: typeof parsed.triggeredAt === 'string' ? parsed.triggeredAt : (data.updated_at || null),
         triggeredBy: cleanText(parsed.triggeredBy, 'Admin', 48),
-        version: cleanText(parsed.version, '1.2.5', 24),
+        version: cleanText(parsed.version, '1.2.8', 24),
       };
       cachedPreloadSignal = { value: val, at: now };
       return val;
@@ -407,6 +407,82 @@ async function getPreloadSignal(admin: any, bypassCache = false) {
   } catch {}
   cachedPreloadSignal = { value: DEFAULT_PRELOAD_SIGNAL, at: now };
   return DEFAULT_PRELOAD_SIGNAL;
+}
+
+const DEFAULT_CACHE_SIGNAL = {
+  cacheClearEpoch: 1,
+  autoClearCacheDefault: true,
+  clearedAt: null as string | null,
+  clearedBy: 'System Default',
+  version: '1.2.8',
+};
+let cachedCacheSignal: { value: typeof DEFAULT_CACHE_SIGNAL; at: number } | null = null;
+
+async function getCacheSignal(admin: any, bypassCache = false) {
+  const now = Date.now();
+  if (!bypassCache && cachedCacheSignal && (now - cachedCacheSignal.at) < 10000) {
+    return cachedCacheSignal.value;
+  }
+  try {
+    const { data } = await admin.from('lumen_runtime_config').select('value, updated_at').eq('key', 'cache_config').maybeSingle();
+    if (data && data.value) {
+      const parsed = JSON.parse(data.value);
+      const val = {
+        cacheClearEpoch: Number(parsed.cacheClearEpoch) || 1,
+        autoClearCacheDefault: parsed.autoClearCacheDefault !== false,
+        clearedAt: typeof parsed.clearedAt === 'string' ? parsed.clearedAt : (data.updated_at || null),
+        clearedBy: cleanText(parsed.clearedBy, 'System Default', 48),
+        version: cleanText(parsed.version, '1.2.8', 24),
+      };
+      cachedCacheSignal = { value: val, at: now };
+      return val;
+    }
+  } catch {}
+  cachedCacheSignal = { value: DEFAULT_CACHE_SIGNAL, at: now };
+  return DEFAULT_CACHE_SIGNAL;
+}
+
+const DEFAULT_QUALITY_SIGNAL = {
+  agentActive: true,
+  agentName: 'Lumen Audio Quality Guard',
+  minCloudKbps: 256,
+  minCloudMonoKbps: 160,
+  preserveIndexedDbOriginal: true,
+  noDestructiveDowngrade: true,
+  autoCompressNormalUploads: false,
+  maxUncompressedMb: 14,
+  status: 'active',
+  version: '1.2.8',
+};
+let cachedQualitySignal: { value: typeof DEFAULT_QUALITY_SIGNAL; at: number } | null = null;
+
+async function getQualitySignal(admin: any, bypassCache = false) {
+  const now = Date.now();
+  if (!bypassCache && cachedQualitySignal && (now - cachedQualitySignal.at) < 10000) {
+    return cachedQualitySignal.value;
+  }
+  try {
+    const { data } = await admin.from('lumen_runtime_config').select('value, updated_at').eq('key', 'quality_config').maybeSingle();
+    if (data && data.value) {
+      const parsed = JSON.parse(data.value);
+      const val = {
+        agentActive: parsed.agentActive !== false,
+        agentName: cleanText(parsed.agentName, 'Lumen Audio Quality Guard', 64),
+        minCloudKbps: Math.max(192, Number(parsed.minCloudKbps) || 256),
+        minCloudMonoKbps: Math.max(128, Number(parsed.minCloudMonoKbps) || 160),
+        preserveIndexedDbOriginal: parsed.preserveIndexedDbOriginal !== false,
+        noDestructiveDowngrade: parsed.noDestructiveDowngrade !== false,
+        autoCompressNormalUploads: parsed.autoCompressNormalUploads === true,
+        maxUncompressedMb: Math.max(9, Number(parsed.maxUncompressedMb) || 14),
+        status: parsed.agentActive === false ? 'paused' : cleanText(parsed.status, 'active', 24),
+        version: cleanText(parsed.version, '1.2.8', 24),
+      };
+      cachedQualitySignal = { value: val, at: now };
+      return val;
+    }
+  } catch {}
+  cachedQualitySignal = { value: DEFAULT_QUALITY_SIGNAL, at: now };
+  return DEFAULT_QUALITY_SIGNAL;
 }
 
 async function parseJsonBody(req: Request): Promise<Record<string, unknown> | null> {
@@ -429,12 +505,14 @@ Deno.serve(async (req: Request) => {
   if (action === 'check-device-gate') {
     const dk = sanitizeDeviceKey(body.deviceKey);
     const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    const [adminCheck, preloadSignal] = await Promise.all([
+    const [adminCheck, preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
       verifyPermanentAdmin(dbAdmin, dk),
       getPreloadSignal(dbAdmin),
+      getCacheSignal(dbAdmin),
+      getQualitySignal(dbAdmin),
     ]);
     if (adminCheck.ok) {
-      return jsonResp(200, { ok: true, mode: 'admin-password', isAdminDevice: true, name: adminCheck.name || 'Sagar Khatri', preloadSignal }, cors);
+      return jsonResp(200, { ok: true, mode: 'admin-password', isAdminDevice: true, name: adminCheck.name || 'Sagar Khatri', preloadSignal, cacheSignal, qualitySignal }, cors);
     }
     if (dk && dk.length >= 8) {
       const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin, admin_locked, admin_failed_attempts').eq('device_key', dk).maybeSingle();
@@ -442,12 +520,12 @@ Deno.serve(async (req: Request) => {
         const exName = String(ex.name || '').trim();
         const isPending = exName.startsWith('__pending_normal_');
         if (!isPending && !ex.is_admin) {
-          return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: exName, adminLocked: Boolean(ex.admin_locked), preloadSignal }, cors);
+          return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: exName, adminLocked: Boolean(ex.admin_locked), preloadSignal, cacheSignal, qualitySignal }, cors);
         }
-        return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: Boolean(ex.admin_locked), attemptsRemaining: Math.max(0, 3 - Number(ex.admin_failed_attempts || 0)), preloadSignal }, cors);
+        return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: Boolean(ex.admin_locked), attemptsRemaining: Math.max(0, 3 - Number(ex.admin_failed_attempts || 0)), preloadSignal, cacheSignal, qualitySignal }, cors);
       }
     }
-    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: false, attemptsRemaining: 3, preloadSignal }, cors);
+    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: false, attemptsRemaining: 3, preloadSignal, cacheSignal, qualitySignal }, cors);
   }
 
   if (action === 'auto-enter-existing') {
@@ -669,13 +747,106 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === 'verify') {
-    const preloadSignal = await getPreloadSignal(admin);
-    return jsonResp(200, { ok: true, expiresAt: auth.expiresAt, preloadSignal }, cors);
+    const [preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
+      getPreloadSignal(admin),
+      getCacheSignal(admin),
+      getQualitySignal(admin),
+    ]);
+    return jsonResp(200, { ok: true, expiresAt: auth.expiresAt, preloadSignal, cacheSignal, qualitySignal }, cors);
   }
 
   if (action === 'preload-status') {
-    const preloadSignal = await getPreloadSignal(admin, true);
-    return jsonResp(200, { ok: true, preloadSignal }, cors);
+    const [preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
+      getPreloadSignal(admin, true),
+      getCacheSignal(admin, true),
+      getQualitySignal(admin, true),
+    ]);
+    return jsonResp(200, { ok: true, preloadSignal, cacheSignal, qualitySignal }, cors);
+  }
+
+  if (action === 'cache-status') {
+    const [cacheSignal, qualitySignal] = await Promise.all([
+      getCacheSignal(admin, true),
+      getQualitySignal(admin),
+    ]);
+    return jsonResp(200, { ok: true, cacheSignal, qualitySignal }, cors);
+  }
+
+  if (action === 'quality-status') {
+    const qualitySignal = await getQualitySignal(admin, true);
+    return jsonResp(200, { ok: true, qualitySignal }, cors);
+  }
+
+  if (action === 'toggle-quality-guard') {
+    const adm = await verifyPermanentAdmin(admin, body.deviceKey);
+    if (!adm.ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
+    const prev = await getQualitySignal(admin, true);
+    const nowIso = new Date().toISOString();
+    const active = body.enabled !== false;
+    const signal = {
+      agentActive: active,
+      agentName: 'Lumen Audio Quality Guard',
+      minCloudKbps: Math.max(192, Number(body.minCloudKbps) || prev.minCloudKbps || 256),
+      minCloudMonoKbps: Math.max(128, Number(body.minCloudMonoKbps) || prev.minCloudMonoKbps || 160),
+      preserveIndexedDbOriginal: true,
+      noDestructiveDowngrade: true,
+      autoCompressNormalUploads: false,
+      maxUncompressedMb: Math.max(9, Number(body.maxUncompressedMb) || prev.maxUncompressedMb || 14),
+      status: active ? 'active' : 'paused',
+      version: cleanText(body.version, '1.2.8', 24),
+    };
+    const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
+      key: 'quality_config',
+      value: JSON.stringify(signal),
+      updated_at: nowIso,
+    }, { onConflict: 'key' });
+    if (upErr) return jsonResp(502, { error: 'Could not update Audio Quality Guard.' }, cors);
+    cachedQualitySignal = { value: signal, at: Date.now() };
+    return jsonResp(200, { ok: true, qualitySignal: signal }, cors);
+  }
+
+  if (action === 'toggle-auto-clear-cache') {
+    const adm = await verifyPermanentAdmin(admin, body.deviceKey);
+    if (!adm.ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
+    const prev = await getCacheSignal(admin, true);
+    const nowIso = new Date().toISOString();
+    const signal = {
+      cacheClearEpoch: prev.cacheClearEpoch || 1,
+      autoClearCacheDefault: body.enabled !== false,
+      clearedAt: prev.clearedAt || nowIso,
+      clearedBy: adm.name || prev.clearedBy || 'Admin',
+      version: cleanText(body.version, '1.2.8', 24),
+    };
+    const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
+      key: 'cache_config',
+      value: JSON.stringify(signal),
+      updated_at: nowIso,
+    }, { onConflict: 'key' });
+    if (upErr) return jsonResp(502, { error: 'Could not update auto cache setting.' }, cors);
+    cachedCacheSignal = { value: signal, at: Date.now() };
+    return jsonResp(200, { ok: true, cacheSignal: signal }, cors);
+  }
+
+  if (action === 'trigger-global-cache-clear') {
+    const adm = await verifyPermanentAdmin(admin, body.deviceKey);
+    if (!adm.ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
+    const prev = await getCacheSignal(admin, true);
+    const nowIso = new Date().toISOString();
+    const signal = {
+      cacheClearEpoch: Date.now(),
+      autoClearCacheDefault: prev.autoClearCacheDefault !== false,
+      clearedAt: nowIso,
+      clearedBy: adm.name || 'Sagar Khatri',
+      version: cleanText(body.version, '1.2.8', 24),
+    };
+    const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
+      key: 'cache_config',
+      value: JSON.stringify(signal),
+      updated_at: nowIso,
+    }, { onConflict: 'key' });
+    if (upErr) return jsonResp(502, { error: 'Could not trigger global cache clear.' }, cors);
+    cachedCacheSignal = { value: signal, at: Date.now() };
+    return jsonResp(200, { ok: true, cacheSignal: signal }, cors);
   }
 
   if (action === 'trigger-global-preload') {
@@ -687,7 +858,7 @@ Deno.serve(async (req: Request) => {
       autoPreloadDefault: true,
       triggeredAt: nowIso,
       triggeredBy: adm.name || 'Sagar Khatri',
-      version: cleanText(body.version, '1.2.5', 24),
+      version: cleanText(body.version, '1.2.8', 24),
     };
     const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
       key: 'preload_config',
@@ -700,11 +871,13 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === 'agent-health') {
-    const [dbRes, storeRes, b2Res, preloadSignal] = await Promise.all([
+    const [dbRes, storeRes, b2Res, preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
       admin.from('lumen_visitors').select('id').limit(1),
       admin.storage.from(BUCKET).list('', { limit: 1 }),
       isBackupS3Configured() ? checkBackupS3Ping() : Promise.resolve({ ok: false, error: 'Not configured' }),
       getPreloadSignal(admin),
+      getCacheSignal(admin),
+      getQualitySignal(admin),
     ]);
     const dbOk = !dbRes.error;
     const storageOk = !storeRes.error;
@@ -712,15 +885,18 @@ Deno.serve(async (req: Request) => {
     return jsonResp(200, {
       ok: dbOk && storageOk,
       agentOnline: true,
-      version: '47',
+      version: '49',
       checks: {
         dbOk,
         storageOk,
         backupConfigured,
         backupOk: b2Res.ok,
         backupError: b2Res.error,
+        qualityGuardOk: Boolean(qualitySignal.agentActive),
       },
       preloadSignal,
+      cacheSignal,
+      qualitySignal,
       serverTime: Date.now(),
     }, cors);
   }
@@ -754,16 +930,18 @@ Deno.serve(async (req: Request) => {
 
   if (action === 'check-access') {
     const dk = sanitizeDeviceKey(body.deviceKey);
-    const [ar, preloadSignal] = await Promise.all([
+    const [ar, preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
       verifyPermanentAdmin(admin, dk),
       getPreloadSignal(admin),
+      getCacheSignal(admin),
+      getQualitySignal(admin),
     ]);
-    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri', preloadSignal }, cors);
-    if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal }, cors);
+    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri', preloadSignal, cacheSignal, qualitySignal }, cors);
+    if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal, cacheSignal, qualitySignal }, cors);
     const { data: vr } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
     const vrName = vr ? String(vr.name || '').trim() : '';
-    if (!vr || typeof vr.id !== 'number' || vrName.startsWith('__pending_normal_')) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal }, cors);
-    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean((vr.is_admin === true || Number(vr.id) === 1) && vr.admin_locked !== true), name: vrName, nameLocked: true, preloadSignal }, cors);
+    if (!vr || typeof vr.id !== 'number' || vrName.startsWith('__pending_normal_')) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal, cacheSignal, qualitySignal }, cors);
+    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean((vr.is_admin === true || Number(vr.id) === 1) && vr.admin_locked !== true), name: vrName, nameLocked: true, preloadSignal, cacheSignal, qualitySignal }, cors);
   }
 
   if (action === 'save-shifted-father-name') {
@@ -889,8 +1067,12 @@ Deno.serve(async (req: Request) => {
       await Promise.all(bWorkers);
     }
 
-    const preloadSignal = await getPreloadSignal(admin);
-    return jsonResp(200, { ok: true, tracks: [...enrichedSupa, ...enrichedBackup], expiresAt: auth.expiresAt, preloadSignal }, cors);
+    const [preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
+      getPreloadSignal(admin),
+      getCacheSignal(admin),
+      getQualitySignal(admin),
+    ]);
+    return jsonResp(200, { ok: true, tracks: [...enrichedSupa, ...enrichedBackup], expiresAt: auth.expiresAt, preloadSignal, cacheSignal, qualitySignal }, cors);
   }
 
   if (action === 'sign-read') {
@@ -944,6 +1126,13 @@ Deno.serve(async (req: Request) => {
     const ap = typeof body.audioPath === 'string' ? body.audioPath.trim() : '';
     const m = ap.match(AUDIO_PATH_RE);
     if (!ID_RE.test(id) || !m || m[1] !== id) return jsonResp(400, { error: 'Invalid track metadata reference.' }, cors);
+    const qualitySignal = await getQualitySignal(admin);
+    const durationVal = Math.max(0, Math.round(Number(body.duration) || 0));
+    const sizeVal = Math.max(0, Math.round(Number(body.size) || 0));
+    const estimatedKbps = (durationVal > 0 && sizeVal > 0) ? Math.round((sizeVal * 8) / (durationVal * 1000)) : 0;
+    if (qualitySignal.agentActive && qualitySignal.noDestructiveDowngrade && body.replace === true && durationVal >= 45 && estimatedKbps > 0 && estimatedKbps < 64) {
+      return jsonResp(422, { error: 'Audio Quality Guard blocked a low-bitrate overwrite to preserve original song fidelity.', qualitySignal }, cors);
+    }
     const metadataPath = `${id}.json`;
     const isBackup = body.storage === 'backup' && isBackupS3Configured();
     const metadata = {
@@ -952,14 +1141,18 @@ Deno.serve(async (req: Request) => {
       artist: cleanText(body.artist, 'Unknown Artist', 160),
       album: cleanText(body.album, 'Shared Library', 160),
       genre: cleanText(body.genre, 'Shared Audio', 80),
-      duration: Math.max(0, Math.round(Number(body.duration) || 0)),
-      size: Math.max(0, Math.round(Number(body.size) || 0)),
+      duration: durationVal,
+      size: sizeVal,
       mimeType: sanitizeAudioMime(body.mimeType),
       addedAt: Number(body.addedAt) || Date.now(),
       uploadedBy: cleanText(body.uploadedBy, '', 48),
       source: cleanText(body.source, 'Device Upload', 40),
       audioPath: ap,
       storage: isBackup ? 'backup' : 'supabase',
+      qualityProtected: Boolean(qualitySignal.agentActive),
+      indexedDbOriginalPreserved: Boolean(qualitySignal.preserveIndexedDbOriginal),
+      cloudCompressedOnly: body.compressingCloudOnly === true,
+      estimatedKbps,
     };
 
     if (isBackup) {
@@ -967,7 +1160,7 @@ Deno.serve(async (req: Request) => {
       const mr = await fetch(putMeta, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(metadata) });
       if (!mr.ok) return jsonResp(502, { error: 'Could not save backup metadata.' }, cors);
       const signedUrl = await presignBackupS3Url('GET', ap, SIGNED_READ_TTL_SEC);
-      return jsonResp(200, { ok: true, storage: 'backup', audioPath: ap, metadataPath, signedUrl, signedUrlExpiresAt: Date.now() + SIGNED_READ_TTL_SEC * 1000 }, cors);
+      return jsonResp(200, { ok: true, storage: 'backup', audioPath: ap, metadataPath, signedUrl, signedUrlExpiresAt: Date.now() + SIGNED_READ_TTL_SEC * 1000, qualitySignal }, cors);
     }
 
     const { data: found, error: listErr } = await admin.storage.from(BUCKET).list('', { search: ap, limit: 10 });
@@ -975,7 +1168,7 @@ Deno.serve(async (req: Request) => {
     const { error: metaErr } = await admin.storage.from(BUCKET).upload(metadataPath, new Blob([JSON.stringify(metadata)], { type: 'application/json' }), { contentType: 'application/json', upsert: true });
     if (metaErr) { await admin.storage.from(BUCKET).remove([ap]); return jsonResp(502, { error: 'Could not save track metadata.' }, cors); }
     const { data: signed } = await admin.storage.from(BUCKET).createSignedUrl(ap, SIGNED_READ_TTL_SEC);
-    return jsonResp(200, { ok: true, storage: 'supabase', audioPath: ap, metadataPath, signedUrl: signed?.signedUrl || null, signedUrlExpiresAt: Date.now() + SIGNED_READ_TTL_SEC * 1000 }, cors);
+    return jsonResp(200, { ok: true, storage: 'supabase', audioPath: ap, metadataPath, signedUrl: signed?.signedUrl || null, signedUrlExpiresAt: Date.now() + SIGNED_READ_TTL_SEC * 1000, qualitySignal }, cors);
   }
 
   if (action === 'delete') {

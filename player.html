@@ -109,7 +109,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.7" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.8" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2289,8 +2289,10 @@
 
       async function compressAudioFileForCloud(file, onProgress = null, forceConvert = false) {
         if (!file || (!forceConvert && !state.autoCompressUploads)) return { file, compressed: false, originalSize: file ? file.size : 0 };
-        // Preserve original studio quality for compressed audio uploads under 9 MB
-        if (!forceConvert && file.size < 9 * 1024 * 1024) {
+        const qGuard = (state && state.qualityGuard) || {};
+        const maxUncompressedMb = Math.max(9, Number(qGuard.maxUncompressedMb) || 14);
+        // Preserve original studio quality for compressed audio uploads under threshold
+        if (!forceConvert && file.size < maxUncompressedMb * 1024 * 1024) {
           return { file, compressed: false, originalSize: file.size };
         }
         const ok = await ensureLameLoaded();
@@ -2316,8 +2318,11 @@
             }
           }
           const sampleRate = MPEG_SAMPLE_RATES.has(audioBuf.sampleRate) ? audioBuf.sampleRate : 44100;
-          // 192 kbps stereo / 128 kbps mono — transparent studio clarity with zero crackling or metallic distortion
-          const targetKbps = channels === 1 ? 128 : 192;
+          // 256 kbps stereo / 160 kbps mono — transparent studio clarity (cloud upload copy only)
+          const rawTarget = channels === 1 ? Math.max(160, Number(qGuard.minCloudMonoKbps) || 160) : Math.max(256, Number(qGuard.minCloudKbps) || 256);
+          const targetKbps = channels === 1
+            ? (rawTarget >= 192 ? 192 : 160)
+            : (rawTarget >= 320 ? 320 : rawTarget >= 256 ? 256 : 192);
           const peakScale = computePeakScale(audioBuf);
           const encoder = new window.lamejs.Mp3Encoder(channels, sampleRate, targetKbps);
           const left = floatTo16BitPCM(audioBuf.getChannelData(0), peakScale);
@@ -2346,11 +2351,11 @@
 
           const blob = new Blob(mp3Parts, { type: 'audio/mpeg' });
           const durSec = Math.max(0, Math.round(audioBuf.duration || 0));
-          // For videos always keep the extracted HQ MP3; for audio only replace if clearly smaller (>15% saved)
+          // For videos always keep the extracted HQ MP3; for audio only replace cloud copy if clearly smaller (>15% saved)
           if (blob.size > 0 && (forceConvert || blob.size < file.size * 0.85)) {
             const baseName = String(file.name || 'song').replace(/\.[^.]+$/, '');
             const compressedFile = new File([blob], `${baseName}.mp3`, { type: 'audio/mpeg', lastModified: Date.now() });
-            return { file: compressedFile, compressed: true, originalSize: file.size, duration: durSec };
+            return { file: compressedFile, compressed: true, cloudOnly: true, kbps: targetKbps, originalSize: file.size, duration: durSec };
           }
           return { file, compressed: false, originalSize: file.size, duration: durSec };
         } catch (err) {
@@ -2418,8 +2423,9 @@
                 continue;
               }
 
-              updateUploadProgressBanner(i + 1, targets.length, `Saving ${track.title} (${formatBytes(srcBlob.size)} -> ${formatBytes(result.file.size)})`);
-              const newRecord = {
+              updateUploadProgressBanner(i + 1, targets.length, `Uploading cloud copy ${track.title} (${formatBytes(srcBlob.size)} -> ${formatBytes(result.file.size)})`);
+              // Upload compressed copy ONLY to cloud; keep original full-quality blob untouched in IndexedDB
+              const cloudUploadRecord = {
                 id: track.id,
                 title: track.title,
                 artist: track.artist,
@@ -2429,28 +2435,39 @@
                 size: result.file.size,
                 mimeType: 'audio/mpeg',
                 coverDataUrl: track.cover,
-                audioBlob: result.file,
                 addedAt: track.addedAt || Date.now(),
                 uploadedBy: track.uploadedBy || getVisitorName(),
                 uploadSource: track.uploadSource || 'Device Upload'
               };
 
-              const cloudPaths = await uploadSharedTrack(result.file, newRecord, true);
-              newRecord.cloudPath = cloudPaths.audioPath;
-              newRecord.metadataPath = cloudPaths.metadataPath;
+              const cloudPaths = await uploadSharedTrack(result.file, cloudUploadRecord, true, { compressingCloudOnly: true });
 
               // If old object was .m4a (now replaced by .mp3), remove old .m4a cleanly after commit succeeded
               if (oldAudioPath && oldAudioPath !== cloudPaths.audioPath) {
                 lumenApi('delete-object', { audioPath: oldAudioPath, storage: oldStorageProvider }).catch(() => {});
               }
 
-              // Update local offline cache & live object URL only if active
+              // Preserve original lossless audioBlob in IndexedDB & live player cache
+              const originalBlob = (localRec && localRec.audioBlob) ? localRec.audioBlob : srcBlob;
+              const idbKeepRecord = {
+                id: track.id,
+                title: track.title,
+                artist: track.artist,
+                album: track.album,
+                genre: track.genre || 'Shared Audio',
+                duration: track.duration || 0,
+                size: originalBlob.size || track.size || 0,
+                mimeType: (localRec && localRec.mimeType) || originalBlob.type || track.mimeType || 'audio/mpeg',
+                coverDataUrl: track.cover,
+                audioBlob: originalBlob,
+                addedAt: track.addedAt || Date.now(),
+                uploadedBy: track.uploadedBy || getVisitorName(),
+                uploadSource: track.uploadSource || 'Device Upload',
+                cloudPath: cloudPaths.audioPath,
+                metadataPath: cloudPaths.metadataPath
+              };
               state.offlineTrackIds.add(track.id);
-              if (state.currentTrackId === track.id || state.localObjectUrls.has(track.id)) {
-                const newObjUrl = URL.createObjectURL(result.file);
-                setTrackObjectUrl(track.id, newObjUrl);
-              }
-              await dbPut('userTracks', newRecord);
+              await dbPut('userTracks', idbKeepRecord);
 
               savedBytes += (srcBlob.size - result.file.size);
               track.size = result.file.size;
@@ -2471,8 +2488,8 @@
           const savedMb = (savedBytes / (1024 * 1024)).toFixed(1);
           showToast(
             compressedCount > 0
-              ? `Compressed ${compressedCount} song${compressedCount === 1 ? '' : 's'}! Saved ${savedMb} MB in Supabase.${skippedCount ? ` (${skippedCount} already compact)` : ''}${failedCount ? ` (${failedCount} failed)` : ''}`
-              : `No songs needed compression (${skippedCount} already compact${failedCount ? `, ${failedCount} failed` : ''}).`,
+              ? `Compressed ${compressedCount} song${compressedCount === 1 ? '' : 's'} in cloud! Saved ${savedMb} MB & kept original lossless quality in IndexedDB.${skippedCount ? ` (${skippedCount} already compact)` : ''}${failedCount ? ` (${failedCount} failed)` : ''}`
+              : `No songs needed cloud compression (${skippedCount} already compact${failedCount ? `, ${failedCount} failed` : ''}).`,
             compressedCount > 0 ? 'success' : 'info',
             6000
           );
@@ -2483,7 +2500,7 @@
         }
       }
 
-      async function uploadSharedTrack(file, record, replace = false) {
+      async function uploadSharedTrack(file, record, replace = false, extraCommit = {}) {
         const extension = ((file.name.match(/\.([a-z0-9]+)$/i) || [])[1] || 'mp3').toLowerCase();
         const mimeType = getAudioMimeType(file);
         const init = await lumenApi('upload-init', {
@@ -2537,7 +2554,9 @@
           addedAt: record.addedAt,
           uploadedBy: record.uploadedBy || getVisitorName(),
           source: record.uploadSource || 'Device Upload',
-          storage: init.storage || 'supabase'
+          storage: init.storage || 'supabase',
+          replace: Boolean(replace),
+          compressingCloudOnly: Boolean(extraCommit && extraCommit.compressingCloudOnly)
         };
         let committed = null;
         let lastCommitErr = null;
@@ -2553,6 +2572,7 @@
         if (!committed) {
           throw lastCommitErr || new Error('Could not commit song metadata.');
         }
+        if (committed.qualitySignal) handleServerQualitySignal(committed.qualitySignal);
 
         return {
           audioPath: committed.audioPath,
@@ -2646,6 +2666,8 @@
         rebuildTrackIndex();
         scheduleMetadataCacheSave();
         if (data && data.preloadSignal) handleServerPreloadSignal(data.preloadSignal);
+        if (data && data.cacheSignal) handleServerCacheSignal(data.cacheSignal);
+        if (data && data.qualitySignal) handleServerQualitySignal(data.qualitySignal);
         return { synced: true, added, removed: removedCloudIds.length };
       }
 
@@ -2834,8 +2856,8 @@
       async function showBgDownloadNotification(title, body, forceShow = false) {
         if (!('Notification' in window) || Notification.permission !== 'granted') return;
         const now = Date.now();
-        // Throttle updates to ~2.5s so notification panel stays smooth without spam
-        if (!forceShow && (now - lastBgNotifyAt) < 2500) return;
+        // Throttle updates to ~1.6s so unified OS notification bar stays fluid without spam
+        if (!forceShow && (now - lastBgNotifyAt) < 1600) return;
         lastBgNotifyAt = now;
         const reg = await getSwRegForNotify();
         const opts = {
@@ -2855,6 +2877,22 @@
         } catch {}
       }
 
+      function showUnifiedOsDownloadProgress(done, total, title, remainingCount, remainingBytes, etaText, forceShow = false) {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        const safeTotal = Math.max(1, Number(total) || 1);
+        const safeDone = Math.max(0, Math.min(safeTotal, Number(done) || 0));
+        const pct = Math.max(0, Math.min(100, Math.round((safeDone / safeTotal) * 100)));
+        const mbLeft = (Math.max(0, Number(remainingBytes) || 0) / (1024 * 1024)).toFixed(1);
+        const filled = Math.round((pct / 100) * 12);
+        const bar = '█'.repeat(filled) + '░'.repeat(12 - filled) + ` ${pct}%`;
+        const metaStr = `${Math.max(0, Number(remainingCount) || 0)} remaining • ${mbLeft} MB left${etaText ? ` • ${etaText}` : ''}`;
+        showBgDownloadNotification(
+          `LUMEN MUSIC — Downloading Offline (${safeDone}/${safeTotal})`,
+          `${bar}\n${title ? `${title} • ` : ''}${metaStr}`,
+          forceShow
+        );
+      }
+
       async function closeBgDownloadNotification() {
         try {
           const reg = await getSwRegForNotify();
@@ -2871,7 +2909,7 @@
       document.addEventListener('click', requestBgNotificationPermissionOnce, { once: true, passive: true });
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
-          if (!isCachingOffline) closeBgDownloadNotification();
+          if (!isCachingOffline && !isSwDownloading) closeBgDownloadNotification();
           try {
             if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
               navigator.serviceWorker.controller.postMessage({ type: 'AGENT_APP_VISIBLE', isCaching: isCachingOffline });
@@ -3003,14 +3041,9 @@
         if (engEl && engineLabel) engEl.textContent = engineLabel;
         const metaStr = `${remainingCount} remaining • ${mbLeft} MB left${etaText ? ` • ${etaText}` : ''}`;
         if (metaEl) metaEl.textContent = metaStr;
-        // Mirror live progress into the OS notification panel ONLY when SW Agent is unavailable
-        if (!skipOsNotif && !('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
-          const filled = Math.round((pct / 100) * 12);
-          const bar = '█'.repeat(filled) + '░'.repeat(12 - filled) + ` ${pct}%`;
-          showBgDownloadNotification(
-            `LUMEN MUSIC — Saving Offline (${done}/${total})`,
-            `${bar}\n${title ? `${title} • ` : ''}${metaStr}`
-          );
+        // Always mirror live download progress to unified OS notification bar unless SW batch already updated it
+        if (!skipOsNotif) {
+          showUnifiedOsDownloadProgress(done, total, title, remainingCount, remainingBytes, etaText, done >= total);
         }
       }
 
@@ -3557,11 +3590,17 @@
           ? 'Storage Full'
           : (isSwDownloading ? 'SW Auto-Push' : (isCachingOffline ? (adaptiveDlConcurrency === 1 ? 'Safe Mode (1x)' : 'Page Direct') : (sh.pushEngine || (missingOffline === 0 ? 'All Saved' : 'Page Direct'))));
 
+        const qg = state.qualityGuard || {};
+        const qgActive = qg.agentActive !== false && checks.qualityGuardOk !== false;
+        const qualityPill = qgActive
+          ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/45 text-violet-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse"></span>IDB Original + Cloud ${Number(qg.minCloudKbps) || 256}kbps</span>`
+          : `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold">Paused</span>`;
+
         return `
           <div class="flex items-center justify-between gap-2">
             <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
               <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-              <span class="truncate">Self-Heal &amp; Auto-Push Agents</span>
+              <span class="truncate">Self-Heal, Quality &amp; Auto-Push Agents</span>
               <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
             </div>
             ${badgeHtml}
@@ -3569,6 +3608,10 @@
           <div class="px-3 py-2 rounded-xl surface-inset flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <span class="font-semibold text-slate-300">Auto Offline &amp; Heal Agent</span>
             ${autoPushStateHtml}
+          </div>
+          <div class="px-3 py-2 rounded-xl surface-inset flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span class="font-semibold text-slate-300 flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-violet-400"></i><span>Audio Quality Guard Agent</span></span>
+            ${qualityPill}
           </div>
           <div class="grid grid-cols-2 gap-1.5 text-[10.5px]">
             <div class="px-2.5 py-1.5 rounded-xl surface-inset flex items-center justify-between">
@@ -3712,6 +3755,8 @@
               state.selfHeal.online = Boolean(health && health.agentOnline && health.ok);
               state.selfHeal.lastHealth = health || null;
               if (health && health.preloadSignal) handleServerPreloadSignal(health.preloadSignal);
+              if (health && health.cacheSignal) handleServerCacheSignal(health.cacheSignal);
+              if (health && health.qualitySignal) handleServerQualitySignal(health.qualitySignal);
               if (!fixedThisPass && health && health.ok) {
                 state.selfHeal.lastAction = 'All systems healthy & auto-healing active';
               } else if (health && !health.ok) {
@@ -4013,6 +4058,8 @@
               lastNotifAt = nowMs;
               if (isManual) {
                 updateOfflineDownloadBanner(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText, false, concurrency === 1 ? 'Safe Mode' : 'Page Direct');
+              } else {
+                showUnifiedOsDownloadProgress(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText, completedCount === targets.length);
               }
             }
             if (btnEl) btnEl.textContent = `Saving ${completedCount}/${targets.length}...`;
@@ -4022,6 +4069,8 @@
         try {
           if (isManual) {
             updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalRemainingBytes, 'starting...', false, concurrency === 1 ? 'Safe Mode' : 'Page Direct');
+          } else {
+            showUnifiedOsDownloadProgress(0, targets.length, targets[0].title, targets.length, totalRemainingBytes, 'auto-saving...', true);
           }
           const workers = Array.from({ length: Math.min(concurrency, targets.length) }, async () => {
             while (nextIndex < targets.length && !quotaHit) {
@@ -4039,16 +4088,18 @@
             if (isManual) {
               showToast('Device storage is full — free up phone storage so offline downloads can continue.', 'warning', 5500);
             }
+            showBgDownloadNotification('LUMEN MUSIC — Device Storage Full', 'Free up storage so offline downloads can continue.', true);
           } else if (saved === targets.length) {
             const extra = alreadyOffline > 0 ? ` (${alreadyOffline} already offline)` : '';
             state.selfHeal.pushEngine = 'Monitoring (All Saved)';
             if (isManual) {
               showToast(`Saved ${saved} song${saved === 1 ? '' : 's'} offline! Works without internet now.${extra}`, 'success');
             }
-            if (document.hidden && !('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
-              showBgDownloadNotification('LUMEN MUSIC — All Songs Saved!', `${saved} song${saved === 1 ? '' : 's'} ready for offline playback.`, true);
-            } else {
-              closeBgDownloadNotification();
+            showBgDownloadNotification('LUMEN MUSIC — All Songs Saved Offline!', `${saved} song${saved === 1 ? '' : 's'} ready for offline playback.`, true);
+            if (!document.hidden) {
+              setTimeout(() => {
+                if (!isCachingOffline && !isSwDownloading) closeBgDownloadNotification();
+              }, 3500);
             }
           } else {
             if (isManual) {
@@ -4062,7 +4113,7 @@
               state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
               state.selfHeal.lastAction = 'Auto-refreshing expired song download links';
               setTimeout(() => { runSelfHealCycle(false).catch(() => {}); }, 800);
-            } else if (document.hidden && saved > 0 && !('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
+            } else if (saved > 0) {
               showBgDownloadNotification('LUMEN MUSIC — Offline Sync Paused', `Saved ${saved}/${targets.length} songs. Reopen app to resume.`, true);
             }
           }
@@ -4509,6 +4560,27 @@
           triggeredBy: 'System Default',
           running: false,
           lastLocalRunAt: 0
+        },
+        // Global auto cache clear control (ON by default across all devices)
+        cacheControl: {
+          autoDefault: true,
+          lastEpoch: 0,
+          clearedAt: null,
+          clearedBy: 'System Default',
+          running: false,
+          autoStaleDone: false
+        },
+        // Backend Audio Quality Guard Agent state
+        qualityGuard: {
+          agentActive: true,
+          agentName: 'Lumen Audio Quality Guard',
+          minCloudKbps: 256,
+          minCloudMonoKbps: 160,
+          preserveIndexedDbOriginal: true,
+          noDestructiveDowngrade: true,
+          autoCompressNormalUploads: false,
+          maxUncompressedMb: 14,
+          status: 'active'
         },
         // Real 10-slider Web Audio DJ & Bass FX state
         fx: {
@@ -5352,6 +5424,131 @@
           runFullBackgroundPreload(false, 'auto-default');
         }
         updateAdminPreloadUI();
+      }
+
+      async function clearAppBrowserCachesNow(mode = 'stale') {
+        if (state.cacheControl.running) return false;
+        state.cacheControl.running = true;
+        updateAdminCacheControlUI();
+        try {
+          if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+            await new Promise((resolve) => {
+              let settled = false;
+              const finish = () => { if (!settled) { settled = true; resolve(true); } };
+              const timer = setTimeout(finish, 3000);
+              try {
+                const msgType = mode === 'all' ? 'CLEAR_ALL_USER_CACHES' : 'AUTO_CLEAR_STALE_CACHES';
+                if (typeof MessageChannel !== 'undefined') {
+                  const ch = new MessageChannel();
+                  ch.port1.onmessage = () => { clearTimeout(timer); finish(); };
+                  navigator.serviceWorker.controller.postMessage({ type: msgType }, [ch.port2]);
+                } else {
+                  navigator.serviceWorker.controller.postMessage({ type: msgType });
+                  clearTimeout(timer);
+                  finish();
+                }
+              } catch { clearTimeout(timer); finish(); }
+            });
+          } else if (typeof caches !== 'undefined' && caches && caches.keys) {
+            const keys = await caches.keys().catch(() => []);
+            const keepName = 'lumen-music-shell-v1.2.8';
+            await Promise.all(
+              keys
+                .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
+                .map(k => caches.delete(k).catch(() => false))
+            );
+          }
+          state.selfHeal.lastAction = mode === 'all'
+            ? 'Cleared browser app caches (IndexedDB songs kept safe)'
+            : 'Auto-cleaned stale caches quietly';
+          return true;
+        } catch {
+          return false;
+        } finally {
+          state.cacheControl.running = false;
+          updateAdminCacheControlUI();
+        }
+      }
+
+      function handleServerCacheSignal(signal) {
+        if (!signal || typeof signal !== 'object') return;
+        const ep = Number(signal.cacheClearEpoch || 0);
+        state.cacheControl.autoDefault = signal.autoClearCacheDefault !== false;
+        if (signal.clearedAt) state.cacheControl.clearedAt = signal.clearedAt;
+        if (signal.clearedBy) state.cacheControl.clearedBy = signal.clearedBy;
+        if (ep > state.cacheControl.lastEpoch) state.cacheControl.lastEpoch = ep;
+        let seenEp = 0;
+        try { seenEp = Number(localStorage.getItem('lumen_last_cache_epoch_v1') || 0); } catch {}
+        if (ep > seenEp) {
+          try { localStorage.setItem('lumen_last_cache_epoch_v1', String(ep)); } catch {}
+          state.cacheControl.autoStaleDone = true;
+          clearAppBrowserCachesNow('all').catch(() => {});
+        } else if (state.cacheControl.autoDefault && !state.cacheControl.autoStaleDone) {
+          state.cacheControl.autoStaleDone = true;
+          clearAppBrowserCachesNow('stale').catch(() => {});
+        }
+        updateAdminCacheControlUI();
+      }
+
+      function handleServerQualitySignal(signal) {
+        if (!signal || typeof signal !== 'object') return;
+        state.qualityGuard = {
+          agentActive: signal.agentActive !== false,
+          agentName: signal.agentName || 'Lumen Audio Quality Guard',
+          minCloudKbps: Math.max(192, Number(signal.minCloudKbps) || 256),
+          minCloudMonoKbps: Math.max(128, Number(signal.minCloudMonoKbps) || 160),
+          preserveIndexedDbOriginal: signal.preserveIndexedDbOriginal !== false,
+          noDestructiveDowngrade: signal.noDestructiveDowngrade !== false,
+          autoCompressNormalUploads: signal.autoCompressNormalUploads === true,
+          maxUncompressedMb: Math.max(9, Number(signal.maxUncompressedMb) || 14),
+          status: signal.status || (signal.agentActive === false ? 'paused' : 'active')
+        };
+        updateAdminSelfHealCardUI();
+        updateSettingsCompressBar();
+      }
+
+      function updateAdminCacheControlUI() {
+        const badge = document.getElementById('adminCacheStatusBadge');
+        const toggleBtn = document.getElementById('adminAutoClearCacheToggle');
+        const lbl = document.getElementById('adminCacheLastLabel');
+        const clearBtn = document.getElementById('adminClearAllCacheBtn');
+        const c = state.cacheControl || {};
+        const autoOn = c.autoDefault !== false;
+        if (badge) {
+          badge.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+            autoOn
+              ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-500 dark:text-emerald-300'
+              : 'surface-card border border-[var(--border-subtle)] text-slate-400'
+          }`;
+          badge.innerHTML = autoOn
+            ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span><span>Auto Clean ON</span>'
+            : '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span><span>Manual Only</span>';
+        }
+        if (toggleBtn) {
+          toggleBtn.setAttribute('aria-checked', autoOn ? 'true' : 'false');
+          toggleBtn.className = `inline-flex items-center gap-2 px-3 py-1.5 rounded-full surface-card border ${autoOn ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-[var(--border-subtle)]'} text-xs font-semibold cursor-pointer transition-all`;
+          const txt = toggleBtn.querySelector('[data-cache-toggle-text]');
+          const trackEl = toggleBtn.querySelector('[data-cache-toggle-track]');
+          const knobEl = toggleBtn.querySelector('[data-cache-toggle-knob]');
+          if (txt) {
+            txt.textContent = 'Auto Clear Cache';
+            txt.className = `${autoOn ? 'text-emerald-500 dark:text-emerald-300' : 'text-slate-400'} whitespace-nowrap`;
+          }
+          if (trackEl) trackEl.className = `relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${autoOn ? 'bg-gradient-to-r from-emerald-500 to-cyan-400' : 'bg-slate-600/70'}`;
+          if (knobEl) knobEl.className = `absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${autoOn ? 'translate-x-4' : 'translate-x-0'}`;
+        }
+        if (lbl) {
+          lbl.innerHTML = c.clearedAt
+            ? `Last clean: ${new Date(c.clearedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(c.clearedBy || 'System Default')}) &bull; Songs stay safe`
+            : 'Auto-enabled by default &bull; Clears stale caches cleanly while preserving offline songs';
+        }
+        if (clearBtn) {
+          clearBtn.disabled = Boolean(c.running);
+          clearBtn.innerHTML = c.running
+            ? '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Clearing...</span>'
+            : '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>Clear All Users Cache</span>';
+          if (window.lucide) lucide.createIcons({ nodes: [clearBtn] });
+        }
       }
 
       function updateAdminPreloadUI() {
@@ -6444,8 +6641,8 @@
         }
         if (subEl) {
           subEl.textContent = running
-            ? `${bgCompressQueue.length + 1} song${bgCompressQueue.length + 1 === 1 ? '' : 's'} remaining • ${savedMb} MB saved so far`
-            : (total > 0 ? `Saved ${savedMb} MB in cloud storage` : 'Normal MP3/M4A songs stay lossless original quality; videos convert cleanly at 192 kbps.');
+            ? `${bgCompressQueue.length + 1} song${bgCompressQueue.length + 1 === 1 ? '' : 's'} remaining • ${savedMb} MB saved in cloud`
+            : (total > 0 ? `Saved ${savedMb} MB in cloud (IndexedDB original preserved)` : 'Cloud compression uses 256 kbps stereo cleanly — IndexedDB always keeps original lossless quality.');
         }
       }
 
@@ -6509,7 +6706,7 @@
                 continue;
               }
 
-              const newRecord = {
+              const cloudRecord = {
                 id: track.id,
                 title: track.title,
                 artist: track.artist,
@@ -6519,26 +6716,40 @@
                 size: result.file.size,
                 mimeType: 'audio/mpeg',
                 coverDataUrl: track.cover,
-                audioBlob: result.file,
                 addedAt: track.addedAt || Date.now(),
                 uploadedBy: track.uploadedBy || getVisitorName(),
                 uploadSource: track.uploadSource || 'Device Upload'
               };
 
-              const cloudPaths = await uploadSharedTrack(result.file, newRecord, true);
-              newRecord.cloudPath = cloudPaths.audioPath;
-              newRecord.metadataPath = cloudPaths.metadataPath;
+              const cloudPaths = await uploadSharedTrack(result.file, cloudRecord, true, { compressingCloudOnly: true });
 
               if (oldAudioPath && oldAudioPath !== cloudPaths.audioPath) {
                 lumenApi('delete-object', { audioPath: oldAudioPath, storage: oldStorageProvider }).catch(() => {});
               }
 
-              await dbPut('userTracks', newRecord);
+              // Keep original full-quality song in IndexedDB — never overwrite IndexedDB with compressed blob!
+              const existingIdb = await dbGet('userTracks', track.id);
+              const originalBlob = (existingIdb && existingIdb.audioBlob) ? existingIdb.audioBlob : sourceFile;
+              const idbPreserveRecord = {
+                id: track.id,
+                title: track.title,
+                artist: track.artist,
+                album: track.album,
+                genre: track.genre || 'Local Audio',
+                duration: track.duration || 0,
+                size: originalBlob.size || track.size || 0,
+                mimeType: (existingIdb && existingIdb.mimeType) || originalBlob.type || track.mimeType || 'audio/mpeg',
+                coverDataUrl: track.cover,
+                audioBlob: originalBlob,
+                addedAt: track.addedAt || Date.now(),
+                uploadedBy: track.uploadedBy || getVisitorName(),
+                uploadSource: track.uploadSource || 'Device Upload',
+                cloudPath: cloudPaths.audioPath,
+                metadataPath: cloudPaths.metadataPath
+              };
+
+              await dbPut('userTracks', idbPreserveRecord);
               state.offlineTrackIds.add(track.id);
-              // Keep current active objectUrl untouched if song is actively playing
-              if (state.currentTrackId !== track.id && state.localObjectUrls.has(track.id)) {
-                setTrackObjectUrl(track.id, URL.createObjectURL(result.file));
-              }
               bgCompressStats.savedBytes += Math.max(0, sourceFile.size - result.file.size);
               track.size = result.file.size;
               track.mimeType = 'audio/mpeg';
@@ -6914,9 +7125,10 @@
                 fallbackDuration = comp.duration || 0;
                 updateUploadProgressBanner(i + 1, total, `Your "${meta.title}" is uploading...`);
               } else {
-                // Upload original quality audio as-is; only compress huge >9 MB raw files when enabled
+                // Upload original quality audio as-is; keep IndexedDB original & compress only large >threshold cloud copies when enabled
                 updateUploadProgressBanner(i + 1, total, `Your "${meta.title}" is uploading...`);
-                needsBgCompress = Boolean(state.autoCompressUploads && isCloudConfigured() && file.size >= 9 * 1024 * 1024);
+                const qMaxMb = (state.qualityGuard && Number(state.qualityGuard.maxUncompressedMb)) || 14;
+                needsBgCompress = Boolean(state.autoCompressUploads && isCloudConfigured() && file.size >= qMaxMb * 1024 * 1024);
               }
               objUrl = URL.createObjectURL(uploadFile);
               const duration = (await readAudioDuration(objUrl)) || fallbackDuration;
@@ -10521,6 +10733,7 @@
                     </span>
                   </button>
                   ${localTracks.length > 0 ? `<button id="settingsMigrateLocalBtn" class="px-3.5 py-1.5 rounded-full lumen-btn-primary text-xs font-semibold cursor-pointer">Upload ${localTracks.length} Device Song${localTracks.length === 1 ? '' : 's'} to Cloud</button>` : ''}
+                  ${('Notification' in window && Notification.permission !== 'granted') ? `<button id="settingsEnableNotifBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-semibold text-emerald-600 dark:text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="bell-ring" class="w-3.5 h-3.5"></i><span>${Notification.permission === 'denied' ? 'Notification Blocked (Check Browser)' : 'Enable Download Bar Alerts'}</span></button>` : ''}
                 </div>
               ` : ''}
             </div>
@@ -10589,7 +10802,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.7 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.8 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -10618,6 +10831,41 @@
                   <button id="adminGlobalPreloadBtn" type="button" class="px-4 py-1.5 rounded-full lumen-btn-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
                     <i data-lucide="zap" class="w-3.5 h-3.5"></i>
                     <span>Preload All Users</span>
+                  </button>
+                </div>
+              </div>
+
+              <div id="adminClearCacheCard" class="p-3.5 rounded-2xl surface-elevated border border-emerald-500/30 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                    <span class="truncate">Auto Clear Cache (All Devices)</span>
+                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
+                  </div>
+                  <span id="adminCacheStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full ${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-500 dark:text-emerald-300' : 'surface-card border border-[var(--border-subtle)] text-slate-400'} text-[10px] font-bold shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full ${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}"></span>
+                    <span>${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'Auto Clean ON' : 'Manual Only'}</span>
+                  </span>
+                </div>
+                <div id="adminCacheLastLabel" class="text-[11px] text-slate-400 leading-snug">
+                  ${state.cacheControl && state.cacheControl.clearedAt ? `Last clean: ${new Date(state.cacheControl.clearedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(state.cacheControl.clearedBy || 'System Default')}) &bull; Songs stay safe` : 'Auto-enabled by default &bull; Clears stale caches cleanly while preserving offline songs'}
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <button
+                    id="adminAutoClearCacheToggle"
+                    type="button"
+                    role="switch"
+                    aria-checked="${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'true' : 'false'}"
+                    class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full surface-card border ${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-[var(--border-subtle)]'} text-xs font-semibold cursor-pointer transition-all"
+                  >
+                    <span data-cache-toggle-text class="${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'text-emerald-500 dark:text-emerald-300' : 'text-slate-400'} whitespace-nowrap">Auto Clear Cache</span>
+                    <span data-cache-toggle-track class="relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'bg-gradient-to-r from-emerald-500 to-cyan-400' : 'bg-slate-600/70'}">
+                      <span data-cache-toggle-knob class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'translate-x-4' : 'translate-x-0'}"></span>
+                    </span>
+                  </button>
+                  <button id="adminClearAllCacheBtn" type="button" class="px-4 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-emerald-600 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-all">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    <span>Clear All Users Cache</span>
                   </button>
                 </div>
               </div>
@@ -10845,8 +11093,29 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.7_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.8_' + Date.now().toString(36));
             }
+          });
+        }
+
+        const settingsEnableNotifBtn = document.getElementById('settingsEnableNotifBtn');
+        if (settingsEnableNotifBtn) {
+          settingsEnableNotifBtn.addEventListener('click', async () => {
+            if (!('Notification' in window)) {
+              showToast('Notifications are not supported on this browser.', 'info');
+              return;
+            }
+            if (Notification.permission === 'denied') {
+              showToast('Notification permission blocked — enable notifications in Browser Site Settings.', 'warning', 4800);
+              return;
+            }
+            try {
+              const perm = await Notification.requestPermission();
+              if (perm === 'granted') {
+                settingsEnableNotifBtn.remove();
+                showToast('Download notification bar enabled!', 'success', 3000);
+              }
+            } catch {}
           });
         }
 
@@ -10854,13 +11123,15 @@
         if (adminGlobalPreloadBtn && state.isPermanentAdmin) {
           lumenApi('preload-status', { deviceKey: getOrCreateDeviceKey() }).then((st) => {
             if (st && st.preloadSignal) handleServerPreloadSignal(st.preloadSignal);
+            if (st && st.cacheSignal) handleServerCacheSignal(st.cacheSignal);
+            if (st && st.qualitySignal) handleServerQualitySignal(st.qualitySignal);
           }).catch(() => {});
           adminGlobalPreloadBtn.addEventListener('click', async () => {
             adminGlobalPreloadBtn.disabled = true;
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.7';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.8';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -10872,6 +11143,54 @@
               showToast(err && err.message ? err.message : 'Could not trigger global preload.', 'error');
             } finally {
               updateAdminPreloadUI();
+            }
+          });
+        }
+
+        const adminAutoClearCacheToggle = document.getElementById('adminAutoClearCacheToggle');
+        if (adminAutoClearCacheToggle && state.isPermanentAdmin) {
+          adminAutoClearCacheToggle.addEventListener('click', async () => {
+            const nextVal = !(state.cacheControl && state.cacheControl.autoDefault !== false);
+            adminAutoClearCacheToggle.disabled = true;
+            try {
+              const res = await lumenApi('toggle-auto-clear-cache', {
+                deviceKey: getOrCreateDeviceKey(),
+                enabled: nextVal,
+                version: '1.2.8'
+              });
+              if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
+              showToast(
+                nextVal
+                  ? 'Auto Clear Cache ON: Sabhi users devices ka stale cache apne app clean hota rahega (songs safe).'
+                  : 'Auto Clear Cache paused (manual clear button still active).',
+                nextVal ? 'success' : 'info',
+                3800
+              );
+            } catch (err) {
+              showToast(err && err.message ? err.message : 'Could not toggle Auto Clear Cache.', 'error');
+            } finally {
+              adminAutoClearCacheToggle.disabled = false;
+              updateAdminCacheControlUI();
+            }
+          });
+        }
+
+        const adminClearAllCacheBtn = document.getElementById('adminClearAllCacheBtn');
+        if (adminClearAllCacheBtn && state.isPermanentAdmin) {
+          adminClearAllCacheBtn.addEventListener('click', async () => {
+            adminClearAllCacheBtn.disabled = true;
+            try {
+              const res = await lumenApi('trigger-global-cache-clear', {
+                deviceKey: getOrCreateDeviceKey(),
+                version: '1.2.8'
+              });
+              if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
+              await clearAppBrowserCachesNow('all');
+              showToast('Global cache clear broadcast sent! Sabhi user devices ke cache saaf ho rahe hain (offline songs safe).', 'success', 4800);
+            } catch (err) {
+              showToast(err && err.message ? err.message : 'Could not trigger global cache clear.', 'error');
+            } finally {
+              updateAdminCacheControlUI();
             }
           });
         }
@@ -11619,6 +11938,8 @@
                 lumenApi('check-access', { name: getVisitorName(), deviceKey: getOrCreateDeviceKey() })
                   .then((res) => {
                     if (res && res.preloadSignal) handleServerPreloadSignal(res.preloadSignal);
+                    if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
+                    if (res && res.qualitySignal) handleServerQualitySignal(res.qualitySignal);
                     if (res && res.allowed === false) clearLoungeSession('removed');
                   })
                   .catch(() => {});
@@ -12328,6 +12649,8 @@
         if (navigator.onLine && isCloudConfigured()) {
           lumenApi('verify').then((v) => {
             if (v && v.preloadSignal) handleServerPreloadSignal(v.preloadSignal);
+            if (v && v.cacheSignal) handleServerCacheSignal(v.cacheSignal);
+            if (v && v.qualitySignal) handleServerQualitySignal(v.qualitySignal);
             if (v && v.expiresAt) {
               try {
                 if (sessionStorage.getItem(LOUNGE_TOKEN_KEY)) sessionStorage.setItem(LOUNGE_EXP_KEY, String(v.expiresAt));
@@ -12578,6 +12901,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.7"></script>
+  <script src="./update-overlay.js?v=1.2.8"></script>
 </body>
 </html>
