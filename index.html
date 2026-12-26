@@ -15,23 +15,45 @@
   <link rel="prefetch" href="./player" as="document" />
   <link rel="prefetch" href="./vendor/tailwind.min.js" as="script" />
   <link rel="prefetch" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.11" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.12" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <script>
     (function () {
+      var tokenKey = 'lumen_lounge_token';
+      var expKey = 'lumen_lounge_exp';
+      var tok = null;
+      var exp = 0;
+      try {
+        tok = sessionStorage.getItem(tokenKey);
+        exp = Number(sessionStorage.getItem(expKey) || 0);
+      } catch (e) {}
+      if (!tok || !(exp > Date.now())) {
+        try {
+          tok = localStorage.getItem(tokenKey);
+          exp = Number(localStorage.getItem(expKey) || 0);
+        } catch (e) {}
+      }
+      var hasValidToken = Boolean(tok && tok.includes('.') && exp > Date.now());
+
       var isStandaloneApp = false;
       try {
         isStandaloneApp =
           (window.matchMedia && (
             window.matchMedia('(display-mode: standalone)').matches ||
             window.matchMedia('(display-mode: minimal-ui)').matches ||
+            window.matchMedia('(display-mode: fullscreen)').matches ||
             window.matchMedia('(display-mode: window-controls-overlay)').matches
           )) ||
           window.navigator.standalone === true ||
           (document.referrer && document.referrer.indexOf('android-app://') === 0);
+        if (isStandaloneApp) localStorage.setItem('lumen_app_installed_v1', '1');
       } catch (e) {}
+
+      var hasInstalledFlag = false;
+      try { hasInstalledFlag = localStorage.getItem('lumen_app_installed_v1') === '1'; } catch (e) {}
+
       var spHead = null;
       try { spHead = new URLSearchParams(window.location.search || ''); } catch (e) {}
       var sourceParam = spHead ? (spHead.get('source') || '') : '';
@@ -42,10 +64,21 @@
       var hrParam = spHead ? (spHead.get('_hr') || '') : '';
       var hasWebBypass = false;
       try {
-        if (webParam === '1') sessionStorage.setItem('lumen_web_bypass', '1');
+        if (webParam === '1' || sourceParam === 'pwa') sessionStorage.setItem('lumen_web_bypass', '1');
         hasWebBypass = sessionStorage.getItem('lumen_web_bypass') === '1';
       } catch (e) {}
-      if (!isStandaloneApp && (installParam === '1' || (sourceParam !== 'pwa' && webParam !== '1' && !hasWebBypass && !reasonParam && !updateParam && !hrParam))) {
+
+      // Logged-in users or installed app launches ALWAYS enter player directly — never stuck on /install
+      if (hasValidToken && installParam !== '1') {
+        document.documentElement.style.visibility = 'hidden';
+        window.location.replace('./player');
+        setTimeout(function () {
+          try { document.documentElement.style.visibility = ''; } catch (e) {}
+        }, 1200);
+        return;
+      }
+
+      if (!isStandaloneApp && !hasInstalledFlag && (installParam === '1' || (sourceParam !== 'pwa' && webParam !== '1' && !hasWebBypass && !reasonParam && !updateParam && !hrParam))) {
         window.location.replace('./install');
         return;
       }
@@ -62,20 +95,6 @@
           document.documentElement.classList.add('low-ram');
         }
       } catch (e) {}
-      var tokenKey = 'lumen_lounge_token';
-      var expKey = 'lumen_lounge_exp';
-      var tok = null;
-      var exp = 0;
-      try {
-        tok = sessionStorage.getItem(tokenKey);
-        exp = Number(sessionStorage.getItem(expKey) || 0);
-      } catch (e) {}
-      if (!tok || !(exp > Date.now())) {
-        try {
-          tok = localStorage.getItem(tokenKey);
-          exp = Number(localStorage.getItem(expKey) || 0);
-        } catch (e) {}
-      }
       var wantsInstall = false;
       try {
         var sp = new URLSearchParams(window.location.search || '');
@@ -86,7 +105,7 @@
           wantsInstall = true;
         }
       } catch (e) {}
-      if (tok && tok.includes('.') && exp > Date.now()) {
+      if (hasValidToken) {
         document.documentElement.style.visibility = 'hidden';
         window.location.replace(wantsInstall ? './player?install=1' : './player');
         setTimeout(function () {
@@ -2616,6 +2635,6 @@
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=1.2.11"></script>
+  <script src="./update-overlay.js?v=1.2.12"></script>
 </body>
 </html>

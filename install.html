@@ -38,17 +38,33 @@
         }
       });
 
-      // If opened inside the already-installed app icon, enter straight into the app without showing the install sheet
+      // If opened inside the already-installed app icon OR already installed/logged-in on this device, launch straight into the app
       try {
+        var spIns = new URLSearchParams(window.location.search || '');
+        var forcePreview = spIns.get('preview') === '1';
         var isStandalone =
           (window.matchMedia && (
             window.matchMedia('(display-mode: standalone)').matches ||
             window.matchMedia('(display-mode: minimal-ui)').matches ||
+            window.matchMedia('(display-mode: fullscreen)').matches ||
             window.matchMedia('(display-mode: window-controls-overlay)').matches
           )) ||
           window.navigator.standalone === true ||
           (document.referrer && document.referrer.indexOf('android-app://') === 0);
+        var hasInstalledFlag = false;
+        try { hasInstalledFlag = localStorage.getItem('lumen_app_installed_v1') === '1'; } catch (e) {}
+        var tokIns = null, expIns = 0;
+        try {
+          tokIns = sessionStorage.getItem('lumen_lounge_token') || localStorage.getItem('lumen_lounge_token');
+          expIns = Number(sessionStorage.getItem('lumen_lounge_exp') || localStorage.getItem('lumen_lounge_exp') || 0);
+        } catch (e) {}
+        var hasValidSess = Boolean(tokIns && tokIns.indexOf('.') !== -1 && expIns > Date.now());
         if (isStandalone) {
+          try { localStorage.setItem('lumen_app_installed_v1', '1'); } catch (e) {}
+          window.location.replace(hasValidSess ? './player' : './?source=pwa');
+        } else if (!forcePreview && hasValidSess) {
+          window.location.replace('./player');
+        } else if (!forcePreview && hasInstalledFlag) {
           window.location.replace('./?source=pwa');
         }
       } catch (e) {}
@@ -529,7 +545,7 @@
         </div>
         <div>
           <div class="brand-title lumen-gradient-text">LUMEN MUSIC PLAYER</div>
-          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.11</div>
+          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.12</div>
         </div>
       </div>
       <div class="top-right">
@@ -725,6 +741,7 @@
       var themeBtn = document.getElementById('themeToggleBtn');
 
       var appInstalledNow = false;
+      var autoLaunchTimer = null;
       var promptWaiters = [];
 
       function syncTheme() {
@@ -769,18 +786,38 @@
         markPromptReady(window.__lumenInstallPrompt);
       }
 
+      function launchInstalledApp() {
+        try {
+          localStorage.setItem('lumen_app_installed_v1', '1');
+          sessionStorage.setItem('lumen_web_bypass', '1');
+        } catch (e) {}
+        var goUrl = './?source=pwa';
+        try {
+          var t = sessionStorage.getItem('lumen_lounge_token') || localStorage.getItem('lumen_lounge_token');
+          var ex = Number(sessionStorage.getItem('lumen_lounge_exp') || localStorage.getItem('lumen_lounge_exp') || 0);
+          if (t && t.indexOf('.') !== -1 && ex > Date.now()) goUrl = './player';
+        } catch (e) {}
+        window.location.replace(goUrl);
+      }
+
       function markInstalledUI(justInstalled) {
         appInstalledNow = true;
         window.__lumenInstallPrompt = null;
+        try { localStorage.setItem('lumen_app_installed_v1', '1'); } catch (e) {}
         if (statusPill) {
           statusPill.classList.remove('is-ready');
           statusPill.classList.add('is-installed');
         }
-        if (statusText) statusText.textContent = 'Installed';
+        if (statusText) statusText.textContent = justInstalled ? 'Installed — Launching...' : 'Installed';
         if (btn) btn.classList.add('is-installed');
-        if (lbl) lbl.textContent = justInstalled ? 'App Installed! Open Lumen Music Player' : 'Open Lumen Music Player';
-        if (ctaSub) ctaSub.textContent = 'Lumen Music Player is installed on this device. Tap above to launch!';
+        if (lbl) lbl.textContent = justInstalled ? 'App Installed! Launching...' : 'Open Lumen Music Player';
+        if (ctaSub) ctaSub.textContent = justInstalled
+          ? 'Opening Lumen Music Player automatically...'
+          : 'Lumen Music Player is installed on this device. Tap above to launch!';
         if (guideBox) guideBox.classList.remove('is-open');
+        if (justInstalled && !autoLaunchTimer) {
+          autoLaunchTimer = setTimeout(launchInstalledApp, 750);
+        }
       }
 
       window.addEventListener('appinstalled', function () {
@@ -839,8 +876,7 @@
       if (btn) {
         btn.addEventListener('click', async function () {
           if (appInstalledNow) {
-            try { sessionStorage.setItem('lumen_web_bypass', '1'); } catch (e) {}
-            window.location.href = './?source=pwa';
+            launchInstalledApp();
             return;
           }
 
