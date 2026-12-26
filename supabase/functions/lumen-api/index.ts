@@ -37,6 +37,9 @@ function parseAllowedOrigins(raw: string): string[] {
 }
 
 const ALLOWED_ORIGINS = parseAllowedOrigins(ALLOWED_ORIGIN_RAW);
+if (!ALLOWED_ORIGINS.includes('https://lumen-music-player.pages.dev')) {
+  ALLOWED_ORIGINS.push('https://lumen-music-player.pages.dev');
+}
 if (!ALLOWED_ORIGINS.includes('https://lumen-wedding-music.pages.dev')) {
   ALLOWED_ORIGINS.push('https://lumen-wedding-music.pages.dev');
 }
