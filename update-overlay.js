@@ -1,8 +1,8 @@
-/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.1.7) */
+/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.1.8) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.1.7';
+  var APP_VERSION = '1.1.8';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -10,9 +10,9 @@
   var ACKED_VER_KEY = 'lumen_acked_version_v1';
   var SESSION_TOKEN_KEY = 'lumen_lounge_token';
   var SESSION_EXP_KEY = 'lumen_lounge_exp';
-  var MIN_SHOW_MS = 1000;
-  var MAX_WAIT_MS = 10000;
-  var COOLDOWN_MS = 12000;
+  var MIN_SHOW_MS = 900;
+  var MAX_WAIT_MS = 9500;
+  var COOLDOWN_MS = 4000;
 
   var isShowing = false;
   var isGateOpen = false;
@@ -139,16 +139,32 @@
       tasks.push(
         navigator.serviceWorker.getRegistrations().then(function (regs) {
           return Promise.all(regs.map(function (r) {
-            try { if (r.waiting) r.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
-            try { if (r.active) r.active.postMessage({ type: 'CLEAR_ALL_CACHES' }); } catch (e) {}
-            return r.update().catch(function () {});
+            return r.update().catch(function () {}).then(function () {
+              var sw = r.waiting || r.installing;
+              if (sw) {
+                try { sw.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+              }
+              if (r.active) {
+                try { r.active.postMessage({ type: 'PURGE_FOR_UPDATE' }); } catch (e) {}
+              }
+              if (r.waiting) {
+                return new Promise(function (resolve) {
+                  var done = false;
+                  var finish = function () { if (!done) { done = true; resolve(); } };
+                  try {
+                    navigator.serviceWorker.addEventListener('controllerchange', finish, { once: true });
+                  } catch (e) {}
+                  setTimeout(finish, 1400);
+                });
+              }
+            });
           }));
         }).catch(function () {})
       );
     }
     return Promise.race([
       Promise.all(tasks),
-      new Promise(function (resolve) { setTimeout(resolve, 2500); })
+      new Promise(function (resolve) { setTimeout(resolve, 3200); })
     ]);
   }
 
@@ -500,6 +516,7 @@
     }, waitMore);
   }
 
+  var initRetriedOnce = false;
   function runVersionCheck(manual) {
     if (versionCheckInFlight || isFinishing || window.__lumenLockingOut || !navigator.onLine) {
       return Promise.resolve({ updated: false, version: APP_VERSION });
@@ -511,7 +528,13 @@
     lastCheckAt = Date.now();
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var fetchTimer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 5000) : null;
-    return fetch('./version.json?t=' + Date.now(), ctrl ? { cache: 'no-store', signal: ctrl.signal } : { cache: 'no-store' })
+    var vUrl = './version.json?t=' + Date.now() + '&r=' + Math.random().toString(36).slice(2, 7);
+    var reqOpts = {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
+    };
+    if (ctrl) reqOpts.signal = ctrl.signal;
+    return fetch(vUrl, reqOpts)
       .then(function (r) {
         if (fetchTimer) clearTimeout(fetchTimer);
         return r && r.ok ? r.json() : null;
@@ -555,6 +578,10 @@
             return { updated: true, version: APP_VERSION };
           });
         }
+        if (!initRetriedOnce && navigator.onLine) {
+          initRetriedOnce = true;
+          setTimeout(function () { runVersionCheck(false); }, 1100);
+        }
         return { updated: false, version: APP_VERSION };
       })
       .finally(function () {
@@ -596,13 +623,13 @@
         document.visibilityState === 'visible' &&
         navigator.onLine &&
         !window.__lumenLockingOut &&
-        ((Date.now() - lastHiddenAt) > 1500 || (Date.now() - lastCheckAt) > 12000)
+        ((Date.now() - lastHiddenAt) > 1000 || (Date.now() - lastCheckAt) > 3500)
       ) {
         runVersionCheck(false);
       }
     });
     window.addEventListener('focus', function () {
-      if (navigator.onLine && !window.__lumenLockingOut && (Date.now() - lastCheckAt) > 15000) {
+      if (navigator.onLine && !window.__lumenLockingOut && (Date.now() - lastCheckAt) > 3500) {
         runVersionCheck(false);
       }
     });
@@ -610,7 +637,7 @@
       if (navigator.onLine && !document.hidden && !isShowing && !isGateOpen && !window.__lumenLockingOut) {
         runVersionCheck(false);
       }
-    }, 35000);
+    }, 15000);
 
     if (!('serviceWorker' in navigator)) return;
     var okProto = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -620,6 +647,13 @@
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (navigator.onLine && !isShowing && !isGateOpen && !window.__lumenLockingOut) {
           runVersionCheck(false);
+        }
+      });
+      navigator.serviceWorker.addEventListener('message', function (ev) {
+        if (ev && ev.data && ev.data.type === 'SW_ACTIVATED_NEW_VERSION') {
+          if (navigator.onLine && !isShowing && !isGateOpen && !window.__lumenLockingOut) {
+            runVersionCheck(false);
+          }
         }
       });
     } catch (e) {}

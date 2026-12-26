@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v1.1.7';
+const CACHE_NAME = 'lumen-music-shell-v1.1.8';
 const CRITICAL_ASSETS = [
   './',
   './player',
@@ -40,7 +40,7 @@ async function stripRedirect(resp) {
 }
 
 async function cacheFreshUrl(cache, url) {
-  const resp = await fetch(url, { cache: 'reload', redirect: 'follow' });
+  const resp = await fetch(url, { cache: 'no-store', redirect: 'follow' });
   const clean = await stripRedirect(resp);
   if (clean && clean.status === 200) {
     await cache.put(url, clean);
@@ -65,6 +65,12 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
     await self.clients.claim();
+    try {
+      const clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      clientsList.forEach((cl) => {
+        try { cl.postMessage({ type: 'SW_ACTIVATED_NEW_VERSION', cache: CACHE_NAME }); } catch {}
+      });
+    } catch {}
     caches.open(CACHE_NAME).then((cache) => {
       Promise.allSettled([...CRITICAL_ASSETS, ...STATIC_ASSETS].map((u) => cacheFreshUrl(cache, u))).catch(() => {});
     }).catch(() => {});
@@ -610,10 +616,16 @@ self.addEventListener('message', (event) => {
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).catch(() => {});
-  } else if (type === 'CLEAR_ALL_CACHES') {
-    caches.keys().then((keys) =>
-      Promise.all(keys.map((k) => caches.delete(k)))
-    ).catch(() => {});
+  } else if (type === 'CLEAR_ALL_CACHES' || type === 'PURGE_FOR_UPDATE') {
+    event.waitUntil((async () => {
+      try {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      } catch {}
+      if (event.ports && event.ports[0]) {
+        try { event.ports[0].postMessage({ ok: true, cache: CACHE_NAME }); } catch {}
+      }
+    })());
   } else if (type === 'AGENT_SET_AUTH') {
     if (event.data.auth) event.waitUntil(bgQPut('auth', event.data.auth));
   } else if (type === 'AGENT_CLEAR_AUTH') {
@@ -671,14 +683,48 @@ self.addEventListener('fetch', (event) => {
 
   const p = reqUrl.pathname;
   if (p.endsWith('/version.json')) return;
-  if (event.request.mode === 'navigate' && reqUrl.searchParams.has('_u')) return;
+  if (event.request.mode === 'navigate' && reqUrl.searchParams.has('_u')) {
+    event.waitUntil((async () => {
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        await Promise.allSettled([cacheFreshUrl(cache, './'), cacheFreshUrl(cache, './player'), cacheFreshUrl(cache, './update-overlay.js')]);
+      } catch {}
+    })());
+    return;
+  }
+
+  // Always prefer live network for update-overlay.js so devices immediately get the latest updater logic
+  if (p.endsWith('/update-overlay.js')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ac ? setTimeout(() => ac.abort(), 2500) : null;
+      try {
+        const netResp = await fetch(event.request.url, {
+          cache: 'no-store',
+          redirect: 'follow',
+          signal: ac ? ac.signal : undefined
+        });
+        if (netResp && netResp.status === 200) {
+          const clean = await stripRedirect(netResp);
+          cache.put(reqUrl.pathname, clean.clone()).catch(() => {});
+          return clean;
+        }
+      } catch {} finally {
+        if (timer) clearTimeout(timer);
+      }
+      const cachedUpd = await cache.match(reqUrl.pathname, { ignoreSearch: true })
+        || await cache.match(event.request, { ignoreSearch: true });
+      return cachedUpd ? await stripRedirect(cachedUpd) : fetch(event.request);
+    })());
+    return;
+  }
 
   const isFreshRequest = event.request.mode === 'navigate' ||
     p === '/' ||
     p === '/player' ||
     p.endsWith('/') ||
     p.endsWith('.html') ||
-    p.endsWith('/update-overlay.js') ||
     p.endsWith('.webmanifest');
 
   if (isFreshRequest) {
@@ -694,7 +740,7 @@ self.addEventListener('fetch', (event) => {
       const timer = ac ? setTimeout(() => ac.abort(), 7000) : null;
       try {
         const netResp = await fetch(event.request.url, {
-          cache: 'default',
+          cache: 'no-store',
           redirect: 'follow',
           signal: ac ? ac.signal : undefined
         });
