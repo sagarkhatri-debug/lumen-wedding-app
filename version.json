@@ -1,8 +1,13 @@
 {
-  "version": "1.1.9",
-  "minVersion": "1.1.9",
-  "updatedAt": "2026-12-26T10:55:00+05:00",
+  "version": "1.2.0",
+  "minVersion": "1.2.0",
+  "updatedAt": "2026-12-26T11:06:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.0",
+      "title": "Zero-Lag 60FPS Mode & Full App Toggle Beat Dance",
+      "note": "Removed outer lighting overlay for 0 lag, expanded beat-synced pinch-in/pinch-out animations across all app toggles & controls, and paused background particles on mobile."
+    },
     {
       "version": "1.1.9",
       "title": "Quick-Response DJ Lights, Admin-Only Upload Alerts & 3-Try Admin Guard",

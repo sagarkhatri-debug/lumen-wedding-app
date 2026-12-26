@@ -52,7 +52,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.1.9" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.0" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -881,62 +881,95 @@
       will-change: scale;
     }
 
-    /* Outer App Beat-Synced DJ Pinch-In / Pinch-Out Dance (Scoped isolated subtrees + GPU scale only) */
-    body.is-dj-dancing {
-      --dj-pinch-out: 1;
-      --dj-pinch-in: 1;
-      --dj-kick-scale: 1;
+    /* Beat-Synced DJ Pinch-In / Pinch-Out Toggles & Micro-UI Dance (100% GPU compositor `scale`, 0 layout/paint) */
+    body.is-dj-dancing:not(.is-scrolling) :where(
+      #defaultHeader button.rounded-full,
+      aside .sidebar-nav-btn,
+      aside #sidebarAddSongsBtn,
+      aside #sidebarShareHelperBtn,
+      aside #sidebarSongCount,
+      aside #sidebarFavCount,
+      aside #sidebarFxBadge,
+      aside #sidebarMashupBadge,
+      aside [data-open-dev-modal],
+      aside [data-open-playlist],
+      #mobilePillStrip .mobile-pill-btn,
+      nav[aria-label="Mobile navigation"] .mobile-bottom-btn,
+      nav[aria-label="Mobile navigation"] [data-open-dev-modal],
+      #miniPlayer button.rounded-full,
+      #miniPlayer #miniPlayerExpandArea .w-11,
+      #sidePanelArtClick,
+      #sidePanelFavBtn,
+      #expandedPlayer button.rounded-full,
+      #modalBox button.rounded-full,
+      #themePickerMenu .theme-opt-card,
+      #mainContent button.rounded-full,
+      #mainContent .surface-elevated.rounded-full,
+      #mainContent .surface-inset.rounded-full,
+      #mainContent .lumen-btn-primary,
+      #mainContent [data-fx-preset],
+      #mainContent .grid > .surface-card,
+      #mainContent .grid > .surface-elevated,
+      #mainContent section .grid.grid-cols-2 > img
+    ) {
+      transition: scale 36ms linear;
+      will-change: scale;
     }
-    body.is-dj-dancing:not(.is-scrolling) #defaultHeader button.rounded-full,
-    body.is-dj-dancing:not(.is-scrolling) .mobile-pill-btn,
-    body.is-dj-dancing:not(.is-scrolling) #sidebarAddSongsBtn,
-    body.is-dj-dancing:not(.is-scrolling) #sidebarShareHelperBtn,
-    body.is-dj-dancing:not(.is-scrolling) .nav-item-active,
-    body.is-dj-dancing:not(.is-scrolling) #sidebarSongCount,
-    body.is-dj-dancing:not(.is-scrolling) #sidebarFavCount,
-    body.is-dj-dancing:not(.is-scrolling) #sidebarFxBadge,
-    body.is-dj-dancing:not(.is-scrolling) #miniPlayBtn,
-    body.is-dj-dancing:not(.is-scrolling) #miniPlayerExpandArea .w-11,
-    body.is-dj-dancing:not(.is-scrolling) #sidePanelArtClick,
-    body.is-dj-dancing:not(.is-scrolling) #mainContent .grid > .surface-card,
-    body.is-dj-dancing:not(.is-scrolling) #mainContent .surface-elevated.rounded-full,
-    body.is-dj-dancing:not(.is-scrolling) #mainContent .surface-inset.rounded-full,
-    body.is-dj-dancing:not(.is-scrolling) #mainContent .lumen-btn-primary,
-    body.is-dj-dancing:not(.is-scrolling) #mainContent section .grid.grid-cols-2 > img {
-      transition: scale 48ms linear;
-    }
-    body.is-dj-dancing:not(.is-scrolling) #defaultHeader button.rounded-full:nth-child(odd),
-    body.is-dj-dancing:not(.is-scrolling) .mobile-pill-btn:nth-child(odd),
-    body.is-dj-dancing:not(.is-scrolling) #mainContent .grid > .surface-card:nth-child(odd),
-    body.is-dj-dancing:not(.is-scrolling) #mainContent section .grid.grid-cols-2 > img:nth-child(odd),
-    body.is-dj-dancing:not(.is-scrolling) #sidebarAddSongsBtn,
-    body.is-dj-dancing:not(.is-scrolling) .nav-item-active,
-    body.is-dj-dancing:not(.is-scrolling) #sidebarFxBadge,
-    body.is-dj-dancing:not(.is-scrolling) #mainContent .lumen-btn-primary {
+    body.is-dj-dancing:not(.is-scrolling) :where(
+      #defaultHeader button.rounded-full:nth-child(odd),
+      aside .sidebar-nav-btn:nth-child(odd),
+      #mobilePillStrip .mobile-pill-btn:nth-child(odd),
+      nav[aria-label="Mobile navigation"] .mobile-bottom-btn:nth-child(odd),
+      #miniPlayer button.rounded-full:nth-child(odd),
+      #expandedPlayer button.rounded-full:nth-child(odd),
+      #modalBox button.rounded-full:nth-child(odd),
+      #themePickerMenu .theme-opt-card:nth-child(odd),
+      #mainContent button.rounded-full:nth-child(odd),
+      #mainContent .grid > .surface-card:nth-child(odd),
+      #mainContent .grid > .surface-elevated:nth-child(odd),
+      #mainContent section .grid.grid-cols-2 > img:nth-child(odd),
+      aside #sidebarAddSongsBtn,
+      aside .nav-item-active,
+      aside #sidebarFxBadge,
+      aside #sidebarMashupBadge,
+      #mainContent .lumen-btn-primary
+    ) {
       scale: var(--dj-pinch-out, 1);
     }
-    body.is-dj-dancing:not(.is-scrolling) #defaultHeader button.rounded-full:nth-child(even),
-    body.is-dj-dancing:not(.is-scrolling) .mobile-pill-btn:nth-child(even),
-    body.is-dj-dancing:not(.is-scrolling) #mainContent .grid > .surface-card:nth-child(even),
-    body.is-dj-dancing:not(.is-scrolling) #mainContent section .grid.grid-cols-2 > img:nth-child(even),
-    body.is-dj-dancing:not(.is-scrolling) #sidebarShareHelperBtn,
-    body.is-dj-dancing:not(.is-scrolling) #sidebarSongCount,
-    body.is-dj-dancing:not(.is-scrolling) #sidebarFavCount,
-    body.is-dj-dancing:not(.is-scrolling) #mainContent .surface-elevated.rounded-full,
-    body.is-dj-dancing:not(.is-scrolling) #mainContent .surface-inset.rounded-full {
+    body.is-dj-dancing:not(.is-scrolling) :where(
+      #defaultHeader button.rounded-full:nth-child(even),
+      aside .sidebar-nav-btn:nth-child(even),
+      #mobilePillStrip .mobile-pill-btn:nth-child(even),
+      nav[aria-label="Mobile navigation"] .mobile-bottom-btn:nth-child(even),
+      #miniPlayer button.rounded-full:nth-child(even),
+      #expandedPlayer button.rounded-full:nth-child(even),
+      #modalBox button.rounded-full:nth-child(even),
+      #themePickerMenu .theme-opt-card:nth-child(even),
+      #mainContent button.rounded-full:nth-child(even),
+      #mainContent .grid > .surface-card:nth-child(even),
+      #mainContent .grid > .surface-elevated:nth-child(even),
+      #mainContent section .grid.grid-cols-2 > img:nth-child(even),
+      aside #sidebarShareHelperBtn,
+      aside #sidebarSongCount,
+      aside #sidebarFavCount,
+      #mainContent .surface-elevated.rounded-full,
+      #mainContent .surface-inset.rounded-full
+    ) {
       scale: var(--dj-pinch-in, 1);
     }
     body.is-dj-dancing:not(.is-scrolling) #miniPlayBtn,
+    body.is-dj-dancing:not(.is-scrolling) #expandedPlayBtn,
     body.is-dj-dancing:not(.is-scrolling) #miniPlayerExpandArea .w-11,
     body.is-dj-dancing:not(.is-scrolling) #profileCircleBtn,
-    body.is-dj-dancing:not(.is-scrolling) #djLightsToggleBtn {
+    body.is-dj-dancing:not(.is-scrolling) #fxPowerToggleBtn,
+    body.is-dj-dancing:not(.is-scrolling) #mashupStartBtn {
       scale: var(--dj-kick-scale, 1);
     }
     body.is-dj-dancing:not(.is-scrolling) #sidePanelArtClick {
-      scale: calc(1 + (var(--dj-kick-scale, 1) - 1) * 0.52);
+      scale: calc(1 + (var(--dj-kick-scale, 1) - 1) * 0.55);
     }
     body.is-dj-dancing button:active {
-      scale: 0.96 !important;
+      scale: 0.94 !important;
     }
     @media (prefers-reduced-motion: reduce) {
       body.is-dj-dancing * { scale: 1 !important; }
@@ -947,56 +980,12 @@
     html.low-ram .surface-card,
     html.low-ram .surface-elevated { box-shadow: none !important; }
 
-    /* Full-Screen 3D Concert Laser & Stage Spotlight Overlay (GPU-composited, pointer-events: none) */
-    .dj-stage-lights {
-      position: fixed;
-      inset: 0;
-      z-index: 36;
-      pointer-events: none;
-      overflow: hidden;
-      opacity: 0;
-      transition: opacity 0.12s ease-out;
-      --dj-bass: 0.40;
-      --dj-kick: 0;
-    }
-    .dj-stage-lights.is-active {
-      opacity: 1;
-    }
-    #djLaserCanvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: block;
-      mix-blend-mode: screen;
-      opacity: 0.76;
-    }
-    html:not(.dark) #djLaserCanvas {
-      mix-blend-mode: multiply;
-      opacity: 0.34;
-    }
-    .dj-edge-pulse {
-      position: absolute;
-      inset: 0;
-      box-shadow:
-        inset 0 0 calc(26px + var(--dj-bass) * 54px + var(--dj-kick) * 32px) var(--dj-glow-a, rgba(34, 211, 238, 0.34)),
-        inset 0 0 calc(16px + var(--dj-kick) * 34px) var(--dj-glow-b, rgba(244, 63, 94, 0.28));
-      opacity: calc(0.45 + var(--dj-bass) * 0.40 + var(--dj-kick) * 0.25);
-    }
-
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-      .dj-stage-lights { display: none !important; }
     }
   </style>
 </head>
 <body class="antialiased selection:bg-violet-500/30 selection:text-violet-200">
-
-  <!-- Full-Screen Beat-Reactive Concert Laser & DJ Light Overlay -->
-  <div id="djStageLightOverlay" class="dj-stage-lights" aria-hidden="true">
-    <canvas id="djLaserCanvas"></canvas>
-    <div class="dj-edge-pulse"></div>
-  </div>
 
   <!-- Splash Loading Screen -->
   <div id="splashScreen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#09090F]">
@@ -1192,11 +1181,6 @@
 
           <button id="syncCloudBtn" class="hidden w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-[var(--border-strong)] items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Sync Shared Songs" aria-label="Sync Shared Songs">
             <i data-lucide="refresh-cw" class="w-4 h-4 text-cyan-400"></i>
-          </button>
-
-          <button id="djLightsToggleBtn" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center gap-1.5 text-cyan-400 transition-all cursor-pointer shrink-0" title="Toggle Full-Screen DJ Lights" aria-label="Toggle DJ Lights">
-            <i id="djLightsIcon" data-lucide="sparkles" class="w-4 h-4 shrink-0"></i>
-            <span class="hidden md:inline text-xs font-semibold whitespace-nowrap">DJ Lights</span>
           </button>
 
           <button id="themeToggleBtn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">
@@ -1396,8 +1380,6 @@
     <!-- Ambient Blurred Artwork Backdrop -->
     <div id="expandedBackdrop" class="absolute inset-0 bg-cover bg-center scale-110 blur-[26px] md:blur-[48px] opacity-30 pointer-events-none transition-all duration-700"></div>
     <div class="expanded-scrim absolute inset-0 pointer-events-none"></div>
-    <!-- Concert DJ Stage Layer (Top Truss LEDs, Corner Spotlights & Dual Subwoofers) -->
-    <canvas id="expandedDjStageCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-[1]"></canvas>
 
     <!-- Scrollable Inner Stage -->
     <div id="expandedScroll" class="relative z-10 flex flex-col flex-1 min-h-0 overflow-y-auto center-slider">
@@ -3741,7 +3723,6 @@
         volume: 0.85,
         muted: false,
         visualizerEnabled: true,
-        djLightsEnabled: true,
         autoOfflineSave: true,
         autoCompressUploads: true,
         selfHeal: {
@@ -4102,27 +4083,6 @@
         return cachedAccents;
       }
 
-      const djGlowSpriteMap = new Map();
-      function getDjGlowSprite(col) {
-        const key = col.join(',');
-        let sp = djGlowSpriteMap.get(key);
-        if (sp) return sp;
-        sp = document.createElement('canvas');
-        sp.width = 64;
-        sp.height = 64;
-        const gctx = sp.getContext('2d');
-        if (gctx) {
-          const g = gctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-          g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},1)`);
-          g.addColorStop(0.42, `rgba(${col[0]},${col[1]},${col[2]},0.36)`);
-          g.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`);
-          gctx.fillStyle = g;
-          gctx.fillRect(0, 0, 64, 64);
-        }
-        djGlowSpriteMap.set(key, sp);
-        return sp;
-      }
-
       const peakCapsMain = [];
       function drawBarsOnCanvas(canvas, data, barCount) {
         if (!canvas) return;
@@ -4246,297 +4206,53 @@
         }
       }
 
-      function syncDjLightsBtnUI() {
-        const btn = document.getElementById('djLightsToggleBtn');
-        const ov = document.getElementById('djStageLightOverlay');
-        const isMashupLive = Boolean(typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused);
-        const isPlayingAny = Boolean(state.isPlaying || isMashupLive);
-        if (btn) {
-          btn.classList.toggle('text-cyan-400', Boolean(state.djLightsEnabled));
-          btn.classList.toggle('border-cyan-400/50', Boolean(state.djLightsEnabled && isPlayingAny));
-          btn.classList.toggle('text-slate-500', !state.djLightsEnabled);
-          btn.setAttribute('aria-pressed', String(Boolean(state.djLightsEnabled)));
-        }
-        if (ov && (!state.djLightsEnabled || !isPlayingAny)) {
-          ov.classList.remove('is-active');
-        }
-      }
-
       let djPrevBass = 0;
       let djAvgBass = 0.35;
       let djAvgHigh = 0.28;
       let djKickLevel = 0;
       let djPhase = 0;
-      let djSceneIdx = 0;
-      let djBeatStep = 0;
-      let djLastSceneSwitchMs = 0;
-      let djLastBeatStepMs = 0;
 
-      const DJ_BEATBOX_COLORS = [
-        [34, 211, 238],  // Electric Cyan
-        [244, 63, 182],  // Hot Magenta
-        [250, 204, 21],  // Solar Gold
-        [168, 85, 247],  // Royal Violet
-        [52, 211, 153],  // Neon Emerald
-        [251, 113, 133], // Crimson Rose
-        [59, 130, 246]   // Club Blue
-      ];
-
-      const DJ_CONCERT_PALETTES = [
-        { tl: [244, 63, 182], tr: [34, 211, 238], bl: [168, 85, 247], br: [250, 204, 21] },
-        { tl: [34, 211, 238], tr: [52, 211, 153], bl: [250, 204, 21], br: [244, 63, 182] },
-        { tl: [168, 85, 247], tr: [250, 204, 21], bl: [251, 113, 133], br: [59, 130, 246] },
-        { tl: [52, 211, 153], tr: [251, 113, 133], bl: [34, 211, 238], br: [168, 85, 247] },
-        { tl: [250, 204, 21], tr: [59, 130, 246], bl: [244, 63, 182], br: [52, 211, 153] }
-      ];
-
-      function drawDjLaserStage(canvas, djOverlay, tNow, bass, mid, high, kick) {
-        if (!canvas) return;
-        const isLowRam = document.documentElement.classList.contains('low-ram');
-        const isMobile = window.innerWidth < 1024;
-        const scale = (isLowRam || isMobile) ? 0.28 : 0.42;
-        const targetW = Math.max(240, Math.round(window.innerWidth * scale));
-        const targetH = Math.max(200, Math.round(window.innerHeight * scale));
-        if (canvas.width !== targetW || canvas.height !== targetH) {
-          canvas.width = targetW;
-          canvas.height = targetH;
-        }
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-
-        // Fast beat-driven step & palette rotation so multiple colors blink right on every hit
-        if ((kick > 0.24 && (tNow - djLastBeatStepMs) > 135) || (tNow - djLastBeatStepMs) > 340) {
-          djLastBeatStepMs = tNow;
-          djBeatStep = (djBeatStep + 1) % 64;
-        }
-        if ((kick > 0.36 && (tNow - djLastSceneSwitchMs) > 780) || (tNow - djLastSceneSwitchMs) > 2100) {
-          djLastSceneSwitchMs = tNow;
-          djSceneIdx = (djSceneIdx + 1) % DJ_CONCERT_PALETTES.length;
-        }
-
-        const pal = DJ_CONCERT_PALETTES[djSceneIdx];
-        const rgb = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
-        const cWash = DJ_BEATBOX_COLORS[(djBeatStep + djSceneIdx) % DJ_BEATBOX_COLORS.length];
-        const cAlt = DJ_BEATBOX_COLORS[(djBeatStep + djSceneIdx + 3) % DJ_BEATBOX_COLORS.length];
-
-        if (djOverlay) {
-          djOverlay.style.setProperty('--dj-glow-a', rgb(cWash, 0.36 + kick * 0.24));
-          djOverlay.style.setProperty('--dj-glow-b', rgb(cAlt, 0.32 + bass * 0.22));
-        }
-
-        const w = canvas.width;
-        const h = canvas.height;
-        ctx.clearRect(0, 0, w, h);
-        ctx.globalCompositeOperation = 'lighter';
-
-        // 1. Full-Screen Multi-Color Beat-Box Ambient Strobe Wash (zero extra radial gradients!)
-        const beatBlink = Math.pow(Math.max(0, Math.sin(djPhase * 3.2)), 2);
-        const fullWashAlpha = 0.025 + (kick * 0.085) + (bass * beatBlink * 0.055);
-        const bgWash = ctx.createLinearGradient(0, 0, w, h);
-        bgWash.addColorStop(0, rgb(cWash, fullWashAlpha));
-        bgWash.addColorStop(0.5, rgb(cAlt, fullWashAlpha * 0.72));
-        bgWash.addColorStop(1, rgb(pal.br, fullWashAlpha));
-        ctx.fillStyle = bgWash;
-        ctx.fillRect(0, 0, w, h);
-
-        // 2. Four Screen-Wide Pulsing Beat-Box Quadrant Blooms using pre-baked 64x64 sprites (60fps fast!)
-        const oddBlink = djBeatStep % 2 === 0 ? 1 : 0.42;
-        const evenBlink = djBeatStep % 2 === 1 ? 1 : 0.42;
-        const qR = Math.max(w, h) * 0.46;
-        const baseQa = 0.11 + bass * 0.17 + kick * 0.19;
-        [
-          { x: w * 0.12, y: h * 0.14, col: pal.tl, mul: oddBlink },
-          { x: w * 0.88, y: h * 0.14, col: pal.tr, mul: evenBlink },
-          { x: w * 0.12, y: h * 0.86, col: pal.bl, mul: evenBlink },
-          { x: w * 0.88, y: h * 0.86, col: pal.br, mul: oddBlink }
-        ].forEach((q) => {
-          ctx.globalAlpha = Math.min(0.65, baseQa * q.mul);
-          ctx.drawImage(getDjGlowSprite(q.col), q.x - qR, q.y - qR, qR * 2, qR * 2);
-        });
-
-        // 3. Full-Screen Perimeter Blinking Beat-Box Light Panels (sprite glows + fillRect)
-        const topCols = (isLowRam || isMobile) ? 6 : 10;
-        const sideRows = (isLowRam || isMobile) ? 5 : 8;
-        const drawBeatBoxPod = (px, py, pw, ph, col, intensity) => {
-          if (intensity < 0.08) return;
-          const glowR = Math.max(pw, ph) * (1.7 + bass * 0.9 + kick * 0.8);
-          ctx.globalAlpha = Math.min(0.75, intensity * 0.56);
-          ctx.drawImage(getDjGlowSprite(col), px + pw * 0.5 - glowR, py + ph * 0.5 - glowR, glowR * 2, glowR * 2);
-
-          ctx.globalAlpha = Math.min(0.90, intensity * 0.84);
-          ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
-          ctx.fillRect(px, py, pw, ph);
-        };
-
-        const podThick = Math.max(3, Math.round(Math.min(w, h) * 0.013));
-        const topGap = 6;
-        const topW = Math.max(10, (w - topGap * (topCols + 1)) / topCols);
-        for (let c = 0; c < topCols; c++) {
-          const phaseOn = ((c + djBeatStep) % 3 === 0) || (((c + djBeatStep) % 2 === 0) && kick > 0.28);
-          const inten = phaseOn ? (0.45 + bass * 0.35 + kick * 0.32) : (0.12 + mid * 0.14);
-          const colT = DJ_BEATBOX_COLORS[(c + djBeatStep + djSceneIdx) % DJ_BEATBOX_COLORS.length];
-          const colB = DJ_BEATBOX_COLORS[(topCols - c + djBeatStep + djSceneIdx + 2) % DJ_BEATBOX_COLORS.length];
-          const xPos = topGap + c * (topW + topGap);
-          drawBeatBoxPod(xPos, 3, topW, podThick, colT, inten);
-          drawBeatBoxPod(xPos, h - podThick - 3, topW, podThick, colB, inten * (0.9 + high * 0.2));
-        }
-
-        const sideGap = 8;
-        const sideH = Math.max(10, (h - sideGap * (sideRows + 1)) / sideRows);
-        for (let r = 0; r < sideRows; r++) {
-          const phaseOn = ((r + djBeatStep) % 2 === 0) || kick > 0.34;
-          const inten = phaseOn ? (0.42 + mid * 0.34 + kick * 0.30) : (0.10 + bass * 0.14);
-          const colL = DJ_BEATBOX_COLORS[(r * 2 + djBeatStep + djSceneIdx) % DJ_BEATBOX_COLORS.length];
-          const colR = DJ_BEATBOX_COLORS[(r * 2 + djBeatStep + djSceneIdx + 4) % DJ_BEATBOX_COLORS.length];
-          const yPos = sideGap + r * (sideH + sideGap);
-          drawBeatBoxPod(3, yPos, podThick, sideH, colL, inten);
-          drawBeatBoxPod(w - podThick - 3, yPos, podThick, sideH, colR, inten);
-        }
-
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = 'source-over';
-      }
-
-      const EXP_LED_COLORS = [[34, 211, 238], [52, 211, 153], [168, 85, 247], [250, 204, 21], [244, 63, 182]];
-      function drawExpandedDjStage(stageCanvas, artEqCanvas, data, bass, mid, high, kick, isPlaying) {
+      function drawExpandedArtEq(artEqCanvas, data, kick, isPlaying) {
+        if (!artEqCanvas) return;
         const { c1: cPurple, c2: cBlue, c3: cCyan } = getThemeAccents();
         const isLowRam = document.documentElement.classList.contains('low-ram');
         const isMobile = window.innerWidth < 1024;
+        const actx = artEqCanvas.getContext('2d');
+        if (!actx) return;
+        const cw = artEqCanvas.width;
+        const ch = artEqCanvas.height;
+        actx.clearRect(0, 0, cw, ch);
+        const pad = 28;
+        const boxW = cw - pad * 2;
+        const boxH = ch - pad * 2;
+        const perSide = (isLowRam || isMobile) ? 14 : 20;
+        const usableLen = boxW - 44;
+        const startOffset = pad + 22;
+        const barThickness = (isLowRam || isMobile) ? 5 : 4;
 
-        // A. 4-Sided Radial Equalizer Frame around #expandedArt (fast fillRect bars)
-        if (artEqCanvas) {
-          const actx = artEqCanvas.getContext('2d');
-          if (actx) {
-            const cw = artEqCanvas.width;
-            const ch = artEqCanvas.height;
-            actx.clearRect(0, 0, cw, ch);
-            const pad = 28;
-            const boxW = cw - pad * 2;
-            const boxH = ch - pad * 2;
-            const perSide = (isLowRam || isMobile) ? 14 : 20;
-            const usableLen = boxW - 44;
-            const startOffset = pad + 22;
-            const barThickness = (isLowRam || isMobile) ? 5 : 4;
+        const eqGrad = actx.createLinearGradient(0, 0, cw, ch);
+        eqGrad.addColorStop(0, cCyan);
+        eqGrad.addColorStop(0.28, cBlue);
+        eqGrad.addColorStop(0.55, cPurple);
+        eqGrad.addColorStop(0.78, '#EC4899');
+        eqGrad.addColorStop(1, '#FACC15');
+        actx.fillStyle = eqGrad;
 
-            const eqGrad = actx.createLinearGradient(0, 0, cw, ch);
-            eqGrad.addColorStop(0, cCyan);
-            eqGrad.addColorStop(0.28, cBlue);
-            eqGrad.addColorStop(0.55, cPurple);
-            eqGrad.addColorStop(0.78, '#EC4899');
-            eqGrad.addColorStop(1, '#FACC15');
-            actx.fillStyle = eqGrad;
+        for (let i = 0; i < perSide; i++) {
+          const symIdx = Math.abs(i - (perSide - 1) / 2) / ((perSide - 1) / 2);
+          const binIdx = Math.floor((1 - symIdx * 0.72) * (data ? data.length * 0.52 : 24));
+          let energy = isPlaying && data ? ((data[binIdx] || 0) / 255) : 0.10;
+          energy = Math.max(0.10, energy);
+          const len = Math.round(3 + energy * (pad - 5) * (0.82 + kick * 0.35));
+          const along = startOffset + (i / (perSide - 1)) * usableLen - barThickness * 0.5;
 
-            for (let i = 0; i < perSide; i++) {
-              const symIdx = Math.abs(i - (perSide - 1) / 2) / ((perSide - 1) / 2);
-              const binIdx = Math.floor((1 - symIdx * 0.72) * (data ? data.length * 0.52 : 24));
-              let energy = isPlaying && data ? ((data[binIdx] || 0) / 255) : 0.10;
-              energy = Math.max(0.10, energy);
-              const len = Math.round(3 + energy * (pad - 5) * (0.82 + kick * 0.35));
-              const along = startOffset + (i / (perSide - 1)) * usableLen - barThickness * 0.5;
-
-              actx.globalAlpha = isPlaying ? (0.58 + energy * 0.42) : 0.24;
-              actx.fillRect(along, pad - len, barThickness, len);
-              actx.fillRect(along, pad + boxH, barThickness, len);
-              actx.fillRect(pad - len, along, len, barThickness);
-              actx.fillRect(pad + boxW, along, len, barThickness);
-            }
-            actx.globalAlpha = 1;
-          }
+          actx.globalAlpha = isPlaying ? (0.58 + energy * 0.42) : 0.24;
+          actx.fillRect(along, pad - len, barThickness, len);
+          actx.fillRect(along, pad + boxH, barThickness, len);
+          actx.fillRect(pad - len, along, len, barThickness);
+          actx.fillRect(pad + boxW, along, len, barThickness);
         }
-
-        // B. Full #expandedPlayer Concert Stage Canvas (Top LED Truss + Twin Corner Beams + Dual Subwoofers)
-        if (!stageCanvas) return;
-        const rect = stageCanvas.getBoundingClientRect();
-        if (rect.width < 120 || rect.height < 120) return;
-        const scale = (isLowRam || isMobile) ? 0.38 : 0.54;
-        const sw = Math.max(200, Math.round(rect.width * scale));
-        const sh = Math.max(280, Math.round(rect.height * scale));
-        if (stageCanvas.width !== sw || stageCanvas.height !== sh) {
-          stageCanvas.width = sw;
-          stageCanvas.height = sh;
-        }
-        const sctx = stageCanvas.getContext('2d');
-        if (!sctx) return;
-        sctx.clearRect(0, 0, sw, sh);
-        if (!isPlaying) return;
-
-        sctx.globalCompositeOperation = 'lighter';
-
-        // 1. Twin Corner Stage Spotlight Cones
-        const beamSwing = Math.sin(djPhase * 0.85) * (sw * 0.06);
-        const beamAlpha = 0.07 + bass * 0.13 + kick * 0.11;
-        [
-          { ox: sw * 0.04, tx: sw * 0.36 + beamSwing, col: [34, 211, 238] },
-          { ox: sw * 0.96, tx: sw * 0.64 - beamSwing, col: [168, 85, 247] }
-        ].forEach((b) => {
-          const g = sctx.createLinearGradient(b.ox, 0, b.tx, sh * 0.58);
-          g.addColorStop(0, `rgba(${b.col[0]},${b.col[1]},${b.col[2]},${(beamAlpha * 1.15).toFixed(3)})`);
-          g.addColorStop(0.55, `rgba(${b.col[0]},${b.col[1]},${b.col[2]},${(beamAlpha * 0.36).toFixed(3)})`);
-          g.addColorStop(1, `rgba(${b.col[0]},${b.col[1]},${b.col[2]},0)`);
-          sctx.beginPath();
-          sctx.moveTo(b.ox - sw * 0.02, 0);
-          sctx.lineTo(b.ox + sw * 0.02, 0);
-          sctx.lineTo(b.tx + sw * 0.13, sh * 0.58);
-          sctx.lineTo(b.tx - sw * 0.13, sh * 0.58);
-          sctx.closePath();
-          sctx.fillStyle = g;
-          sctx.fill();
-        });
-
-        // 2. Top DJ LED Truss Blocks using pre-baked sprites
-        const ledCount = (isLowRam || isMobile) ? 8 : 12;
-        const ledY = Math.round(sh * 0.085);
-        for (let l = 0; l < ledCount; l++) {
-          const lx = sw * (0.08 + (l / (ledCount - 1)) * 0.84);
-          if (Math.abs(lx - sw * 0.5) < sw * 0.14) continue;
-          const active = Math.sin(djPhase * 3.8 + l * 1.35) > -0.15 || kick > 0.36;
-          const lc = EXP_LED_COLORS[l % EXP_LED_COLORS.length];
-          const la = active ? (0.34 + high * 0.35 + kick * 0.25) : 0.08;
-          const lr = 7 + bass * 6;
-          sctx.globalAlpha = Math.min(0.85, la);
-          sctx.drawImage(getDjGlowSprite(lc), lx - lr, ledY - lr, lr * 2, lr * 2);
-        }
-
-        // 3. Dual Flanking Bass Subwoofer Speakers
-        const isWideStage = sw >= 300;
-        const wooferXOffset = isWideStage ? sw * 0.095 : sw * 0.04;
-        const wooferR = (isWideStage ? Math.min(sw * 0.068, 32) : Math.min(sw * 0.055, 18)) * (1 + bass * 0.12 + kick * 0.14);
-        const wooferY = sh * 0.35;
-        const subGlowY = sh * 0.50;
-        const stageOpacity = isWideStage ? 0.85 : 0.45;
-
-        [
-          { cx: wooferXOffset, col: [244, 63, 182], ringCol: [34, 211, 238] },
-          { cx: sw - wooferXOffset, col: [168, 85, 247], ringCol: [250, 204, 21] }
-        ].forEach((sp) => {
-          sctx.globalAlpha = Math.min(0.85, (0.30 + bass * 0.30) * stageOpacity);
-          sctx.drawImage(getDjGlowSprite(sp.col), sp.cx - wooferR * 2.1, wooferY - wooferR * 2.1, wooferR * 4.2, wooferR * 4.2);
-          sctx.drawImage(getDjGlowSprite(sp.col), sp.cx - wooferR * 1.45, subGlowY - wooferR * 1.45, wooferR * 2.9, wooferR * 2.9);
-
-          sctx.globalAlpha = 1;
-          sctx.strokeStyle = `rgba(${sp.ringCol[0]},${sp.ringCol[1]},${sp.ringCol[2]},${((0.42 + kick * 0.35) * stageOpacity).toFixed(2)})`;
-          sctx.lineWidth = 2 + bass * 1.4;
-          sctx.beginPath();
-          sctx.arc(sp.cx, wooferY, wooferR, 0, Math.PI * 2);
-          sctx.stroke();
-
-          sctx.strokeStyle = `rgba(${sp.col[0]},${sp.col[1]},${sp.col[2]},${((0.55 + bass * 0.35) * stageOpacity).toFixed(2)})`;
-          sctx.lineWidth = 1.6;
-          sctx.beginPath();
-          sctx.arc(sp.cx, wooferY, wooferR * (0.56 + kick * 0.14), 0, Math.PI * 2);
-          sctx.stroke();
-
-          if (kick > 0.25) {
-            sctx.strokeStyle = `rgba(${sp.ringCol[0]},${sp.ringCol[1]},${sp.ringCol[2]},${(kick * 0.34 * stageOpacity).toFixed(2)})`;
-            sctx.lineWidth = 1.4;
-            sctx.beginPath();
-            sctx.arc(sp.cx, wooferY, wooferR * (1.18 + kick * 0.55), 0, Math.PI * 2);
-            sctx.stroke();
-          }
-        });
-
-        sctx.globalAlpha = 1;
-        sctx.globalCompositeOperation = 'source-over';
+        actx.globalAlpha = 1;
       }
 
       let lastVizRenderMs = 0;
@@ -4546,9 +4262,13 @@
         cachedDanceTargets = [
           document.getElementById('defaultHeader'),
           document.querySelector('aside'),
-          document.getElementById('miniPlayer'),
-          document.getElementById('sidePanelArtClick'),
+          document.querySelector('nav[aria-label="Mobile navigation"]'),
           document.getElementById('mobilePillStrip'),
+          document.getElementById('miniPlayer'),
+          document.getElementById('desktopRightPanel'),
+          document.getElementById('expandedPlayer'),
+          document.getElementById('modalBox'),
+          document.getElementById('themePickerMenu'),
           document.getElementById('mainContent')
         ].filter(Boolean);
         return cachedDanceTargets;
@@ -4563,11 +4283,7 @@
         const mainCanvas = document.getElementById('mainVisualizerCanvas');
         const sideCanvas = document.getElementById('sideVisualizerCanvas');
         const expandedEl = document.getElementById('expandedPlayer');
-        const expStageCanvas = document.getElementById('expandedDjStageCanvas');
         const expArtEqCanvas = document.getElementById('expandedArtEqCanvas');
-        const djOverlay = document.getElementById('djStageLightOverlay');
-        const djCanvas = document.getElementById('djLaserCanvas');
-        syncDjLightsBtnUI();
         const isLowRam = document.documentElement.classList.contains('low-ram');
         const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const danceTargets = getDanceTargets();
@@ -4578,13 +4294,12 @@
           const isMashupLive = Boolean(typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused);
           const isAnyAudioPlaying = Boolean(state.isPlaying || isMashupLive);
           const isScrolling = document.body.classList.contains('is-scrolling');
-          const wantLights = Boolean(isAnyAudioPlaying && state.djLightsEnabled && !document.hidden);
           const wantDance = Boolean(isAnyAudioPlaying && !document.hidden && !reduceMotion);
           const wantCanvas = Boolean(isAnyAudioPlaying && state.visualizerEnabled && !document.hidden && (mainVisible || sideVisible));
-          const shouldAnimate = Boolean(wantCanvas || wantLights || wantDance);
+          const shouldAnimate = Boolean(wantCanvas || wantDance);
 
-          // Adaptive frame pacing: quick 20ms (~50fps) when beat lights are live, 28ms on mobile idle, pause while scrolling
-          const minStepMs = lastVizRenderMs === 0 ? 0 : ((isLowRam || window.innerWidth < 1024) ? (wantLights ? 20 : 28) : 16);
+          // Adaptive frame pacing: snappy 20ms (~50fps) on phones for zero lag, 16ms on desktop; pauses while scrolling
+          const minStepMs = lastVizRenderMs === 0 ? 0 : ((isLowRam || window.innerWidth < 1024) ? 20 : 16);
           if (shouldAnimate && ((tNow - lastVizRenderMs) < minStepMs || isScrolling)) {
             vizRafId = requestAnimationFrame(tick);
             return;
@@ -4625,29 +4340,29 @@
             const highSnap = Math.max(0, high - djAvgHigh) * 3.8;
             djPrevBass = bass;
             djKickLevel = Math.min(1, Math.max(djKickLevel * 0.72, bassTransient, instantJump, highSnap));
-            djPhase += 0.024 + bass * 0.052 + djKickLevel * 0.042;
+            djPhase += 0.028 + bass * 0.056 + djKickLevel * 0.044;
           } else {
             djKickLevel = 0;
             djPrevBass = 0;
           }
 
-          // Outer App Beat-Reactive Pinch Dance: write ONLY to small containers (never document.body cascade!)
+          // Pure Beat-Reactive Pinch-In / Pinch-Out Toggles Dance across scoped UI containers (0 layout thrash)
           if (wantDance) {
-            const grooveWave = Math.sin(djPhase * 2.15);
-            const pOut = Math.min(1.042, Math.max(0.970, 1 + (grooveWave * (0.011 + bass * 0.014)) + djKickLevel * 0.022)).toFixed(4);
-            const pIn = Math.min(1.034, Math.max(0.966, 1 - (grooveWave * (0.011 + mid * 0.014)) - djKickLevel * 0.012)).toFixed(4);
-            const kScale = Math.min(1.048, 1 + djKickLevel * 0.032 + bass * 0.015).toFixed(4);
+            const grooveWave = Math.sin(djPhase * 2.25);
+            const pOut = Math.min(1.060, Math.max(0.955, 1 + (grooveWave * (0.017 + bass * 0.020)) + djKickLevel * 0.032)).toFixed(4);
+            const pIn = Math.min(1.045, Math.max(0.946, 1 - (grooveWave * (0.017 + mid * 0.020)) - djKickLevel * 0.018)).toFixed(4);
+            const kScale = Math.min(1.072, 1 + djKickLevel * 0.044 + bass * 0.022).toFixed(4);
             if (!document.body.classList.contains('is-dj-dancing')) document.body.classList.add('is-dj-dancing');
             for (let i = 0; i < danceTargets.length; i++) {
               const dt = danceTargets[i];
-              // Skip #mainContent cascade when user is viewing All Songs / long track lists so scroll never lags
-              if (dt.id === 'mainContent' && state.currentView === 'songs') continue;
+              // Skip heavy #mainContent cascade on long song list views so 500+ rows stay locked at 60fps
+              if (dt.id === 'mainContent' && (state.currentView === 'songs' || state.currentView === 'playlist-detail' || state.currentView === 'recent' || state.currentView === 'mostplayed' || state.currentView === 'favorites')) continue;
               dt.style.setProperty('--dj-pinch-out', pOut);
               dt.style.setProperty('--dj-pinch-in', pIn);
               dt.style.setProperty('--dj-kick-scale', kScale);
             }
             if (mainVisible && expandedEl) {
-              expandedEl.style.setProperty('--exp-art-scale', Math.min(1.052, 1 + djKickLevel * 0.033 + bass * 0.017).toFixed(4));
+              expandedEl.style.setProperty('--exp-art-scale', Math.min(1.055, 1 + djKickLevel * 0.035 + bass * 0.018).toFixed(4));
             }
           } else {
             if (document.body.classList.contains('is-dj-dancing')) {
@@ -4661,20 +4376,9 @@
             if (expandedEl) expandedEl.style.setProperty('--exp-art-scale', '1');
           }
 
-          if (djOverlay) {
-            if (wantLights && activeBins) {
-              djOverlay.style.setProperty('--dj-bass', bass.toFixed(3));
-              djOverlay.style.setProperty('--dj-kick', djKickLevel.toFixed(3));
-              djOverlay.classList.add('is-active');
-              drawDjLaserStage(djCanvas, djOverlay, tNow, bass, mid, high, djKickLevel);
-            } else {
-              djOverlay.classList.remove('is-active');
-            }
-          }
-
           if (mainVisible) {
             drawBarsOnCanvas(mainCanvas, activeBins, 42);
-            drawExpandedDjStage(expStageCanvas, expArtEqCanvas, activeBins, bass, mid, high, djKickLevel, Boolean(isAnyAudioPlaying && state.visualizerEnabled));
+            drawExpandedArtEq(expArtEqCanvas, activeBins, djKickLevel, Boolean(isAnyAudioPlaying && state.visualizerEnabled));
           }
           if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, 28);
 
@@ -4700,7 +4404,6 @@
           shuffle: state.shuffle,
           repeatMode: state.repeatMode,
           visualizerEnabled: state.visualizerEnabled,
-          djLightsEnabled: state.djLightsEnabled,
           autoOfflineSave: state.autoOfflineSave,
           autoOfflineDefaultV2: true,
           autoCompressUploads: state.autoCompressUploads,
@@ -4778,7 +4481,6 @@
           if (typeof prefs.shuffle === 'boolean') state.shuffle = prefs.shuffle;
           if (prefs.repeatMode) state.repeatMode = prefs.repeatMode;
           if (typeof prefs.visualizerEnabled === 'boolean') state.visualizerEnabled = prefs.visualizerEnabled;
-          if (typeof prefs.djLightsEnabled === 'boolean') state.djLightsEnabled = prefs.djLightsEnabled;
           if (prefs.autoOfflineDefaultV2 === true && typeof prefs.autoOfflineSave === 'boolean') {
             state.autoOfflineSave = prefs.autoOfflineSave;
           } else {
@@ -8795,10 +8497,6 @@
                 <button id="mashupShuffleBtn" type="button" class="px-3 py-1.5 rounded-full border font-semibold cursor-pointer transition-all ${mashupState.shuffleMix ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-400' : 'surface-elevated border-[var(--border-subtle)] text-slate-400'}">
                   Shuffle: ${mashupState.shuffleMix ? 'ON' : 'OFF'}
                 </button>
-                <button id="mashupDjLightsBtn" type="button" class="px-3 py-1.5 rounded-full border font-semibold cursor-pointer transition-all inline-flex items-center gap-1.5 ${state.djLightsEnabled ? 'bg-cyan-500/15 border-cyan-500/45 text-cyan-400' : 'surface-elevated border-[var(--border-subtle)] text-slate-400'}">
-                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                  <span>DJ Lights: ${state.djLightsEnabled ? 'ON' : 'OFF'}</span>
-                </button>
               </div>
             </div>
 
@@ -8845,14 +8543,6 @@
         bindMashupSongRowToggles();
 
         document.getElementById('mashupStartBtn')?.addEventListener('click', startMashup);
-        document.getElementById('mashupDjLightsBtn')?.addEventListener('click', () => {
-          state.djLightsEnabled = !state.djLightsEnabled;
-          savePreferences();
-          startVisualizerLoop();
-          renderMashupView(main);
-          if (window.lucide) lucide.createIcons({ nodes: [main] });
-          showToast(state.djLightsEnabled ? 'Full-Screen DJ Lights ON!' : 'Full-Screen DJ Lights OFF', state.djLightsEnabled ? 'success' : 'info', 1800);
-        });
         document.getElementById('mashupPauseBtn')?.addEventListener('click', pauseResumeMashup);
         document.getElementById('mashupMixNextBtn')?.addEventListener('click', () => triggerMashupCrossfade());
         document.getElementById('mashupStopBtn')?.addEventListener('click', () => stopMashup(false));
@@ -8922,16 +8612,6 @@
                 >
                   <i data-lucide="power" class="w-3.5 h-3.5"></i>
                   <span>${fx.enabled ? 'FX ON' : 'FX OFF'}</span>
-                </button>
-                <button
-                  id="fxDjLightsBtn"
-                  type="button"
-                  role="switch"
-                  aria-checked="${state.djLightsEnabled ? 'true' : 'false'}"
-                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-bold cursor-pointer transition-all ${state.djLightsEnabled ? 'border-violet-500/50 bg-violet-500/15 text-violet-300' : 'surface-elevated border-[var(--border-subtle)] text-slate-400'}"
-                >
-                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                  <span>DJ Lights: ${state.djLightsEnabled ? 'ON' : 'OFF'}</span>
                 </button>
                 <button
                   id="fxPitchLockBtn"
@@ -9075,18 +8755,6 @@
             renderDjFxView(main);
             if (window.lucide) lucide.createIcons({ nodes: [main] });
             showToast(`DJ & Bass FX ${state.fx.enabled ? 'enabled' : 'bypassed (clean original)'}`, 'info', 2000);
-          });
-        }
-
-        const fxDjLightsBtn = document.getElementById('fxDjLightsBtn');
-        if (fxDjLightsBtn) {
-          fxDjLightsBtn.addEventListener('click', () => {
-            state.djLightsEnabled = !state.djLightsEnabled;
-            savePreferences();
-            startVisualizerLoop();
-            renderDjFxView(main);
-            if (window.lucide) lucide.createIcons({ nodes: [main] });
-            showToast(state.djLightsEnabled ? 'Full-Screen DJ Lights ON!' : 'Full-Screen DJ Lights OFF', state.djLightsEnabled ? 'success' : 'info', 1800);
           });
         }
 
@@ -9793,14 +9461,6 @@
               <button id="settingsVizBtn" class="px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${state.visualizerEnabled ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border border-cyan-500/40' : 'surface-card text-slate-400'}">${state.visualizerEnabled ? 'Enabled' : 'Disabled'}</button>
             </div>
 
-            <div class="flex items-center justify-between p-3.5 rounded-2xl surface-elevated">
-              <div>
-                <div class="text-sm font-semibold">Full-Screen DJ Stage Lights</div>
-                <div class="text-xs text-slate-400">Beat-reactive ambient beams across screen</div>
-              </div>
-              <button id="settingsDjLightsBtn" class="px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${state.djLightsEnabled ? 'bg-violet-500/20 text-violet-600 dark:text-violet-300 border border-violet-500/40' : 'surface-card text-slate-400'}">${state.djLightsEnabled ? 'Enabled' : 'Disabled'}</button>
-            </div>
-
             <div class="p-4 rounded-2xl surface-elevated space-y-2.5">
               <div class="flex items-center justify-between">
                 <div class="text-sm font-semibold">Shared Cloud Music</div>
@@ -9911,7 +9571,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.1.9 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.0 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -10101,12 +9761,6 @@
           startVisualizerLoop();
           openSettingsModal();
         });
-        document.getElementById('settingsDjLightsBtn')?.addEventListener('click', () => {
-          state.djLightsEnabled = !state.djLightsEnabled;
-          savePreferences();
-          startVisualizerLoop();
-          openSettingsModal();
-        });
 
         const settingsCopyAppLinkBtn = document.getElementById('settingsCopyAppLinkBtn');
         if (settingsCopyAppLinkBtn) {
@@ -10147,7 +9801,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.1.9_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.0_' + Date.now().toString(36));
             }
           });
         }
@@ -10706,12 +10360,6 @@
         document.getElementById('miniQueueBtn').addEventListener('click', openQueueModal);
 
         // Top Bar & Sidebar Controls
-        document.getElementById('djLightsToggleBtn')?.addEventListener('click', () => {
-          state.djLightsEnabled = !state.djLightsEnabled;
-          savePreferences();
-          startVisualizerLoop();
-          showToast(state.djLightsEnabled ? 'Full-Screen DJ Lights ON!' : 'Full-Screen DJ Lights OFF', state.djLightsEnabled ? 'success' : 'info', 1800);
-        });
         document.getElementById('themeToggleBtn').addEventListener('click', (e) => {
           e.stopPropagation();
           toggleThemePicker(e.currentTarget);
@@ -11497,13 +11145,14 @@
       var ctx = canvas.getContext('2d');
       if (!ctx) return;
       var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      var isLowSpec = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+      var isLowSpec = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || window.innerWidth < 1024;
+      if (isLowSpec || reduceMotion) { canvas.style.display = 'none'; return; }
       var w = 0, h = 0, dpr = 1;
       var particles = [];
       var pointer = { x: -9999, y: -9999, tx: -9999, ty: -9999, active: false, lastMove: 0 };
       var rafId = null;
       var lastFrameTime = 0;
-      var minInterval = 16;
+      var minInterval = 24;
 
       function isOverlayOpen() {
         var ids = ['expandedPlayer', 'devProfileModal', 'devPhotoLightbox'];
@@ -11513,9 +11162,8 @@
         }
         return false;
       }
-      var djEl = document.getElementById('djStageLightOverlay');
       function shouldThrottleBgCanvas() {
-        return document.body.classList.contains('is-scrolling') || (djEl && djEl.classList.contains('is-active'));
+        return document.body.classList.contains('is-scrolling') || document.body.classList.contains('is-dj-dancing');
       }
 
       function colorAt(nx, ny, isDark) {
@@ -11664,6 +11312,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.1.9"></script>
+  <script src="./update-overlay.js?v=1.2.0"></script>
 </body>
 </html>
