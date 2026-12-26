@@ -1,8 +1,8 @@
-/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.1.6) */
+/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.1.7) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.1.6';
+  var APP_VERSION = '1.1.7';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';

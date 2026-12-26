@@ -1,8 +1,13 @@
 {
-  "version": "1.1.6",
-  "minVersion": "1.1.6",
-  "updatedAt": "2026-12-26T10:33:00+05:00",
+  "version": "1.1.7",
+  "minVersion": "1.1.7",
+  "updatedAt": "2026-12-26T10:36:00+05:00",
   "changelog": [
+    {
+      "version": "1.1.7",
+      "title": "Fixed Now Playing Button Tap & Back Key Navigation",
+      "note": "Fixed expanded player accidentally closing when tapping Play/Pause or Mute buttons; closes only on Back button, hardware/Escape back key, or tapping outside."
+    },
     {
       "version": "1.1.6",
       "title": "Full-Screen Multi-Color Beat-Box Blinking DJ Lights",

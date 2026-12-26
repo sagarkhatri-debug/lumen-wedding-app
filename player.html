@@ -50,7 +50,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.1.6" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.1.7" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -9898,7 +9898,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.1.6 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.1.7 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -10134,7 +10134,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.1.6_' + Date.now().toString(36));
+              location.replace('./player?_u=1.1.7_' + Date.now().toString(36));
             }
           });
         }
@@ -10606,12 +10606,19 @@
         });
 
         // Expand / Collapse Now Playing
+        let expandedHistoryPushed = false;
         const openExpanded = () => {
           const el = document.getElementById('expandedPlayer');
           el.classList.remove('hidden');
           el.classList.add('flex');
           el.classList.toggle('xl:right-[320px]', state.rightPanelOpen);
           el.classList.toggle('xl:right-0', !state.rightPanelOpen);
+          if (!expandedHistoryPushed) {
+            try {
+              history.pushState({ ...(history.state || {}), lumenExpanded: true }, '');
+              expandedHistoryPushed = true;
+            } catch {}
+          }
           const sc = document.getElementById('expandedScroll');
           if (sc) sc.scrollTop = 0;
           const cur = audioEl.currentTime || 0;
@@ -10626,22 +10633,43 @@
           document.getElementById('expandedDuration').textContent = formatTime(dur);
           startVisualizerLoop();
         };
-        const closeExpanded = () => {
+        const closeExpanded = (fromPopState = false) => {
           const el = document.getElementById('expandedPlayer');
-          el.classList.add('hidden');
-          el.classList.remove('flex');
+          const wasOpen = el && !el.classList.contains('hidden');
+          if (el) {
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+          }
+          if (fromPopState) {
+            expandedHistoryPushed = false;
+          } else if (wasOpen && expandedHistoryPushed) {
+            expandedHistoryPushed = false;
+            try {
+              if (history.state && history.state.lumenExpanded) history.back();
+            } catch {}
+          }
           startVisualizerLoop();
         };
         document.getElementById('miniPlayerExpandArea').addEventListener('click', openExpanded);
         document.getElementById('sidePanelArtClick').addEventListener('click', openExpanded);
-        document.getElementById('closeExpandedBtn').addEventListener('click', closeExpanded);
-        // Click/tap anywhere outside the expanded player (sidebars, backdrop, empty area) closes it cleanly
+        document.getElementById('closeExpandedBtn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeExpanded(false);
+        });
+        window.addEventListener('popstate', () => {
+          const el = document.getElementById('expandedPlayer');
+          if (el && !el.classList.contains('hidden')) {
+            closeExpanded(true);
+          } else {
+            expandedHistoryPushed = false;
+          }
+        });
+        // Close ONLY when clicking outside #expandedPlayer (never when clicking buttons/icons inside it, even if Lucide swaps the SVG DOM node)
         document.addEventListener('click', (e) => {
           const el = document.getElementById('expandedPlayer');
           if (!el || el.classList.contains('hidden')) return;
-          if (el.contains(e.target)) {
-            // Also allow tapping directly on empty scroll backdrop background to close
-            if (e.target.id === 'expandedScroll') closeExpanded();
+          const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+          if (path.includes(el) || el.contains(e.target) || !e.target || !e.target.isConnected) {
             return;
           }
           if (
@@ -10651,9 +10679,10 @@
             e.target.closest('#devProfileModal') ||
             e.target.closest('#devPhotoLightbox') ||
             e.target.closest('#contextMenu') ||
-            e.target.closest('#toastContainer')
+            e.target.closest('#toastContainer') ||
+            e.target.closest('#themePickerMenu')
           ) return;
-          closeExpanded();
+          closeExpanded(false);
         });
 
         // Expanded player extras
@@ -11615,6 +11644,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.1.6"></script>
+  <script src="./update-overlay.js?v=1.1.7"></script>
 </body>
 </html>
