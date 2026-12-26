@@ -1,8 +1,13 @@
 {
-  "version": "1.1.5",
-  "minVersion": "1.1.5",
-  "updatedAt": "2026-12-26T10:15:00+05:00",
+  "version": "1.1.6",
+  "minVersion": "1.1.6",
+  "updatedAt": "2026-12-26T10:33:00+05:00",
   "changelog": [
+    {
+      "version": "1.1.6",
+      "title": "Full-Screen Multi-Color Beat-Box Blinking DJ Lights",
+      "note": "Replaced outer sparkles with beat-synced full-screen color-shifting ambient strobe washes and perimeter blinking multi-color DJ beat-box light panels."
+    },
     {
       "version": "1.1.5",
       "title": "Concert DJ Now Playing Stage & Outer App Beat Dance",
