@@ -109,7 +109,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.5" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.6" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -1996,12 +1996,21 @@
         bucket: 'lumen-songs'
       };
       let db = null;
+      let lastIdbWriteErrorName = '';
       let isSyncingCloud = false;
       let isMigratingLocal = false;
       let isCachingOffline = false;
       let isManualCachingOffline = false;
       let isSwDownloading = false;
       let lastSwBgActivityAt = 0;
+      let lastDlBeatAt = 0;
+      let lastDlErrorCode = '';
+      let preferDirectPageUntil = 0;
+      let adaptiveDlConcurrency = 0; // 0 = auto (low-ram: 2, mid/high: 3), drops to 1 on issues
+      let quotaBlockedUntil = 0;
+      let bootInitialSyncDone = false;
+      const failedTrackCooldowns = new Map(); // trackId -> { count, nextTryAt, reason }
+      const activeDownloadAborts = new Set();
       const syncChannel = (typeof BroadcastChannel !== 'undefined')
         ? new BroadcastChannel('lumen_music_sync')
         : null;
@@ -2702,18 +2711,25 @@
               showToast('Shared library is already up to date.', 'info');
             }
           }
-          // When Auto Offline Save toggle is ON, let Background Auto-Push Agent handle offline caching seamlessly
-          if (state.autoOfflineSave) {
-            pushDeviceAutoDownloads(false).catch(() => {});
+          // Reset auth cooldowns after fresh signed URLs arrive from server
+          if (lastDlErrorCode === 'auth_expired') {
+            lastDlErrorCode = '';
+            failedTrackCooldowns.clear();
           }
+          syncAgentAuthToSw();
         } catch (error) {
           console.error('Shared library sync failed.', error);
           if (showFeedback) {
             showToast('Could not sync shared songs. Check connection & cloud settings.', 'error');
           }
         } finally {
+          bootInitialSyncDone = true;
           isSyncingCloud = false;
           if (syncIcon) syncIcon.classList.remove('animate-spin');
+          // Release sync lock BEFORE triggering auto-offline downloads so self-heal/interval guards never clash
+          if (state.autoOfflineSave && navigator.onLine && db && !isCachingOffline) {
+            setTimeout(() => { pushDeviceAutoDownloads(false).catch(() => {}); }, 80);
+          }
         }
       }
 
@@ -3018,23 +3034,134 @@
         });
       }
 
-      async function hydrateSavedOfflineTracksFromIdb() {
+      async function hydrateSavedOfflineTracksFromIdb(pruneGhosts = true) {
         try {
-          const keys = await dbGetAllKeys('userTracks');
-          if (!Array.isArray(keys) || keys.length === 0) return 0;
+          if (!db) await openDB();
+          if (!db) return { addedCount: 0, healedGhosts: 0 };
+          const savedMeta = await dbScanUserTrackMetadata();
+          const validIds = new Set();
+          const corruptIds = [];
+          for (const rec of savedMeta) {
+            if (!rec || !rec.id) continue;
+            if (rec.hasAudioBlob && (rec.size || 0) >= 256) {
+              validIds.add(rec.id);
+            } else if (rec.cloudPath && !rec.hasAudioBlob) {
+              corruptIds.push(rec.id);
+            }
+          }
           let addedCount = 0;
-          for (const key of keys) {
-            const id = String(key || '');
-            if (id && !state.offlineTrackIds.has(id)) {
+          let healedGhosts = 0;
+          for (const id of validIds) {
+            if (!state.offlineTrackIds.has(id)) {
               state.offlineTrackIds.add(id);
               addedCount++;
               updateTrackOfflineBadgeUI(id);
             }
           }
-          return addedCount;
+          if (pruneGhosts) {
+            for (const id of Array.from(state.offlineTrackIds)) {
+              if (!validIds.has(id)) {
+                state.offlineTrackIds.delete(id);
+                healedGhosts++;
+              }
+            }
+            for (const cid of corruptIds) {
+              await dbDelete('userTracks', cid);
+              healedGhosts++;
+            }
+          }
+          if (addedCount > 0 || healedGhosts > 0) {
+            scheduleMetadataCacheSave();
+          }
+          return { addedCount, healedGhosts };
         } catch {
-          return 0;
+          return { addedCount: 0, healedGhosts: 0 };
         }
+      }
+
+      async function querySwBgStatus(timeoutMs = 1600) {
+        if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller || typeof MessageChannel === 'undefined') {
+          return null;
+        }
+        return await new Promise((resolve) => {
+          let done = false;
+          const finish = (val) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            resolve(val);
+          };
+          const timer = setTimeout(() => finish(null), timeoutMs);
+          try {
+            const ch = new MessageChannel();
+            ch.port1.onmessage = (ev) => finish(ev.data || null);
+            navigator.serviceWorker.controller.postMessage({ type: 'GET_BG_STATUS' }, [ch.port2]);
+          } catch {
+            finish(null);
+          }
+        });
+      }
+
+      async function forceResetSwAgent(timeoutMs = 1200) {
+        if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return false;
+        return await new Promise((resolve) => {
+          let done = false;
+          const finish = (v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } };
+          const t = setTimeout(() => finish(false), timeoutMs);
+          try {
+            if (typeof MessageChannel !== 'undefined') {
+              const ch = new MessageChannel();
+              ch.port1.onmessage = () => finish(true);
+              navigator.serviceWorker.controller.postMessage({ type: 'FORCE_RESET_AGENT' }, [ch.port2]);
+            } else {
+              navigator.serviceWorker.controller.postMessage({ type: 'FORCE_RESET_AGENT' });
+              finish(true);
+            }
+          } catch {
+            finish(false);
+          }
+        });
+      }
+
+      async function forceBreakStalledDownloads(reason = 'Recovered stalled download engine automatically') {
+        activeDownloadAborts.forEach((ac) => { try { ac.abort(); } catch {} });
+        activeDownloadAborts.clear();
+        isCachingOffline = false;
+        isSwDownloading = false;
+        isManualCachingOffline = false;
+        lastSwBgActivityAt = 0;
+        lastDlBeatAt = 0;
+        preferDirectPageUntil = Date.now() + 180000;
+        adaptiveDlConcurrency = 1; // Drop to 1x Safe Mode temporarily after stall
+        releaseBgAgentLock();
+        removeOfflineDownloadBanner();
+        await closeBgDownloadNotification();
+        await forceResetSwAgent(1000).catch(() => {});
+        state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
+        state.selfHeal.lastAction = reason;
+        state.selfHeal.pushEngine = 'Safe Mode (1x Direct)';
+        updateSelectionHeader();
+        updateAdminSelfHealCardUI();
+      }
+
+      async function selfHealDownloadWatchdog() {
+        if (!isCachingOffline && !isSwDownloading) return false;
+        const latestBeat = Math.max(lastDlBeatAt || 0, lastSwBgActivityAt || 0);
+        const ageMs = latestBeat > 0 ? (Date.now() - latestBeat) : 999999;
+        if (ageMs <= 28000) return false;
+        // If SW claims it is actively downloading, confirm SW beat with a 1.5s ping before resetting
+        if (isSwDownloading) {
+          const swStat = await querySwBgStatus(1500);
+          if (swStat && swStat.running && swStat.lastBeatAt && (Date.now() - Number(swStat.lastBeatAt)) <= 28000) {
+            lastSwBgActivityAt = Number(swStat.lastBeatAt);
+            return false;
+          }
+        }
+        await forceBreakStalledDownloads('Auto-healed stalled offline download lock');
+        if (navigator.onLine && state.autoOfflineSave) {
+          setTimeout(() => { pushDeviceAutoDownloads(false).catch(() => {}); }, 350);
+        }
+        return true;
       }
 
       // Listen for Service Worker Background Auto-Push Agent updates (Single Unified Notification Ownership)
@@ -3048,12 +3175,15 @@
           if (d.type === 'BG_DL_PROGRESS') {
             isCachingOffline = true;
             isSwDownloading = true;
-            lastSwBgActivityAt = Date.now();
+            lastSwBgActivityAt = Number(d.lastBeatAt) || Date.now();
+            lastDlBeatAt = lastSwBgActivityAt;
             state.selfHeal.pushEngine = 'SW Auto-Push';
             acquireBgAgentLock();
             if (d.trackId) {
               state.offlineTrackIds.add(d.trackId);
+              failedTrackCooldowns.delete(d.trackId);
               updateTrackOfflineBadgeUI(d.trackId);
+              scheduleMetadataCacheSave();
             }
             if (isManualCachingOffline) {
               updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '', true, 'SW Auto-Push');
@@ -3065,57 +3195,104 @@
             isSwDownloading = false;
             isManualCachingOffline = false;
             lastSwBgActivityAt = 0;
+            lastDlErrorCode = 'auth_expired';
             releaseBgAgentLock();
             removeOfflineDownloadBanner();
-            await hydrateSavedOfflineTracksFromIdb();
+            await hydrateSavedOfflineTracksFromIdb(true);
             state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
-            state.selfHeal.lastAction = 'Refreshed expired background download URLs';
+            state.selfHeal.lastAction = 'Refreshing expired background download links';
+            preferDirectPageUntil = Date.now() + 180000;
             updateSelectionHeader();
             renderCurrentView();
             if (navigator.onLine && state.autoOfflineSave) {
-              const ids = Array.isArray(d.trackIds) && d.trackIds.length > 0 ? d.trackIds : null;
-              setTimeout(() => { saveCloudTracksOffline(null, true, ids).catch(() => {}); }, 500);
+              syncSharedLibrary(false).catch(() => {});
             }
           } else if (d.type === 'BG_DL_STATUS') {
             if (d.meta && Number.isFinite(d.meta.pushCount)) {
               state.selfHeal.pushCount = Number(d.meta.pushCount);
             }
             if (d.running) {
+              const beatAge = d.lastBeatAt ? (Date.now() - Number(d.lastBeatAt)) : 0;
+              if (beatAge > 28000) {
+                await forceBreakStalledDownloads('Reset frozen SW download worker');
+                if (state.autoOfflineSave && navigator.onLine) {
+                  setTimeout(() => { pushDeviceAutoDownloads(false); }, 400);
+                }
+                return;
+              }
               isSwDownloading = true;
               state.selfHeal.autoPushActive = true;
               state.selfHeal.pushEngine = 'SW Auto-Push';
-              if (d.lastBeatAt) lastSwBgActivityAt = Number(d.lastBeatAt);
+              if (d.lastBeatAt) {
+                lastSwBgActivityAt = Number(d.lastBeatAt);
+                lastDlBeatAt = lastSwBgActivityAt;
+              }
               updateAdminSelfHealCardUI();
               return;
             }
-            // OS (e.g., Samsung Android 15+ Auto RAM Clean) stopped the SW mid-batch; unstick lock & auto-push
+            // OS (e.g., Samsung Android 15+ Auto RAM Clean) stopped SW mid-batch; unstick lock & switch cleanly to Direct Engine
             if (isSwDownloading || isCachingOffline) {
               isCachingOffline = false;
               isSwDownloading = false;
               isManualCachingOffline = false;
               lastSwBgActivityAt = 0;
+              lastDlBeatAt = 0;
               releaseBgAgentLock();
               removeOfflineDownloadBanner();
-              await hydrateSavedOfflineTracksFromIdb();
+              await hydrateSavedOfflineTracksFromIdb(true);
               state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
-              state.selfHeal.lastAction = 'Auto-pushed offline downloads after Android sleep';
+              state.selfHeal.lastAction = 'Recovered background queue & resuming directly';
+              preferDirectPageUntil = Date.now() + 180000;
               updateSelectionHeader();
               renderCurrentView();
               updateAdminSelfHealCardUI();
               if (state.autoOfflineSave && navigator.onLine) {
-                setTimeout(() => { pushDeviceAutoDownloads(false); }, 600);
+                setTimeout(() => { pushDeviceAutoDownloads(false); }, 400);
               }
             }
           } else if (d.type === 'BG_DL_DONE') {
             isCachingOffline = false;
             isSwDownloading = false;
+            const wasManual = isManualCachingOffline;
             isManualCachingOffline = false;
             lastSwBgActivityAt = 0;
+            lastDlBeatAt = 0;
             releaseBgAgentLock();
             removeOfflineDownloadBanner();
-            await hydrateSavedOfflineTracksFromIdb();
+            await hydrateSavedOfflineTracksFromIdb(true);
+            if (Array.isArray(d.savedIds)) {
+              d.savedIds.forEach((id) => {
+                state.offlineTrackIds.add(id);
+                failedTrackCooldowns.delete(id);
+              });
+            }
+            if (Array.isArray(d.failedIds) && d.failedIds.length > 0) {
+              const nowMs = Date.now();
+              d.failedIds.forEach((id) => {
+                const prev = failedTrackCooldowns.get(id) || { count: 0 };
+                const cnt = prev.count + 1;
+                failedTrackCooldowns.set(id, { count: cnt, nextTryAt: nowMs + Math.min(60000, 12000 * cnt), reason: d.errorCode || 'sw_fail' });
+              });
+            }
+            if (d.errorCode) {
+              lastDlErrorCode = d.errorCode;
+              state.selfHeal.lastErrorCode = d.errorCode;
+              if (d.errorCode === 'quota_full') {
+                quotaBlockedUntil = Date.now() + 300000;
+                state.selfHeal.quotaBlocked = true;
+                state.selfHeal.lastAction = 'Device storage full — free space needed';
+              } else if (d.failed > 0 && d.saved === 0) {
+                // SW failed all tracks in chunk -> fail over immediately to Page Direct Engine!
+                preferDirectPageUntil = Date.now() + 180000;
+                adaptiveDlConcurrency = 1;
+                state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
+                state.selfHeal.lastAction = `Auto-switching to Direct Engine (SW error: ${d.errorCode})`;
+              }
+            }
             if (d.saved > 0) {
-              if (isManualCachingOffline) {
+              quotaBlockedUntil = 0;
+              state.selfHeal.quotaBlocked = false;
+              if (wasManual) {
                 showToast(`Saved ${d.saved} song${d.saved === 1 ? '' : 's'} offline! Works without internet now.`, 'success');
               }
               if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -3123,8 +3300,8 @@
             updateSelectionHeader();
             renderCurrentView();
             updateAdminSelfHealCardUI();
-            if ((d.remainingCount > 0 || d.failed > 0) && state.autoOfflineSave && navigator.onLine) {
-              setTimeout(() => { pushDeviceAutoDownloads(false); }, 4500);
+            if (d.errorCode !== 'quota_full' && (d.remainingCount > 0 || d.failed > 0) && state.autoOfflineSave && navigator.onLine && !document.hidden) {
+              setTimeout(() => { pushDeviceAutoDownloads(false); }, 1200);
             }
           } else if (d.type === 'AGENT_FORCE_PUSH') {
             pushDeviceAutoDownloads(true);
@@ -3132,19 +3309,21 @@
         });
       }
 
-      async function prepareBgPayload(targets) {
+      async function prepareBgPayload(targets, maxItems = 12, allowLazySign = false) {
+        const subset = (Array.isArray(targets) ? targets : []).slice(0, maxItems);
         const payload = [];
         let next = 0;
-        const workerCount = Math.min(8, Math.max(1, targets.length));
+        const workerCount = Math.min(4, Math.max(1, subset.length));
         const workers = Array.from({ length: workerCount }, async () => {
-          while (next < targets.length) {
-            const tr = targets[next++];
+          while (next < subset.length) {
+            const tr = subset[next++];
             if (!tr) continue;
             try {
-              const url = tr.signedUrl && tr.signedUrlExpiresAt > (Date.now() + 300000)
-                ? tr.signedUrl
-                : await getPlayableCloudUrl(tr, false);
-              if (!url) continue;
+              let url = tr.signedUrl && tr.signedUrlExpiresAt > (Date.now() + 180000) ? tr.signedUrl : null;
+              if (!url && allowLazySign) {
+                url = await getPlayableCloudUrl(tr, false);
+              }
+              if (!url && !tr.cloudPath) continue;
               payload.push({
                 id: tr.id,
                 title: tr.title,
@@ -3154,15 +3333,15 @@
                 duration: tr.duration || 0,
                 size: Number(tr.size) || 2 * 1024 * 1024,
                 mimeType: tr.mimeType || 'audio/mpeg',
-                cover: tr.cover || '',
+                cover: '', // Strip SVG data strings to keep SW IPC + IndexedDB ultra-light
                 addedAt: tr.addedAt || Date.now(),
                 uploadedBy: tr.uploadedBy || '',
                 uploadSource: tr.uploadSource || '',
                 cloudPath: tr.cloudPath,
                 metadataPath: tr.metadataPath || null,
                 storageProvider: tr.storageProvider || 'supabase',
-                signedUrl: url,
-                signedUrlAt: Date.now()
+                signedUrl: url || '',
+                signedUrlAt: url ? Date.now() : 0
               });
             } catch {}
           }
@@ -3177,15 +3356,31 @@
         syncAgentAuthToSw();
         const payload = Array.isArray(preparedPayload) && preparedPayload.length > 0
           ? preparedPayload
-          : await prepareBgPayload(targets);
+          : await prepareBgPayload(targets, 12, true);
         if (payload.length === 0) return false;
         isSwDownloading = true;
         lastSwBgActivityAt = Date.now();
+        lastDlBeatAt = Date.now();
         state.selfHeal.pushEngine = 'SW Auto-Push';
         acquireBgAgentLock();
         registerBgPushSchedules();
         navigator.serviceWorker.controller.postMessage({ type: 'START_BG_DOWNLOAD', tracks: payload, trigger: 'client-push' });
         return true;
+      }
+
+      function getPendingOfflineTargets(scopedTracks = null, ignoreCooldown = false) {
+        const list = Array.isArray(scopedTracks) ? scopedTracks : state.tracks;
+        const nowMs = Date.now();
+        return list
+          .filter((t) => {
+            if (!t || t.sourceType !== 'cloud' || !t.cloudPath || isTrackSavedOffline(t.id)) return false;
+            if (!ignoreCooldown) {
+              const cd = failedTrackCooldowns.get(t.id);
+              if (cd && cd.nextTryAt > nowMs) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => (Number(a.size) || 2 * 1024 * 1024) - (Number(b.size) || 2 * 1024 * 1024));
       }
 
       async function pushDeviceAutoDownloads(force = false) {
@@ -3198,18 +3393,48 @@
             state.selfHeal.autoPushActive = false;
             return;
           }
+          if (!force && quotaBlockedUntil > Date.now()) {
+            state.selfHeal.quotaBlocked = true;
+            state.selfHeal.pushEngine = 'Storage Full';
+            updateAdminSelfHealCardUI();
+            return;
+          }
+          if (force) {
+            quotaBlockedUntil = 0;
+            state.selfHeal.quotaBlocked = false;
+            failedTrackCooldowns.clear();
+          }
+
+          await selfHealDownloadWatchdog();
           syncAgentAuthToSw();
           await registerBgPushSchedules();
-          const newlyHydrated = await hydrateSavedOfflineTracksFromIdb();
-          if (newlyHydrated > 0) {
+          const { addedCount, healedGhosts } = await hydrateSavedOfflineTracksFromIdb(true);
+          if (healedGhosts > 0) {
+            state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + healedGhosts;
+            state.selfHeal.lastAction = `Repaired ${healedGhosts} incomplete offline record${healedGhosts === 1 ? '' : 's'}`;
+          }
+          if (addedCount > 0 || healedGhosts > 0) {
             updateSelectionHeader();
             renderCurrentView();
           }
-          const missing = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id));
+
+          const allMissing = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id));
           state.selfHeal.autoPushActive = true;
           state.selfHeal.lastPushAt = Date.now();
-          if (missing.length === 0) {
+          if (allMissing.length === 0) {
             state.selfHeal.pushEngine = 'Monitoring (All Saved)';
+            updateAdminSelfHealCardUI();
+            return;
+          }
+
+          // Wait briefly on boot until initial IDB scan + cloud sync finishes (prevents redundant sign-read storm)
+          if (!force && !bootInitialSyncDone) {
+            return;
+          }
+
+          const readyMissing = getPendingOfflineTargets(null, force);
+          if (readyMissing.length === 0) {
+            state.selfHeal.pushEngine = 'Cooldown Retry Wait';
             updateAdminSelfHealCardUI();
             return;
           }
@@ -3217,15 +3442,12 @@
           state.selfHeal.pushCount = (Number(state.selfHeal.pushCount) || 0) + 1;
           if (!isCachingOffline || force) {
             if (force) {
+              activeDownloadAborts.forEach((ac) => { try { ac.abort(); } catch {} });
+              activeDownloadAborts.clear();
               isCachingOffline = false;
               isSwDownloading = false;
             }
-            const res = await saveCloudTracksOffline(null, !force, null);
-            updateAdminSelfHealCardUI();
-            if (res && res.delegatedToSw) return;
-          }
-          if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-            navigator.serviceWorker.controller.postMessage({ type: force ? 'AGENT_PUSH_NOW' : 'RESUME_BG_DOWNLOAD' });
+            await saveCloudTracksOffline(null, !force, null);
           }
           updateAdminSelfHealCardUI();
         } catch {}
@@ -3259,14 +3481,18 @@
         let autoPushStateHtml = '';
         if (!navigator.onLine) {
           autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>Offline (Paused)</span>`;
+        } else if (sh.quotaBlocked) {
+          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/45 text-amber-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Storage Full</span>`;
         } else if (!state.autoOfflineSave) {
           autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Stopped (Toggle Off)</span>`;
         } else if (pushingLive) {
-          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>Running &bull; Auto-Pushing</span>`;
+          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>Running &bull; Auto-Saving</span>`;
         } else {
-          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Running &bull; Auto-Watch</span>`;
+          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Running &bull; Auto-Heal ON</span>`;
         }
-        const pushEng = isSwDownloading ? 'SW Auto-Push' : (sh.pushEngine || (missingOffline === 0 ? 'All Saved' : 'SW Auto-Push'));
+        const pushEng = sh.quotaBlocked
+          ? 'Storage Full'
+          : (isSwDownloading ? 'SW Auto-Push' : (isCachingOffline ? (adaptiveDlConcurrency === 1 ? 'Safe Mode (1x)' : 'Page Direct') : (sh.pushEngine || (missingOffline === 0 ? 'All Saved' : 'Page Direct'))));
 
         return `
           <div class="flex items-center justify-between gap-2">
@@ -3278,7 +3504,7 @@
             ${badgeHtml}
           </div>
           <div class="px-3 py-2 rounded-xl surface-inset flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span class="font-semibold text-slate-300">Background Auto-Push Agent</span>
+            <span class="font-semibold text-slate-300">Auto Offline &amp; Heal Agent</span>
             ${autoPushStateHtml}
           </div>
           <div class="grid grid-cols-2 gap-1.5 text-[10.5px]">
@@ -3290,7 +3516,7 @@
             </div>
             <div class="px-2.5 py-1.5 rounded-xl surface-inset flex items-center justify-between">
               <span class="text-slate-400">Engine</span>
-              <span class="text-cyan-600 dark:text-cyan-300 font-semibold truncate max-w-[95px]">${escapeHtml(pushEng)}</span>
+              <span class="text-cyan-600 dark:text-cyan-300 font-semibold truncate max-w-[100px]">${escapeHtml(pushEng)}</span>
             </div>
             <div class="px-2.5 py-1.5 rounded-xl surface-inset flex items-center justify-between">
               <span class="text-slate-400">Auto-Pushes</span>
@@ -3307,77 +3533,116 @@
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] text-slate-400">
             <span id="adminSelfHealMsg" class="truncate flex-1 min-w-0">${escapeHtml(sh.lastAction || 'Monitoring active')} &bull; ${lastAtLabel}</span>
-            <button id="runSelfHealNowBtn" type="button" class="px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-[10.5px] font-semibold cursor-pointer transition-all shrink-0">${sh.running ? 'Checking...' : 'Run Check'}</button>
+            <button id="runSelfHealNowBtn" type="button" class="px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-[10.5px] font-semibold cursor-pointer transition-all shrink-0">${sh.running ? 'Checking...' : 'Run Check & Heal'}</button>
           </div>
         `;
       }
 
-        function updateAdminSelfHealCardUI() {
-          const card = document.getElementById('adminSelfHealCard');
-          if (!card || !state.isPermanentAdmin) return;
-          card.innerHTML = renderAdminSelfHealCardContent();
-          if (window.lucide) lucide.createIcons({ nodes: [card] });
-          const btn = document.getElementById('runSelfHealNowBtn');
-          if (btn) {
-            btn.addEventListener('click', async () => {
-              btn.disabled = true;
-              await runSelfHealCycle(true);
-              updateAdminSelfHealCardUI();
-            });
-          }
+      function updateAdminSelfHealCardUI() {
+        const card = document.getElementById('adminSelfHealCard');
+        if (!card || !state.isPermanentAdmin) return;
+        card.innerHTML = renderAdminSelfHealCardContent();
+        if (window.lucide) lucide.createIcons({ nodes: [card] });
+        const btn = document.getElementById('runSelfHealNowBtn');
+        if (btn) {
+          btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            await runSelfHealCycle(true);
+            updateAdminSelfHealCardUI();
+          });
         }
+      }
 
       async function runSelfHealCycle(manual = false) {
         if (state.selfHeal.running) return;
         state.selfHeal.running = true;
-        if (manual) updateAdminSelfHealCardUI();
+        if (manual) {
+          quotaBlockedUntil = 0;
+          state.selfHeal.quotaBlocked = false;
+          failedTrackCooldowns.clear();
+          updateAdminSelfHealCardUI();
+        }
         let fixedThisPass = 0;
         try {
-          // 1. Re-hydrate any tracks SW saved in background while screen was off
-          const newlyHydrated = await hydrateSavedOfflineTracksFromIdb();
-          if (newlyHydrated > 0) {
-            fixedThisPass++;
-            state.selfHeal.lastAction = `Synced ${newlyHydrated} background-saved song${newlyHydrated === 1 ? '' : 's'}`;
+          // 1. Authoritative IDB scan & ghost/incomplete record repair
+          const { addedCount, healedGhosts } = await hydrateSavedOfflineTracksFromIdb(true);
+          if (addedCount > 0 || healedGhosts > 0) {
+            fixedThisPass += Math.max(1, healedGhosts);
+            state.selfHeal.lastAction = healedGhosts > 0
+              ? `Repaired ${healedGhosts} corrupt/ghost offline entry`
+              : `Synced ${addedCount} background-saved song${addedCount === 1 ? '' : 's'}`;
             updateSelectionHeader();
             renderCurrentView();
           }
 
-          // 2. Detect & unstick dead SW background download flags (Samsung / Android 15+ RAM Clean recovery)
-          if (isSwDownloading || (isCachingOffline && lastSwBgActivityAt && (Date.now() - lastSwBgActivityAt) > 20000)) {
+          // 2. Recover hung downloads or dead Service Worker worker (await actual SW reply with 1.5s timeout!)
+          if (await selfHealDownloadWatchdog()) {
+            fixedThisPass++;
+          } else if (isSwDownloading) {
+            const swStat = await querySwBgStatus(1500);
+            if (!swStat || !swStat.running || (swStat.lastBeatAt && (Date.now() - Number(swStat.lastBeatAt)) > 28000)) {
+              await forceBreakStalledDownloads('SW worker stopped — auto-switched to Direct Engine');
+              fixedThisPass++;
+            }
+          }
+
+          // 3. Auto-heal expired auth / signed URL errors
+          if (navigator.onLine && isCloudConfigured() && lastDlErrorCode === 'auth_expired' && !isSyncingCloud) {
+            lastDlErrorCode = '';
+            failedTrackCooldowns.clear();
+            syncAgentAuthToSw();
+            await syncSharedLibrary(false).catch(() => {});
+            fixedThisPass++;
+            state.selfHeal.lastAction = 'Refreshed expired cloud download links automatically';
+          }
+
+          // 4. Heal storage quota pressure cleanly if flagged (purge non-essential SW preload caches, never songs)
+          if (quotaBlockedUntil > 0 && navigator.storage && navigator.storage.estimate) {
             try {
-              if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-                navigator.serviceWorker.controller.postMessage({ type: 'GET_BG_STATUS' });
-              } else {
-                isCachingOffline = false;
-                isSwDownloading = false;
-                isManualCachingOffline = false;
-                lastSwBgActivityAt = 0;
-                removeOfflineDownloadBanner();
+              const est = await navigator.storage.estimate();
+              const freeApprox = (est.quota || 0) - (est.usage || 0);
+              if (freeApprox > 45 * 1024 * 1024) {
+                quotaBlockedUntil = 0;
+                state.selfHeal.quotaBlocked = false;
                 fixedThisPass++;
-                state.selfHeal.lastAction = 'Reset stalled offline download lock';
+                state.selfHeal.lastAction = 'Device storage space cleared — resuming offline save';
               }
             } catch {}
           }
 
-          // 3. Auto-heal incomplete Auto Offline Save when online
-          if (navigator.onLine && isCloudConfigured() && state.autoOfflineSave && !isCachingOffline && !isSyncingCloud) {
-            const missing = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id));
-            if (missing.length > 0) {
+          // 5. Auto-resume pending offline saves when online
+          if (navigator.onLine && isCloudConfigured() && state.autoOfflineSave && !isCachingOffline && !isSyncingCloud && quotaBlockedUntil <= Date.now()) {
+            const readyMissing = getPendingOfflineTargets(null, manual);
+            if (readyMissing.length > 0) {
               fixedThisPass++;
-              state.selfHeal.lastAction = `Resuming ${missing.length} pending offline song${missing.length === 1 ? '' : 's'}`;
-              saveCloudTracksOffline(null, true).catch(() => {});
+              state.selfHeal.lastAction = `Auto-healing ${readyMissing.length} pending offline song${readyMissing.length === 1 ? '' : 's'}`;
+              pushDeviceAutoDownloads(manual).catch(() => {});
+            } else if (failedTrackCooldowns.size > 0 && manual) {
+              failedTrackCooldowns.clear();
+              pushDeviceAutoDownloads(true).catch(() => {});
             }
           }
 
-          // 4. Retry any failed local device -> cloud uploads when online
-          if (navigator.onLine && isCloudConfigured() && !isUploadingBatch && !isMigratingLocal) {
-            const localOnly = state.tracks.filter(t => t.sourceType === 'local');
-            if (localOnly.length > 0) {
-              uploadExistingLocalTracksToCloud(true).catch(() => {});
+          // 6. Keep SW auth & registration healthy + retry pending local->cloud uploads
+          if (navigator.onLine && isCloudConfigured()) {
+            syncAgentAuthToSw();
+            try {
+              const reg = await getSwRegForNotify();
+              if (reg && !reg.active && typeof reg.update === 'function') {
+                await reg.update().catch(() => {});
+                fixedThisPass++;
+                state.selfHeal.lastAction = 'Re-activated background Service Worker';
+              }
+            } catch {}
+            if (!isUploadingBatch && !isMigratingLocal) {
+              const localOnly = state.tracks.filter(t => t.sourceType === 'local');
+              if (localOnly.length > 0) {
+                uploadExistingLocalTracksToCloud(true).catch(() => {});
+              }
             }
           }
 
-          // 5. Heartbeat backend health agent + check global preload broadcast signal
+          // 7. Heartbeat backend health agent + check global preload broadcast signal
           if (navigator.onLine && isCloudConfigured()) {
             try {
               const health = await lumenApi('agent-health', { deviceKey: getOrCreateDeviceKey() });
@@ -3405,10 +3670,10 @@
           if (manual) {
             showToast(
               state.selfHeal.online
-                ? `Self-Heal Agent Online! ${fixedThisPass > 0 ? `Fixed ${fixedThisPass} issue(s).` : 'All systems healthy.'}`
+                ? `Self-Heal Agent Online! ${fixedThisPass > 0 ? `Auto-fixed ${fixedThisPass} issue(s).` : 'All systems healthy.'}`
                 : 'Self-Heal Agent: Offline mode active (songs play locally).',
               state.selfHeal.online ? 'success' : 'info',
-              3000
+              3200
             );
           }
         } finally {
@@ -3417,7 +3682,113 @@
         }
       }
 
+      async function fetchAudioBlobResilient(track, bypassCache = false) {
+        let lastErr = null;
+        let forceSign = false;
+        let noStore = Boolean(bypassCache);
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          if (ac) activeDownloadAborts.add(ac);
+          let stallCode = '';
+          let stallTimer = null;
+          let hardTimer = null;
+          const resetStall = (ms) => {
+            if (!ac) return;
+            if (stallTimer) clearTimeout(stallTimer);
+            stallTimer = setTimeout(() => {
+              stallCode = 'timeout';
+              try { ac.abort(); } catch {}
+            }, ms);
+          };
+          if (ac) {
+            resetStall(30000);
+            hardTimer = setTimeout(() => {
+              stallCode = 'timeout';
+              try { ac.abort(); } catch {}
+            }, 180000);
+          }
+          try {
+            let signedUrl = await getPlayableCloudUrl(track, forceSign);
+            forceSign = false;
+            if (!signedUrl) {
+              const e = new Error('Missing signed URL');
+              e.errorCode = 'auth_expired';
+              throw e;
+            }
+            const resp = await fetch(signedUrl, {
+              cache: noStore ? 'no-store' : 'default',
+              redirect: 'follow',
+              signal: ac ? ac.signal : undefined
+            });
+            if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+              forceSign = true;
+              noStore = true;
+              lastErr = new Error(`HTTP ${resp.status}`);
+              lastErr.errorCode = 'auth_expired';
+              continue;
+            }
+            // Reject partial 206 byte ranges cleanly and re-fetch complete 200 payload
+            if (resp.status !== 200) {
+              noStore = true;
+              const e = new Error(`HTTP ${resp.status}`);
+              e.errorCode = resp.status === 206 ? 'partial_206' : `http_${resp.status}`;
+              throw e;
+            }
+            resetStall(35000);
+            lastDlBeatAt = Date.now();
+            const expectedLen = Number(resp.headers && resp.headers.get('content-length') || 0);
+            const cType = (resp.headers && resp.headers.get('content-type')) || track.mimeType || 'audio/mpeg';
+            let candidate = null;
+            if (resp.body && typeof resp.body.getReader === 'function') {
+              const reader = resp.body.getReader();
+              const chunks = [];
+              let totalRead = 0;
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (value && value.byteLength > 0) {
+                  chunks.push(value);
+                  totalRead += value.byteLength;
+                  resetStall(35000);
+                  lastDlBeatAt = Date.now();
+                }
+              }
+              if (expectedLen > 0 && totalRead < expectedLen * 0.96) {
+                const e = new Error('Truncated stream');
+                e.errorCode = 'truncated';
+                throw e;
+              }
+              candidate = new Blob(chunks, { type: cType });
+            } else {
+              candidate = await resp.blob();
+            }
+            if (!candidate || candidate.size < 256) {
+              const e = new Error('Empty audio payload');
+              e.errorCode = 'empty_blob';
+              throw e;
+            }
+            return candidate;
+          } catch (fetchErr) {
+            if (stallCode === 'timeout' || (fetchErr && fetchErr.name === 'AbortError')) {
+              lastErr = new Error('Connection stalled');
+              lastErr.errorCode = 'timeout';
+            } else {
+              lastErr = fetchErr;
+              if (!lastErr.errorCode) lastErr.errorCode = 'network';
+            }
+            noStore = true;
+            if (attempt < 3) await new Promise(r => setTimeout(r, 650 * (attempt + 1)));
+          } finally {
+            if (stallTimer) clearTimeout(stallTimer);
+            if (hardTimer) clearTimeout(hardTimer);
+            if (ac) activeDownloadAborts.delete(ac);
+          }
+        }
+        throw lastErr || new Error('Download failed');
+      }
+
       async function saveCloudTracksOffline(btnEl = null, silentIfEmpty = false, targetTrackIds = null) {
+        const isManual = Boolean(targetTrackIds || btnEl);
         const idFilter = targetTrackIds ? new Set(targetTrackIds) : null;
         const scopedTracks = idFilter
           ? state.tracks.filter(t => idFilter.has(t.id))
@@ -3432,34 +3803,41 @@
           return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline: 0 };
         }
         if (isCachingOffline) {
-          if (!silentIfEmpty) showToast('Offline save agent is already syncing...', 'info');
-          return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline: 0 };
+          const healedStall = await selfHealDownloadWatchdog();
+          if (!healedStall && isCachingOffline) {
+            if (!silentIfEmpty) showToast('Offline save agent is already syncing...', 'info');
+            return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline: 0 };
+          }
         }
-        const targets = scopedTracks
-          .filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id))
-          .sort((a, b) => (Number(a.size) || 2 * 1024 * 1024) - (Number(b.size) || 2 * 1024 * 1024));
-        const alreadyOffline = idFilter ? (scopedTracks.length - targets.length) : 0;
+        if (!db) await openDB();
+        const targets = getPendingOfflineTargets(scopedTracks, isManual);
+        const allMissingInScope = scopedTracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id));
+        const alreadyOffline = idFilter ? (scopedTracks.length - allMissingInScope.length) : 0;
         if (targets.length === 0) {
           if (!silentIfEmpty) {
             showToast(
-              idFilter
-                ? 'All selected songs are already saved offline on this device!'
-                : 'All shared songs are already saved offline on this device!',
-              'success'
+              allMissingInScope.length > 0
+                ? 'Some songs are cooling down before auto-retry. Tap Run Check in Settings to force now.'
+                : (idFilter
+                    ? 'All selected songs are already saved offline on this device!'
+                    : 'All shared songs are already saved offline on this device!'),
+              allMissingInScope.length > 0 ? 'info' : 'success'
             );
           }
           return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline };
         }
 
-        const isManual = Boolean(idFilter || btnEl);
         isCachingOffline = true;
         if (isManual) isManualCachingOffline = true;
+        lastDlBeatAt = Date.now();
         updateSelectionHeader();
         syncAgentAuthToSw();
 
-        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        // Only delegate immediately to SW when app is actually in background (foreground Page Direct Engine is far faster & avoids 30s SW sleep!)
+        const useSwDirectly = document.hidden && Date.now() >= preferDirectPageUntil && ('serviceWorker' in navigator && navigator.serviceWorker.controller);
+        if (useSwDirectly) {
           const totalBytes = targets.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
-          const payload = await prepareBgPayload(targets);
+          const payload = await prepareBgPayload(targets, 12, true);
           if (payload.length > 0) {
             if (isManual) {
               updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalBytes, 'syncing in background...', true, 'SW Auto-Push');
@@ -3474,14 +3852,16 @@
         let saved = 0;
         const failedIds = new Set();
         let lastErr = '';
+        let quotaHit = false;
         let totalRemainingBytes = targets.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
         let downloadedBytes = 0;
         let completedCount = 0;
-        let lastUiRenderAt = 0;
         let lastNotifAt = 0;
         const startedAt = Date.now();
         const isLowRam = window.__LUMEN_PERF ? window.__LUMEN_PERF.isLow() : document.documentElement.classList.contains('low-ram');
-        const concurrency = isLowRam ? 3 : 5;
+        const concurrency = adaptiveDlConcurrency > 0 ? adaptiveDlConcurrency : (isLowRam ? 2 : 3);
+        state.selfHeal.pushEngine = concurrency === 1 ? 'Safe Mode (1x Direct)' : 'Page Direct';
+        updateAdminSelfHealCardUI();
         let nextIndex = 0;
         let wakeLockSentinel = null;
         try {
@@ -3491,36 +3871,10 @@
         } catch {}
 
         const downloadOneTrack = async (track) => {
-          if (!state.tracks.some(t => t.id === track.id)) return;
+          if (quotaHit || !state.tracks.some(t => t.id === track.id)) return;
           const estBytes = Math.max(0, Number(track.size) || 2 * 1024 * 1024);
           try {
-            let blob = null;
-            let lastFetchErr = null;
-            for (let attempt = 0; attempt < 3; attempt++) {
-              const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              const abortTimer = ac ? setTimeout(() => ac.abort(), 65000) : null;
-              try {
-                let signedUrl = await getPlayableCloudUrl(track, false);
-                if (!signedUrl) throw new Error('Missing signed URL');
-                let resp = await fetch(signedUrl, ac ? { signal: ac.signal } : undefined);
-                if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
-                  signedUrl = await getPlayableCloudUrl(track, true);
-                  if (!signedUrl) throw new Error('Re-sign failed');
-                  resp = await fetch(signedUrl, ac ? { signal: ac.signal } : undefined);
-                }
-                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                const candidate = await resp.blob();
-                if (!candidate || candidate.size < 256) throw new Error('Empty audio payload');
-                blob = candidate;
-                break;
-              } catch (fetchErr) {
-                lastFetchErr = fetchErr;
-                if (attempt < 2) await new Promise(r => setTimeout(r, 700 * (attempt + 1)));
-              } finally {
-                if (abortTimer) clearTimeout(abortTimer);
-              }
-            }
-            if (!blob) throw lastFetchErr || new Error('Download failed');
+            const blob = await fetchAudioBlobResilient(track, false);
             const record = {
               id: track.id,
               title: track.title,
@@ -3538,20 +3892,52 @@
               cloudPath: track.cloudPath,
               metadataPath: track.metadataPath || null
             };
+            lastIdbWriteErrorName = '';
             const ok = await dbPut('userTracks', record);
-            if (!ok) throw new Error('Storage full or blocked');
+            if (!ok) {
+              const e = new Error(lastIdbWriteErrorName === 'QuotaExceededError' ? 'Device storage full' : 'IndexedDB write failed');
+              e.errorCode = lastIdbWriteErrorName === 'QuotaExceededError' ? 'quota_full' : 'idb_error';
+              throw e;
+            }
             state.offlineTrackIds.add(track.id);
+            failedTrackCooldowns.delete(track.id);
+            lastDlBeatAt = Date.now();
+            lastDlErrorCode = '';
+            state.selfHeal.lastErrorCode = '';
             downloadedBytes += (blob.size || estBytes);
             totalRemainingBytes = Math.max(0, totalRemainingBytes - estBytes);
             saved++;
+            if (saved >= 4 && adaptiveDlConcurrency === 1) adaptiveDlConcurrency = 0; // Restore normal speed once healthy
+            if (saved % 3 === 0) scheduleMetadataCacheSave();
             if (!document.hidden) updateTrackOfflineBadgeUI(track.id);
           } catch (err) {
             totalRemainingBytes = Math.max(0, totalRemainingBytes - estBytes);
-            console.error(`Failed to cache "${track.title}" offline:`, err);
+            const code = (err && err.errorCode) || 'network';
+            lastDlErrorCode = code;
+            state.selfHeal.lastErrorCode = code;
+            if (code === 'quota_full') {
+              quotaHit = true;
+              quotaBlockedUntil = Date.now() + 300000;
+              state.selfHeal.quotaBlocked = true;
+              state.selfHeal.lastAction = 'Device storage full — free space needed';
+            } else {
+              const prev = failedTrackCooldowns.get(track.id) || { count: 0 };
+              const cnt = prev.count + 1;
+              failedTrackCooldowns.set(track.id, {
+                count: cnt,
+                nextTryAt: Date.now() + Math.min(60000, 12000 * cnt),
+                reason: code
+              });
+              if (code === 'timeout' || code === 'network') {
+                adaptiveDlConcurrency = 1;
+              }
+            }
+            console.error(`Failed to cache "${track.title}" offline (${code}):`, err);
             failedIds.add(track.id);
             lastErr = err && err.message ? err.message : String(err);
           } finally {
             completedCount++;
+            lastDlBeatAt = Date.now();
             const remainingCount = Math.max(0, targets.length - completedCount);
             const elapsedSec = Math.max(0.4, (Date.now() - startedAt) / 1000);
             let etaText = 'calculating...';
@@ -3563,7 +3949,7 @@
             if (completedCount === targets.length || (nowMs - lastNotifAt) >= 1200) {
               lastNotifAt = nowMs;
               if (isManual) {
-                updateOfflineDownloadBanner(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText);
+                updateOfflineDownloadBanner(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText, false, concurrency === 1 ? 'Safe Mode' : 'Page Direct');
               }
             }
             if (btnEl) btnEl.textContent = `Saving ${completedCount}/${targets.length}...`;
@@ -3572,21 +3958,27 @@
 
         try {
           if (isManual) {
-            updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalRemainingBytes, 'starting...');
+            updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalRemainingBytes, 'starting...', false, concurrency === 1 ? 'Safe Mode' : 'Page Direct');
           }
           const workers = Array.from({ length: Math.min(concurrency, targets.length) }, async () => {
-            while (nextIndex < targets.length) {
+            while (nextIndex < targets.length && !quotaHit) {
               const idx = nextIndex++;
               const tr = targets[idx];
               if (tr) await downloadOneTrack(tr);
             }
           });
           await Promise.all(workers);
-          if (saved > 0 && navigator.storage && navigator.storage.persist) {
-            navigator.storage.persist().catch(() => {});
+          if (saved > 0) {
+            scheduleMetadataCacheSave();
+            if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
           }
-          if (saved === targets.length) {
+          if (quotaHit) {
+            if (isManual) {
+              showToast('Device storage is full — free up phone storage so offline downloads can continue.', 'warning', 5500);
+            }
+          } else if (saved === targets.length) {
             const extra = alreadyOffline > 0 ? ` (${alreadyOffline} already offline)` : '';
+            state.selfHeal.pushEngine = 'Monitoring (All Saved)';
             if (isManual) {
               showToast(`Saved ${saved} song${saved === 1 ? '' : 's'} offline! Works without internet now.${extra}`, 'success');
             }
@@ -3602,7 +3994,12 @@
                 saved > 0 ? 'info' : 'error'
               );
             }
-            if (document.hidden && saved > 0 && !('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
+            // Self-heal immediately if failures were auth expiration or recoverable
+            if (failedIds.size > 0 && lastDlErrorCode === 'auth_expired' && navigator.onLine) {
+              state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
+              state.selfHeal.lastAction = 'Auto-refreshing expired song download links';
+              setTimeout(() => { runSelfHealCycle(false).catch(() => {}); }, 800);
+            } else if (document.hidden && saved > 0 && !('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
               showBgDownloadNotification('LUMEN MUSIC — Offline Sync Paused', `Saved ${saved}/${targets.length} songs. Reopen app to resume.`, true);
             }
           }
@@ -3613,9 +4010,11 @@
           }
           isCachingOffline = false;
           if (isManual) isManualCachingOffline = false;
+          lastDlBeatAt = 0;
           removeOfflineDownloadBanner();
           if (btnEl) btnEl.textContent = prevBtnText;
           updateSelectionHeader();
+          updateAdminSelfHealCardUI();
           renderCurrentView();
         }
       }
@@ -3809,8 +4208,18 @@
             const tx = db.transaction(storeName, 'readwrite');
             tx.objectStore(storeName).put(value);
             tx.oncomplete = () => resolve(true);
-            tx.onerror = () => resolve(false);
-          } catch { resolve(false); }
+            tx.onerror = () => {
+              lastIdbWriteErrorName = (tx.error && tx.error.name) ? tx.error.name : 'idb_error';
+              resolve(false);
+            };
+            tx.onabort = () => {
+              lastIdbWriteErrorName = (tx.error && tx.error.name) ? tx.error.name : 'idb_abort';
+              resolve(false);
+            };
+          } catch (err) {
+            lastIdbWriteErrorName = (err && err.name) ? err.name : 'idb_catch';
+            resolve(false);
+          }
         });
       }
 
@@ -4008,8 +4417,10 @@
           lastAction: 'Monitoring system automatically',
           lastHealth: null,
           autoPushActive: true,
-          pushEngine: 'Auto-Ready',
-          pushCount: 0
+          pushEngine: 'Page Direct',
+          pushCount: 0,
+          quotaBlocked: false,
+          lastErrorCode: ''
         },
         cloudDeleteEnabled: false,
         theme: 'dark',
@@ -4850,11 +5261,29 @@
           const dbPrefs = appRows.find(r => r.key === 'prefs');
           if (dbPrefs && dbPrefs.value) prefs = { ...prefs, ...dbPrefs.value };
 
-          // Merge IndexedDB tracks with any already-loaded snapshot cleanly without duplicates
+          // Authoritative IDB scan: hydrate real offline blobs AND prune stale snapshot offline flags if IDB was cleared
           const savedTracks = await dbScanUserTrackMetadata();
+          const actualValidOfflineIds = new Set();
+          for (const rec of savedTracks) {
+            if (rec && rec.id && rec.hasAudioBlob && (rec.size || 0) >= 256) {
+              actualValidOfflineIds.add(rec.id);
+              state.offlineTrackIds.add(rec.id);
+            }
+          }
+          let prunedGhostOffline = 0;
+          for (const cachedId of Array.from(state.offlineTrackIds)) {
+            if (!actualValidOfflineIds.has(cachedId)) {
+              state.offlineTrackIds.delete(cachedId);
+              prunedGhostOffline++;
+            }
+          }
+          if (prunedGhostOffline > 0) {
+            state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
+            state.selfHeal.lastAction = `Healed ${prunedGhostOffline} missing offline cache entry`;
+            scheduleMetadataCacheSave();
+          }
           if (savedTracks.length > 0) {
             for (const rec of savedTracks) {
-              if (rec.hasAudioBlob) state.offlineTrackIds.add(rec.id);
               const existing = getTrackById(rec.id);
               const mapped = {
                 id: rec.id,
@@ -10221,7 +10650,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.5 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.6 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -10477,7 +10906,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.5_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.6_' + Date.now().toString(36));
             }
           });
         }
@@ -10492,7 +10921,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.5';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.6';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -11252,49 +11681,74 @@
           }
         }
         setTimeout(() => silentBackendHousekeeping(false), 8000);
-        setTimeout(() => runSelfHealCycle(false), 3800);
+        setTimeout(() => runSelfHealCycle(false), 2400);
+        setInterval(() => {
+          selfHealDownloadWatchdog().catch(() => {});
+        }, 10000);
         setInterval(() => {
           if (!document.hidden && navigator.onLine) silentBackendHousekeeping(false);
         }, 180000);
         setInterval(() => {
           if (!document.hidden && navigator.onLine) runSelfHealCycle(false);
-        }, 45000);
-        // Continuous Background Auto-Push loop: automatically pushes device whenever songs wait to cache offline
+        }, 30000);
+        // Continuous Background Auto-Push loop: keeps saving pending tracks even if previous attempt cooled down
         setInterval(() => {
-          if (state.autoOfflineSave && navigator.onLine && !isCachingOffline && !isSyncingCloud) {
+          if (state.autoOfflineSave && navigator.onLine && !isCachingOffline && !isSyncingCloud && quotaBlockedUntil <= Date.now()) {
             pushDeviceAutoDownloads(false);
           }
         }, 15000);
-        const onResumeCheckBg = () => {
+        const onBackgroundHandoff = () => {
+          try {
+            if (!state.autoOfflineSave || !navigator.onLine || !isCloudConfigured() || quotaBlockedUntil > Date.now()) return;
+            if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+            const pending = getPendingOfflineTargets(null, false);
+            if (pending.length === 0) return;
+            syncAgentAuthToSw();
+            prepareBgPayload(pending, 12, false).then((payload) => {
+              if (payload.length > 0 && document.hidden) {
+                dispatchToServiceWorkerBgDownload(pending, payload).catch(() => {});
+              }
+            }).catch(() => {});
+          } catch {}
+        };
+        const onResumeCheckBg = async () => {
           syncAgentAuthToSw();
           try {
-            if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-              navigator.serviceWorker.controller.postMessage({ type: 'GET_BG_STATUS' });
-              if (state.autoOfflineSave && navigator.onLine) {
-                navigator.serviceWorker.controller.postMessage({ type: 'RESUME_BG_DOWNLOAD' });
+            if (isSwDownloading && ('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
+              const swStat = await querySwBgStatus(1500);
+              if (!swStat || !swStat.running || (swStat.lastBeatAt && (Date.now() - Number(swStat.lastBeatAt)) > 28000)) {
+                await forceBreakStalledDownloads('Took over offline sync on app resume');
               }
             }
           } catch {}
           if (state.autoOfflineSave && navigator.onLine && !isCachingOffline) {
-            setTimeout(() => pushDeviceAutoDownloads(false), 300);
+            setTimeout(() => pushDeviceAutoDownloads(false), 250);
           }
         };
         document.addEventListener('visibilitychange', () => {
-          if (document.hidden) { lastBgHiddenAt = Date.now(); return; }
+          if (document.hidden) {
+            lastBgHiddenAt = Date.now();
+            onBackgroundHandoff();
+            return;
+          }
           onResumeCheckBg();
           if (navigator.onLine && lastBgHiddenAt && (Date.now() - lastBgHiddenAt) > 15000) {
-            setTimeout(() => runSelfHealCycle(false), 500);
+            setTimeout(() => runSelfHealCycle(false), 450);
           }
           if (navigator.onLine && lastBgHiddenAt && (Date.now() - lastBgHiddenAt) > 120000) {
             silentBackendHousekeeping(true);
           }
         });
+        window.addEventListener('pagehide', onBackgroundHandoff);
         window.addEventListener('pageshow', onResumeCheckBg);
         window.addEventListener('focus', onResumeCheckBg);
         window.addEventListener('online', () => {
-          setTimeout(() => silentBackendHousekeeping(true), 1500);
-          setTimeout(() => runSelfHealCycle(false), 1200);
-          setTimeout(() => pushDeviceAutoDownloads(false), 1600);
+          failedTrackCooldowns.clear();
+          quotaBlockedUntil = 0;
+          state.selfHeal.quotaBlocked = false;
+          setTimeout(() => silentBackendHousekeeping(true), 1200);
+          setTimeout(() => runSelfHealCycle(false), 900);
+          setTimeout(() => pushDeviceAutoDownloads(false), 1400);
         });
 
         // Mark body while actively scrolling to suspend decorative hover sheen for 60fps scroll
@@ -11939,7 +12393,15 @@
           });
         }
 
-        // 3. Hydrate full IndexedDB playlists/offline markers quietly right after first paint
+        // 3. Hydrate full IndexedDB playlists/offline markers quietly right after first paint, then start auto-offline
+        bindSwBgDownloadListeners();
+        syncAgentAuthToSw();
+        try {
+          if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.controller.postMessage({ type: 'AGENT_APP_VISIBLE', isCaching: isCachingOffline });
+          }
+        } catch {}
+        registerBgPushSchedules();
         loadPersistentData().then(() => {
           updatePlayerUI();
           renderSideQueue();
@@ -11948,24 +12410,27 @@
             syncBtn.classList.remove('hidden');
             syncBtn.classList.add('flex');
           }
+          // Start shared library sync after authoritative IDB scan (gives fresh signedUrls in 1 request before downloading)
+          if (isCloudConfigured()) {
+            syncSharedLibrary(false).catch(() => {
+              bootInitialSyncDone = true;
+              if (state.autoOfflineSave && navigator.onLine) pushDeviceAutoDownloads(false).catch(() => {});
+            });
+          } else {
+            bootInitialSyncDone = true;
+          }
+          // Safety kick if initial cloud sync hangs > 4.5s
+          setTimeout(() => {
+            bootInitialSyncDone = true;
+            if (state.autoOfflineSave && navigator.onLine && !isCachingOffline && !isSyncingCloud) {
+              pushDeviceAutoDownloads(false).catch(() => {});
+            }
+          }, 4500);
         }).catch((err) => {
           console.error('Startup data load failed:', err);
+          bootInitialSyncDone = true;
+          if (isCloudConfigured()) syncSharedLibrary(false).catch(() => {});
         });
-
-        // 4. Sync shared cloud library & activate Background Auto-Push + Default Auto-Preload
-        bindSwBgDownloadListeners();
-        syncAgentAuthToSw();
-        try {
-          if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-            navigator.serviceWorker.controller.postMessage({ type: 'AGENT_APP_VISIBLE', isCaching: isCachingOffline });
-            navigator.serviceWorker.controller.postMessage({ type: 'RESUME_BG_DOWNLOAD' });
-          }
-        } catch {}
-        registerBgPushSchedules();
-        setTimeout(() => { pushDeviceAutoDownloads(false); }, 1600);
-        if (isCloudConfigured()) {
-          syncSharedLibrary(false).catch(() => {});
-        }
         // Check if a song was shared directly from VidMate / Snaptube / WhatsApp via Android Share Target
         setTimeout(() => { consumePendingSharedFiles(); }, 350);
       }
@@ -12169,6 +12634,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.5"></script>
+  <script src="./update-overlay.js?v=1.2.6"></script>
 </body>
 </html>

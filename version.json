@@ -1,8 +1,13 @@
 {
-  "version": "1.2.5",
-  "minVersion": "1.2.5",
-  "updatedAt": "2026-12-26T13:55:00+05:00",
+  "version": "1.2.6",
+  "minVersion": "1.2.6",
+  "updatedAt": "2026-12-26T18:18:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.6",
+      "title": "Auto-Download Dual Engine & Autonomous Self-Heal Agent v2",
+      "note": "Fixed mobile background auto-downloading stalls (removed premature 65s abort on slow mobile connections, added streaming stall watchdog, 206 partial-blob protection, Page Direct + SW seamless handoff, authoritative IndexedDB ghost repair, and autonomous Self-Heal Agent auto-recovery)."
+    },
     {
       "version": "1.2.5",
       "title": "iOS ProMotion Smoothness, Low-RAM Optimization & Global Preload",
