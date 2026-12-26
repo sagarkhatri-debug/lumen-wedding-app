@@ -9196,6 +9196,17 @@
               </div>
               <div class="flex flex-wrap items-center gap-2 pt-0.5">
                 <button id="settingsCopyAppLinkBtn" type="button" class="px-3.5 py-1.5 rounded-full surface-card hover:border-violet-500/40 text-xs font-semibold text-violet-300 inline-flex items-center gap-1.5 cursor-pointer">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  <span>Copy Link</span>
+                </button>
+                <button id="settingsShareAppLinkBtn" type="button" class="px-3.5 py-1.5 rounded-full surface-card hover:border-cyan-500/40 text-xs font-semibold text-cyan-300 inline-flex items-center gap-1.5 cursor-pointer">
+                  <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+                  <span>Share App Link</span>
+                </button>
+                ${state.isInstalled ? `
+                  <span class="px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-300 inline-flex items-center gap-1.5">
+                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                    <span>Already Installed</span>
                   </span>
                 ` : `
                   <button id="settingsInstallNowBtn" type="button" class="px-3.5 py-1.5 rounded-full lumen-btn-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
@@ -9209,7 +9220,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.3 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
