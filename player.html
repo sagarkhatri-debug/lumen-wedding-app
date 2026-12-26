@@ -52,7 +52,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.1" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.2" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -706,7 +706,7 @@
       opacity: 0;
       transform: translateY(-10px) scale(0.96);
       pointer-events: none;
-      transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.24s cubic-bezier(0.32, 0.72, 0, 1), transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
       background: var(--bg-secondary);
       border: 1px solid var(--border-subtle);
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52);
@@ -738,7 +738,7 @@
       -webkit-user-select: none;
       cursor: grab;
       will-change: transform, opacity;
-      animation: lumenNotifSlideIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation: lumenNotifSlideIn 0.32s cubic-bezier(0.32, 0.72, 0, 1) both;
     }
     .lumen-toast-item:active { cursor: grabbing; }
     .lumen-toast-item.is-swiping { animation: none; transition: none !important; }
@@ -784,17 +784,17 @@
     @keyframes slowPulse { 0%, 100% { transform: scale(1); opacity: 0.52; } 50% { transform: scale(1.05); opacity: 0.82; } }
     .artwork-aura { animation: slowPulse 5.5s ease-in-out infinite; }
 
-    @keyframes fadeSlideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-    .animate-view { animation: fadeSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes fadeSlideUp { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+    .animate-view { animation: fadeSlideUp 0.28s cubic-bezier(0.32, 0.72, 0, 1); }
 
-    @keyframes expandedSlideUp { from { opacity: 0; transform: translateY(18px) scale(0.988); } to { opacity: 1; transform: translateY(0) scale(1); } }
-    #expandedPlayer:not(.hidden) { animation: expandedSlideUp 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes expandedSlideUp { from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.985); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+    #expandedPlayer:not(.hidden) { animation: expandedSlideUp 0.32s cubic-bezier(0.32, 0.72, 0, 1); }
 
     @keyframes heartBeat { 0%, 100% { transform: scale(1); } 14% { transform: scale(1.25); } 28% { transform: scale(1); } 42% { transform: scale(1.18); } 70% { transform: scale(1); } }
     .heart-beat { display: inline-flex; animation: heartBeat 1.4s ease-in-out infinite; filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.6)); }
 
-    @keyframes devModalPop { from { opacity: 0; transform: scale(0.94) translateY(12px); } to { opacity: 1; transform: scale(1) translateY(0); } }
-    .dev-modal-pop { animation: devModalPop 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes devModalPop { from { opacity: 0; transform: scale(0.94) translate3d(0, 14px, 0); } to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); } }
+    .dev-modal-pop { animation: devModalPop 0.30s cubic-bezier(0.32, 0.72, 0, 1); }
 
     @keyframes ringShimmer { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     .dev-avatar-ring { background: conic-gradient(from 0deg, #7C3AED, #6366F1, #22D3EE, #EC4899, #7C3AED); animation: ringShimmer 6s linear infinite; }
@@ -877,19 +877,29 @@
     }
     #expandedArtworkBox {
       scale: var(--exp-art-scale, 1);
-      transition: scale 0.08s linear;
       will-change: scale;
     }
+    #expandedArtGlow {
+      opacity: var(--exp-glow-op, 0.58);
+    }
 
-    /* Selective Beat-Synced Pinch-In / Pinch-Out Dance (Hero pills/buttons, Topbar icons, & Now Playing Artwork) */
+    /* Selective iPhone Spring Kinetic Dance: Pinch-In / Pinch-Out + Micro-Float + Subtle Groove Tilt */
+    #defaultHeader button.rounded-full,
+    #defaultHeader #profileCircleBtn,
+    #homeHeroSection .rounded-full,
+    #sidePanelArtClick,
+    #expandedArtworkBox {
+      transition: scale 0.24s cubic-bezier(0.32, 0.72, 0, 1), translate 0.24s cubic-bezier(0.32, 0.72, 0, 1), rotate 0.24s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.22s ease;
+    }
     body.is-dj-dancing:not(.is-scrolling) :where(
       #defaultHeader button.rounded-full,
       #defaultHeader #profileCircleBtn,
       #homeHeroSection .rounded-full,
-      #sidePanelArtClick
+      #sidePanelArtClick,
+      #expandedArtworkBox
     ) {
-      transition: scale 36ms linear;
-      will-change: scale;
+      transition: box-shadow 0.14s ease;
+      will-change: scale, translate, rotate;
     }
     body.is-dj-dancing:not(.is-scrolling) :where(
       #defaultHeader #topAddSongsBtn,
@@ -901,6 +911,13 @@
       #homeHeroSection [data-app-version-badge]
     ) {
       scale: var(--dj-pinch-out, 1);
+      translate: 0 var(--dj-y-out, 0px);
+    }
+    body.is-dj-dancing:not(.is-scrolling) :where(
+      #defaultHeader #themeToggleBtn,
+      #defaultHeader #settingsBtn
+    ) {
+      rotate: var(--dj-tilt-a, 0deg);
     }
     body.is-dj-dancing:not(.is-scrolling) :where(
       #defaultHeader #syncCloudBtn,
@@ -909,16 +926,33 @@
       #homeHeroSection #homeHeroBadgesRow > :first-child
     ) {
       scale: var(--dj-pinch-in, 1);
+      translate: 0 var(--dj-y-in, 0px);
     }
-    body.is-dj-dancing:not(.is-scrolling) #defaultHeader #profileCircleBtn,
+    body.is-dj-dancing:not(.is-scrolling) :where(
+      #defaultHeader #syncCloudBtn,
+      #defaultHeader #toggleRightPanelBtn
+    ) {
+      rotate: var(--dj-tilt-b, 0deg);
+    }
+    body.is-dj-dancing:not(.is-scrolling) #defaultHeader #profileCircleBtn {
+      scale: var(--dj-kick-scale, 1);
+      rotate: var(--dj-tilt-a, 0deg);
+      box-shadow: 0 0 calc(8px + var(--dj-beat-glow, 0) * 14px) var(--glow-purple);
+    }
+    body.is-dj-dancing:not(.is-scrolling) #homeHeroSection #heroAddSongsBtn {
+      box-shadow: 0 10px calc(22px + var(--dj-beat-glow, 0) * 16px) -6px var(--glow-purple);
+    }
     body.is-dj-dancing:not(.is-scrolling) #sidePanelArtClick {
       scale: var(--dj-kick-scale, 1);
+      translate: 0 var(--dj-y-out, 0px);
+      box-shadow: 0 18px calc(36px + var(--dj-beat-glow, 0) * 24px) -10px var(--glow-purple);
     }
     body.is-dj-dancing button:active {
-      scale: 0.94 !important;
+      scale: 0.93 !important;
+      transition: scale 0.12s cubic-bezier(0.22, 1.4, 0.36, 1) !important;
     }
     @media (prefers-reduced-motion: reduce) {
-      body.is-dj-dancing * { scale: 1 !important; }
+      body.is-dj-dancing * { scale: 1 !important; translate: 0 !important; rotate: 0deg !important; }
     }
     html.low-ram .artwork-aura,
     html.low-ram .dev-avatar-ring,
@@ -2231,7 +2265,7 @@
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
             const putHeaders = init.storage === 'backup'
-              ? { 'Content-Type': mimeType }
+              ? (attempt === 0 ? { 'Content-Type': mimeType } : {})
               : { 'Content-Type': mimeType, 'x-upsert': (replace || attempt > 0) ? 'true' : 'false' };
             const uploadResp = await fetch(init.uploadUrl, {
               method: 'PUT',
@@ -4202,6 +4236,19 @@
       }
 
       let lastVizRenderMs = 0;
+      let lastCanvasRenderMs = 0;
+      // Critically-damped iOS Spring states for butter-smooth ProMotion kinetic motion
+      const djSpring = {
+        out: 1, outV: 0,
+        in: 1, inV: 0,
+        kick: 1, kickV: 0,
+        tilt: 0, tiltV: 0
+      };
+      function stepSpring(val, vel, target, stiffness, damping, dt) {
+        const force = (target - val) * stiffness - vel * damping;
+        const nextV = vel + force * dt;
+        return [val + nextV * dt, nextV];
+      }
 
       function startVisualizerLoop() {
         if (vizRafId) {
@@ -4209,6 +4256,7 @@
           vizRafId = null;
         }
         lastVizRenderMs = 0;
+        lastCanvasRenderMs = 0;
         const mainCanvas = document.getElementById('mainVisualizerCanvas');
         const sideCanvas = document.getElementById('sideVisualizerCanvas');
         const expandedEl = document.getElementById('expandedPlayer');
@@ -4219,6 +4267,9 @@
         const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const tick = (nowMs) => {
           const tNow = nowMs || performance.now();
+          const dt = lastVizRenderMs ? Math.min(0.032, Math.max(0.006, (tNow - lastVizRenderMs) / 1000)) : 0.016;
+          lastVizRenderMs = tNow;
+
           const mainVisible = Boolean(mainCanvas && expandedEl && !expandedEl.classList.contains('hidden'));
           const sideVisible = Boolean(sideCanvas && window.innerWidth >= 1280 && state.rightPanelOpen);
           const isMashupLive = Boolean(typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused);
@@ -4228,13 +4279,10 @@
           const wantCanvas = Boolean(isAnyAudioPlaying && state.visualizerEnabled && !document.hidden && (mainVisible || sideVisible));
           const shouldAnimate = Boolean(wantCanvas || wantDance);
 
-          // Adaptive frame pacing: snappy 20ms (~50fps) on phones for zero lag, 16ms on desktop; pauses while scrolling
-          const minStepMs = lastVizRenderMs === 0 ? 0 : ((isLowRam || window.innerWidth < 1024) ? 20 : 16);
-          if (shouldAnimate && ((tNow - lastVizRenderMs) < minStepMs || isScrolling)) {
+          if (shouldAnimate && isScrolling) {
             vizRafId = requestAnimationFrame(tick);
             return;
           }
-          lastVizRenderMs = tNow;
 
           let activeBins = freqData;
           if (shouldAnimate) {
@@ -4270,30 +4318,56 @@
             const highSnap = Math.max(0, high - djAvgHigh) * 3.8;
             djPrevBass = bass;
             djKickLevel = Math.min(1, Math.max(djKickLevel * 0.72, bassTransient, instantJump, highSnap));
-            djPhase += 0.028 + bass * 0.056 + djKickLevel * 0.044;
+            djPhase += (1.7 + bass * 3.4 + djKickLevel * 2.6) * dt;
           } else {
             djKickLevel = 0;
             djPrevBass = 0;
           }
 
-          // Selective Beat-Reactive Pinch Dance ONLY on the user-selected Hero pills/buttons, Topbar icons, & Now Playing art
+          // iOS ProMotion Spring-Physics Dance on Hero pills/buttons, Topbar icons, & Now Playing art
           const heroEl = document.getElementById('homeHeroSection');
           if (wantDance) {
-            const grooveWave = Math.sin(djPhase * 2.25);
-            const pOut = Math.min(1.060, Math.max(0.955, 1 + (grooveWave * (0.017 + bass * 0.020)) + djKickLevel * 0.032)).toFixed(4);
-            const pIn = Math.min(1.045, Math.max(0.946, 1 - (grooveWave * (0.017 + mid * 0.020)) - djKickLevel * 0.018)).toFixed(4);
-            const kScale = Math.min(1.055, 1 + djKickLevel * 0.036 + bass * 0.018).toFixed(4);
+            const grooveWave = Math.sin(djPhase * 2.2);
+            const targetOut = Math.min(1.068, Math.max(0.952, 1 + (grooveWave * (0.018 + bass * 0.022)) + djKickLevel * 0.036));
+            const targetIn = Math.min(1.048, Math.max(0.942, 1 - (grooveWave * (0.018 + mid * 0.022)) - djKickLevel * 0.020));
+            const targetKick = Math.min(1.062, 1 + djKickLevel * 0.042 + bass * 0.020);
+            const targetTilt = Math.sin(djPhase * 1.35) * (1.2 + high * 1.5 + djKickLevel * 1.2);
+
+            [djSpring.out, djSpring.outV] = stepSpring(djSpring.out, djSpring.outV, targetOut, 260, 19, dt);
+            [djSpring.in, djSpring.inV] = stepSpring(djSpring.in, djSpring.inV, targetIn, 220, 20, dt);
+            [djSpring.kick, djSpring.kickV] = stepSpring(djSpring.kick, djSpring.kickV, targetKick, 290, 18, dt);
+            [djSpring.tilt, djSpring.tiltV] = stepSpring(djSpring.tilt, djSpring.tiltV, targetTilt, 190, 16, dt);
+
+            const pOut = djSpring.out.toFixed(4);
+            const pIn = djSpring.in.toFixed(4);
+            const kScale = djSpring.kick.toFixed(4);
+            const yOut = `${((1 - djSpring.out) * 34).toFixed(2)}px`;
+            const yIn = `${((1 - djSpring.in) * 28).toFixed(2)}px`;
+            const tiltA = `${djSpring.tilt.toFixed(2)}deg`;
+            const tiltB = `${(-djSpring.tilt * 0.85).toFixed(2)}deg`;
+            const glowAmt = Math.min(1, bass * 0.65 + djKickLevel * 0.55).toFixed(3);
+
             if (!document.body.classList.contains('is-dj-dancing')) document.body.classList.add('is-dj-dancing');
             [headerEl, heroEl, sideArtEl].forEach((el) => {
               if (!el) return;
               el.style.setProperty('--dj-pinch-out', pOut);
               el.style.setProperty('--dj-pinch-in', pIn);
               el.style.setProperty('--dj-kick-scale', kScale);
+              el.style.setProperty('--dj-y-out', yOut);
+              el.style.setProperty('--dj-y-in', yIn);
+              el.style.setProperty('--dj-tilt-a', tiltA);
+              el.style.setProperty('--dj-tilt-b', tiltB);
+              el.style.setProperty('--dj-beat-glow', glowAmt);
             });
             if (mainVisible && expandedEl) {
-              expandedEl.style.setProperty('--exp-art-scale', Math.min(1.055, 1 + djKickLevel * 0.035 + bass * 0.018).toFixed(4));
+              expandedEl.style.setProperty('--exp-art-scale', djSpring.kick.toFixed(4));
+              expandedEl.style.setProperty('--exp-glow-op', (0.48 + bass * 0.28 + djKickLevel * 0.24).toFixed(3));
             }
           } else {
+            djSpring.out = 1; djSpring.outV = 0;
+            djSpring.in = 1; djSpring.inV = 0;
+            djSpring.kick = 1; djSpring.kickV = 0;
+            djSpring.tilt = 0; djSpring.tiltV = 0;
             if (document.body.classList.contains('is-dj-dancing')) {
               document.body.classList.remove('is-dj-dancing');
               [headerEl, heroEl, sideArtEl].forEach((el) => {
@@ -4301,16 +4375,29 @@
                 el.style.removeProperty('--dj-pinch-out');
                 el.style.removeProperty('--dj-pinch-in');
                 el.style.removeProperty('--dj-kick-scale');
+                el.style.removeProperty('--dj-y-out');
+                el.style.removeProperty('--dj-y-in');
+                el.style.removeProperty('--dj-tilt-a');
+                el.style.removeProperty('--dj-tilt-b');
+                el.style.removeProperty('--dj-beat-glow');
               });
             }
-            if (expandedEl) expandedEl.style.setProperty('--exp-art-scale', '1');
+            if (expandedEl) {
+              expandedEl.style.setProperty('--exp-art-scale', '1');
+              expandedEl.style.removeProperty('--exp-glow-op');
+            }
           }
 
-          if (mainVisible) {
-            drawBarsOnCanvas(mainCanvas, activeBins, 42);
-            drawExpandedArtEq(expArtEqCanvas, activeBins, djKickLevel, Boolean(isAnyAudioPlaying && state.visualizerEnabled));
+          // Canvas spectrum runs cleanly at 50fps on low-ram / full vsync on desktop without lagging springs
+          const canvasMinMs = lastCanvasRenderMs === 0 ? 0 : ((isLowRam || window.innerWidth < 1024) ? 20 : 16);
+          if ((tNow - lastCanvasRenderMs) >= canvasMinMs) {
+            lastCanvasRenderMs = tNow;
+            if (mainVisible) {
+              drawBarsOnCanvas(mainCanvas, activeBins, 42);
+              drawExpandedArtEq(expArtEqCanvas, activeBins, djKickLevel, Boolean(isAnyAudioPlaying && state.visualizerEnabled));
+            }
+            if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, 28);
           }
-          if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, 28);
 
           if (shouldAnimate) {
             vizRafId = requestAnimationFrame(tick);
@@ -9501,7 +9588,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.1 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.2 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9731,7 +9818,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.1_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.2_' + Date.now().toString(36));
             }
           });
         }
@@ -11242,6 +11329,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.1"></script>
+  <script src="./update-overlay.js?v=1.2.2"></script>
 </body>
 </html>
