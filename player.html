@@ -50,7 +50,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.1.1" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.1.2" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -839,7 +839,7 @@
     html.low-ram .surface-card,
     html.low-ram .surface-elevated { box-shadow: none !important; }
 
-    /* Full-Screen DJ Stage Light Overlay (GPU-composited, pointer-events: none) */
+    /* Full-Screen 3D Concert Laser & Stage Spotlight Overlay (GPU-composited, pointer-events: none) */
     .dj-stage-lights {
       position: fixed;
       inset: 0;
@@ -847,48 +847,34 @@
       pointer-events: none;
       overflow: hidden;
       opacity: 0;
-      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-      --dj-bass: 0.35;
-      --dj-mid: 0.35;
-      --dj-high: 0.35;
-      --dj-rot: 0deg;
+      transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      --dj-bass: 0.40;
+      --dj-kick: 0;
     }
     .dj-stage-lights.is-active {
       opacity: 1;
     }
-    .dj-beam {
+    #djLaserCanvas {
       position: absolute;
-      inset: -20%;
-      will-change: transform, opacity;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
       mix-blend-mode: screen;
+      opacity: 0.88;
     }
-    html:not(.dark) .dj-beam {
+    html:not(.dark) #djLaserCanvas {
       mix-blend-mode: multiply;
-      opacity: 0.36;
-    }
-    .dj-beam-1 {
-      background: conic-gradient(from calc(18deg + var(--dj-rot)) at 12% 8%, rgba(139, 92, 246, 0.56) 0deg, transparent 30deg, rgba(34, 211, 238, 0.40) 58deg, transparent 90deg, transparent 360deg);
-      opacity: calc(0.32 + var(--dj-bass) * 0.65);
-    }
-    .dj-beam-2 {
-      background: conic-gradient(from calc(195deg - var(--dj-rot) * 1.15) at 88% 10%, rgba(236, 72, 153, 0.52) 0deg, transparent 28deg, rgba(99, 102, 241, 0.44) 56deg, transparent 88deg, transparent 360deg);
-      opacity: calc(0.30 + var(--dj-mid) * 0.65);
-    }
-    .dj-beam-3 {
-      background: radial-gradient(circle at 50% 96%, rgba(34, 211, 238, 0.46), rgba(139, 92, 246, 0.22) 38%, transparent 68%);
-      opacity: calc(0.28 + var(--dj-bass) * 0.70);
-      transform: scale(calc(0.95 + var(--dj-bass) * 0.14));
+      opacity: 0.42;
     }
     .dj-edge-pulse {
       position: absolute;
       inset: 0;
       box-shadow:
-        inset 0 0 calc(34px + var(--dj-bass) * 72px) rgba(139, 92, 246, 0.44),
-        inset 0 0 calc(20px + var(--dj-high) * 44px) rgba(34, 211, 238, 0.36);
-      opacity: calc(0.42 + var(--dj-bass) * 0.58);
+        inset 0 0 calc(26px + var(--dj-bass) * 54px + var(--dj-kick) * 32px) var(--dj-glow-a, rgba(34, 211, 238, 0.34)),
+        inset 0 0 calc(16px + var(--dj-kick) * 34px) var(--dj-glow-b, rgba(244, 63, 94, 0.28));
+      opacity: calc(0.45 + var(--dj-bass) * 0.40 + var(--dj-kick) * 0.25);
     }
-    html.low-ram .dj-beam-1,
-    html.low-ram .dj-beam-2 { display: none; }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
@@ -898,11 +884,9 @@
 </head>
 <body class="antialiased selection:bg-violet-500/30 selection:text-violet-200">
 
-  <!-- Full-Screen Beat-Reactive DJ Stage Light Overlay -->
+  <!-- Full-Screen Beat-Reactive Concert Laser & DJ Light Overlay -->
   <div id="djStageLightOverlay" class="dj-stage-lights" aria-hidden="true">
-    <div class="dj-beam dj-beam-1"></div>
-    <div class="dj-beam dj-beam-2"></div>
-    <div class="dj-beam dj-beam-3"></div>
+    <canvas id="djLaserCanvas"></canvas>
     <div class="dj-edge-pulse"></div>
   </div>
 
@@ -4077,6 +4061,139 @@
         }
       }
 
+      let djPrevBass = 0;
+      let djKickLevel = 0;
+      let djPhase = 0;
+      let djSceneIdx = 0;
+      let djLastSceneSwitchMs = 0;
+
+      const DJ_CONCERT_PALETTES = [
+        // 1) Cyber Aqua + Electric Blue (concert reference 00:00)
+        { left: [0, 245, 212], right: [56, 189, 248], center: [165, 243, 252], floor: [34, 211, 238] },
+        // 2) Crimson Red + Warm Gold/White (concert reference 00:07-00:09)
+        { left: [255, 42, 68], right: [255, 214, 153], center: [255, 90, 54], floor: [244, 63, 94] },
+        // 3) Emerald Mint + Bright White Strobe (concert reference 00:04-00:06)
+        { left: [52, 211, 153], right: [226, 252, 239], center: [16, 185, 129], floor: [110, 231, 183] },
+        // 4) Neon Magenta + Violet Laser
+        { left: [244, 63, 182], right: [139, 92, 246], center: [250, 204, 21], floor: [192, 132, 252] }
+      ];
+
+      function drawDjLaserStage(canvas, djOverlay, tNow, bass, mid, high, kick) {
+        if (!canvas) return;
+        const isLowRam = document.documentElement.classList.contains('low-ram');
+        const scale = isLowRam ? 0.38 : 0.55;
+        const targetW = Math.max(320, Math.round(window.innerWidth * scale));
+        const targetH = Math.max(240, Math.round(window.innerHeight * scale));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        // Shift concert color palette dynamically on heavy drops or every ~5s
+        if ((kick > 0.48 && (tNow - djLastSceneSwitchMs) > 1400) || (tNow - djLastSceneSwitchMs) > 5200) {
+          djLastSceneSwitchMs = tNow;
+          djSceneIdx = (djSceneIdx + 1) % DJ_CONCERT_PALETTES.length;
+        }
+        const pal = DJ_CONCERT_PALETTES[djSceneIdx];
+        const rgb = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+        if (djOverlay) {
+          djOverlay.style.setProperty('--dj-glow-a', rgb(pal.left, 0.36));
+          djOverlay.style.setProperty('--dj-glow-b', rgb(pal.right, 0.30));
+        }
+
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'lighter';
+
+        const sweepA = Math.sin(djPhase * 1.15);
+        const sweepB = Math.cos(djPhase * 0.92);
+        const vanX = w * (0.5 + sweepA * 0.08);
+        const vanY = h * (0.54 + sweepB * 0.06);
+
+        // Helper for crisp laser beam with outer glow + sharp core
+        const drawLaser = (x1, y1, x2, y2, color, glowAlpha, coreWidth) => {
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.strokeStyle = rgb(color, glowAlpha * 0.36);
+          ctx.lineWidth = coreWidth * 4.5;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.strokeStyle = rgb(color, Math.min(0.92, glowAlpha));
+          ctx.lineWidth = coreWidth;
+          ctx.stroke();
+        };
+
+        // Helper for volumetric top-rig stage spotlight cone (from reference 00:07-00:09)
+        const drawSpotCone = (ox, oy, tx, ty, spread, color, alpha) => {
+          const g = ctx.createLinearGradient(ox, oy, tx, ty);
+          g.addColorStop(0, rgb(color, alpha * 0.95));
+          g.addColorStop(0.55, rgb(color, alpha * 0.42));
+          g.addColorStop(1, rgb(color, 0));
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.lineTo(tx - spread, ty);
+          ctx.lineTo(tx + spread, ty);
+          ctx.closePath();
+          ctx.fillStyle = g;
+          ctx.fill();
+        };
+
+        // 1. Central Top-Rig Volumetric Concert Cones (00:07-00:09 vibe)
+        const coneCount = isLowRam ? 3 : 5;
+        const coneAlpha = 0.14 + bass * 0.24 + kick * 0.22;
+        for (let i = 0; i < coneCount; i++) {
+          const frac = (i / (coneCount - 1)) - 0.5;
+          const ox = w * (0.5 + frac * 0.36);
+          const tx = w * (0.5 + frac * (1.25 + mid * 0.35) + sweepA * 0.12);
+          const col = i % 2 === 0 ? pal.center : (i < coneCount / 2 ? pal.left : pal.right);
+          drawSpotCone(ox, -h * 0.04, tx, h * 0.98, w * (0.06 + bass * 0.045), col, coneAlpha);
+        }
+
+        // 2. Symmetric 3D Perspective Diagonal Laser Arrays (00:00-00:05 vibe)
+        const rayCount = isLowRam ? 4 : 7;
+        const rayAlphaL = 0.34 + bass * 0.46 + kick * 0.26;
+        const rayAlphaR = 0.34 + mid * 0.46 + kick * 0.24;
+        for (let r = 0; r < rayCount; r++) {
+          const t = r / Math.max(1, rayCount - 1);
+          const yOff = h * (0.02 + t * 0.32);
+          const spreadVanY = vanY + (t - 0.5) * h * (0.18 + high * 0.16);
+          // Alternate intensity side-to-side with beat
+          const altL = 0.72 + 0.28 * Math.sin(djPhase * 2.2 + r * 0.4);
+          const altR = 0.72 + 0.28 * Math.cos(djPhase * 2.2 + r * 0.4);
+          drawLaser(-w * 0.04, yOff, vanX + w * (0.14 + t * 0.18), spreadVanY + h * 0.16, pal.left, rayAlphaL * altL, isLowRam ? 1.2 : 1.5);
+          drawLaser(w * 1.04, yOff, vanX - w * (0.14 + t * 0.18), spreadVanY + h * 0.16, pal.right, rayAlphaR * altR, isLowRam ? 1.2 : 1.5);
+        }
+
+        // 3. Stage Floor Crossing Laser "X" & Spotlight Orbs
+        const floorAlpha = 0.24 + bass * 0.34 + kick * 0.25;
+        drawLaser(w * 0.08, h * 0.99, w * (0.78 + sweepB * 0.12), h * 0.74, pal.floor, floorAlpha, 1.4);
+        drawLaser(w * 0.92, h * 0.99, w * (0.22 + sweepA * 0.12), h * 0.74, pal.center, floorAlpha, 1.4);
+
+        // Top rig fixture bright light dots
+        for (let k = 0; k < 5; k++) {
+          const fx = w * (0.14 + k * 0.18);
+          const fy = h * 0.03;
+          const rOrb = (8 + high * 10 + kick * 12);
+          const og = ctx.createRadialGradient(fx, fy, 0, fx, fy, rOrb);
+          const c = k % 2 === 0 ? pal.left : pal.right;
+          og.addColorStop(0, `rgba(255,255,255,${(0.45 + kick * 0.45).toFixed(2)})`);
+          og.addColorStop(0.35, rgb(c, 0.36 + bass * 0.3));
+          og.addColorStop(1, rgb(c, 0));
+          ctx.fillStyle = og;
+          ctx.beginPath();
+          ctx.arc(fx, fy, rOrb, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+
       function startVisualizerLoop() {
         if (vizRafId) {
           cancelAnimationFrame(vizRafId);
@@ -4086,6 +4203,7 @@
         const sideCanvas = document.getElementById('sideVisualizerCanvas');
         const expandedEl = document.getElementById('expandedPlayer');
         const djOverlay = document.getElementById('djStageLightOverlay');
+        const djCanvas = document.getElementById('djLaserCanvas');
         syncDjLightsBtnUI();
         const tick = (nowMs) => {
           const tNow = nowMs || performance.now();
@@ -4121,15 +4239,17 @@
               for (let i = 0; i < 8; i++) bSum += activeBins[i] || 0;
               for (let i = 8; i < 22; i++) mSum += activeBins[i] || 0;
               for (let i = 22; i < 40; i++) hSum += activeBins[i] || 0;
-              const bass = Math.min(1, (bSum / (8 * 255)) * 1.25);
-              const mid = Math.min(1, (mSum / (14 * 255)) * 1.35);
-              const high = Math.min(1, (hSum / (18 * 255)) * 1.45);
-              const rot = ((tNow * 0.025) % 360).toFixed(1);
+              const bass = Math.min(1, (bSum / (8 * 255)) * 1.35);
+              const mid = Math.min(1, (mSum / (14 * 255)) * 1.45);
+              const high = Math.min(1, (hSum / (18 * 255)) * 1.55);
+              const kickHit = Math.max(0, bass - djPrevBass) * 4.2;
+              djPrevBass = bass;
+              djKickLevel = Math.min(1, Math.max(djKickLevel * 0.82, kickHit));
+              djPhase += 0.018 + bass * 0.042 + djKickLevel * 0.035;
               djOverlay.style.setProperty('--dj-bass', bass.toFixed(3));
-              djOverlay.style.setProperty('--dj-mid', mid.toFixed(3));
-              djOverlay.style.setProperty('--dj-high', high.toFixed(3));
-              djOverlay.style.setProperty('--dj-rot', `${rot}deg`);
+              djOverlay.style.setProperty('--dj-kick', djKickLevel.toFixed(3));
               djOverlay.classList.add('is-active');
+              drawDjLaserStage(djCanvas, djOverlay, tNow, bass, mid, high, djKickLevel);
             } else {
               djOverlay.classList.remove('is-active');
             }
@@ -9453,7 +9573,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.1.1 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.1.2 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9689,7 +9809,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.1.1_' + Date.now().toString(36));
+              location.replace('./player?_u=1.1.2_' + Date.now().toString(36));
             }
           });
         }
@@ -11170,6 +11290,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.1.1"></script>
+  <script src="./update-overlay.js?v=1.1.2"></script>
 </body>
 </html>

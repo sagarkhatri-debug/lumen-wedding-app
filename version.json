@@ -1,8 +1,13 @@
 {
-  "version": "1.1.1",
-  "minVersion": "1.1.1",
-  "updatedAt": "2026-12-26T09:24:00+05:00",
+  "version": "1.1.2",
+  "minVersion": "1.1.2",
+  "updatedAt": "2026-12-26T09:26:00+05:00",
   "changelog": [
+    {
+      "version": "1.1.2",
+      "title": "Colorful Rainbow Beat-Reactive DJ Party Lights",
+      "note": "Upgraded Full-Screen DJ Lights with bright multi-color sweeping club beams, floor spotlights, and live bass-kick hue shifts synced to every song."
+    },
     {
       "version": "1.1.1",
       "title": "Visible DJ Lights Controls & Reliable Update Detection",
