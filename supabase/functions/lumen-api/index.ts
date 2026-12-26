@@ -662,11 +662,13 @@ async function runBackendSelfHealAudit(admin: any, force = false) {
     lastAuditAt: nowIso,
     version: '1.2.10',
   };
-  await admin.from('lumen_runtime_config').upsert({
-    key: 'self_heal_config',
-    value: JSON.stringify(nextSignal),
-    updated_at: nowIso,
-  }, { onConflict: 'key' }).catch(() => {});
+  try {
+    await admin.from('lumen_runtime_config').upsert({
+      key: 'self_heal_config',
+      value: JSON.stringify(nextSignal),
+      updated_at: nowIso,
+    }, { onConflict: 'key' });
+  } catch {}
   cachedSelfHealSignal = { value: nextSignal, at: Date.now() };
   return nextSignal;
 }
@@ -995,11 +997,13 @@ Deno.serve(async (req: Request) => {
       lastAuditAt: nowIso,
       version: cleanText(body.version, '1.2.10', 24),
     };
-    await admin.from('lumen_runtime_config').upsert({
-      key: 'self_heal_config',
-      value: JSON.stringify(nextSignal),
-      updated_at: nowIso,
-    }, { onConflict: 'key' }).catch(() => {});
+    try {
+      await admin.from('lumen_runtime_config').upsert({
+        key: 'self_heal_config',
+        value: JSON.stringify(nextSignal),
+        updated_at: nowIso,
+      }, { onConflict: 'key' });
+    } catch {}
     cachedSelfHealSignal = { value: nextSignal, at: Date.now() };
     return jsonResp(200, { ok: true, selfHealSignal: nextSignal }, cors);
   }
@@ -1026,11 +1030,13 @@ Deno.serve(async (req: Request) => {
       watchdogMs: prev.watchdogMs || 5500,
       version: devVer,
     };
-    await admin.from('lumen_runtime_config').upsert({
-      key: 'hard_reload_config',
-      value: JSON.stringify(signal),
-      updated_at: nowIso,
-    }, { onConflict: 'key' }).catch(() => {});
+    try {
+      await admin.from('lumen_runtime_config').upsert({
+        key: 'hard_reload_config',
+        value: JSON.stringify(signal),
+        updated_at: nowIso,
+      }, { onConflict: 'key' });
+    } catch {}
     cachedHardReloadSignal = { value: signal, at: Date.now() };
     return jsonResp(200, { ok: true, hardReloadSignal: signal }, cors);
   }
