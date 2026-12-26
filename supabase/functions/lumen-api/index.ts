@@ -485,6 +485,53 @@ async function getQualitySignal(admin: any, bypassCache = false) {
   return DEFAULT_QUALITY_SIGNAL;
 }
 
+const DEFAULT_HARD_RELOAD_SIGNAL = {
+  enabled: true,
+  working: true,
+  status: 'active',
+  totalVerified: 0,
+  totalRecovered: 0,
+  lastEventType: 'armed',
+  lastDeviceName: 'System Default',
+  lastDeviceVersion: '1.2.9',
+  lastVerifiedAt: null as string | null,
+  lastRecoveredAt: null as string | null,
+  watchdogMs: 5500,
+  version: '1.2.9',
+};
+let cachedHardReloadSignal: { value: typeof DEFAULT_HARD_RELOAD_SIGNAL; at: number } | null = null;
+
+async function getHardReloadSignal(admin: any, bypassCache = false) {
+  const now = Date.now();
+  if (!bypassCache && cachedHardReloadSignal && (now - cachedHardReloadSignal.at) < 10000) {
+    return cachedHardReloadSignal.value;
+  }
+  try {
+    const { data } = await admin.from('lumen_runtime_config').select('value, updated_at').eq('key', 'hard_reload_config').maybeSingle();
+    if (data && data.value) {
+      const parsed = JSON.parse(data.value);
+      const val = {
+        enabled: parsed.enabled !== false,
+        working: parsed.working !== false,
+        status: parsed.enabled === false ? 'paused' : cleanText(parsed.status, 'active', 24),
+        totalVerified: Math.max(0, Number(parsed.totalVerified) || 0),
+        totalRecovered: Math.max(0, Number(parsed.totalRecovered) || 0),
+        lastEventType: cleanText(parsed.lastEventType, 'armed', 32),
+        lastDeviceName: cleanText(parsed.lastDeviceName, 'System Default', 48),
+        lastDeviceVersion: cleanText(parsed.lastDeviceVersion, '1.2.9', 24),
+        lastVerifiedAt: typeof parsed.lastVerifiedAt === 'string' ? parsed.lastVerifiedAt : null,
+        lastRecoveredAt: typeof parsed.lastRecoveredAt === 'string' ? parsed.lastRecoveredAt : null,
+        watchdogMs: Math.max(3000, Math.min(15000, Number(parsed.watchdogMs) || 5500)),
+        version: cleanText(parsed.version, '1.2.9', 24),
+      };
+      cachedHardReloadSignal = { value: val, at: now };
+      return val;
+    }
+  } catch {}
+  cachedHardReloadSignal = { value: DEFAULT_HARD_RELOAD_SIGNAL, at: now };
+  return DEFAULT_HARD_RELOAD_SIGNAL;
+}
+
 async function parseJsonBody(req: Request): Promise<Record<string, unknown> | null> {
   if (Number(req.headers.get('content-length') || 0) > MAX_BODY_BYTES) return null;
   const raw = await req.text(); if (raw.length > MAX_BODY_BYTES) return null; if (!raw.trim()) return {};
@@ -505,14 +552,15 @@ Deno.serve(async (req: Request) => {
   if (action === 'check-device-gate') {
     const dk = sanitizeDeviceKey(body.deviceKey);
     const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    const [adminCheck, preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
+    const [adminCheck, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal] = await Promise.all([
       verifyPermanentAdmin(dbAdmin, dk),
       getPreloadSignal(dbAdmin),
       getCacheSignal(dbAdmin),
       getQualitySignal(dbAdmin),
+      getHardReloadSignal(dbAdmin),
     ]);
     if (adminCheck.ok) {
-      return jsonResp(200, { ok: true, mode: 'admin-password', isAdminDevice: true, name: adminCheck.name || 'Sagar Khatri', preloadSignal, cacheSignal, qualitySignal }, cors);
+      return jsonResp(200, { ok: true, mode: 'admin-password', isAdminDevice: true, name: adminCheck.name || 'Sagar Khatri', preloadSignal, cacheSignal, qualitySignal, hardReloadSignal }, cors);
     }
     if (dk && dk.length >= 8) {
       const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin, admin_locked, admin_failed_attempts').eq('device_key', dk).maybeSingle();
@@ -520,12 +568,12 @@ Deno.serve(async (req: Request) => {
         const exName = String(ex.name || '').trim();
         const isPending = exName.startsWith('__pending_normal_');
         if (!isPending && !ex.is_admin) {
-          return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: exName, adminLocked: Boolean(ex.admin_locked), preloadSignal, cacheSignal, qualitySignal }, cors);
+          return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: exName, adminLocked: Boolean(ex.admin_locked), preloadSignal, cacheSignal, qualitySignal, hardReloadSignal }, cors);
         }
-        return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: Boolean(ex.admin_locked), attemptsRemaining: Math.max(0, 3 - Number(ex.admin_failed_attempts || 0)), preloadSignal, cacheSignal, qualitySignal }, cors);
+        return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: Boolean(ex.admin_locked), attemptsRemaining: Math.max(0, 3 - Number(ex.admin_failed_attempts || 0)), preloadSignal, cacheSignal, qualitySignal, hardReloadSignal }, cors);
       }
     }
-    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: false, attemptsRemaining: 3, preloadSignal, cacheSignal, qualitySignal }, cors);
+    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: false, attemptsRemaining: 3, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal }, cors);
   }
 
   if (action === 'auto-enter-existing') {
@@ -747,34 +795,98 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === 'verify') {
-    const [preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
+    const [preloadSignal, cacheSignal, qualitySignal, hardReloadSignal] = await Promise.all([
       getPreloadSignal(admin),
       getCacheSignal(admin),
       getQualitySignal(admin),
+      getHardReloadSignal(admin),
     ]);
-    return jsonResp(200, { ok: true, expiresAt: auth.expiresAt, preloadSignal, cacheSignal, qualitySignal }, cors);
+    return jsonResp(200, { ok: true, expiresAt: auth.expiresAt, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal }, cors);
   }
 
   if (action === 'preload-status') {
-    const [preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
+    const [preloadSignal, cacheSignal, qualitySignal, hardReloadSignal] = await Promise.all([
       getPreloadSignal(admin, true),
       getCacheSignal(admin, true),
       getQualitySignal(admin, true),
+      getHardReloadSignal(admin, true),
     ]);
-    return jsonResp(200, { ok: true, preloadSignal, cacheSignal, qualitySignal }, cors);
+    return jsonResp(200, { ok: true, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal }, cors);
   }
 
   if (action === 'cache-status') {
-    const [cacheSignal, qualitySignal] = await Promise.all([
+    const [cacheSignal, qualitySignal, hardReloadSignal] = await Promise.all([
       getCacheSignal(admin, true),
       getQualitySignal(admin),
+      getHardReloadSignal(admin, true),
     ]);
-    return jsonResp(200, { ok: true, cacheSignal, qualitySignal }, cors);
+    return jsonResp(200, { ok: true, cacheSignal, qualitySignal, hardReloadSignal }, cors);
   }
 
   if (action === 'quality-status') {
     const qualitySignal = await getQualitySignal(admin, true);
     return jsonResp(200, { ok: true, qualitySignal }, cors);
+  }
+
+  if (action === 'hard-reload-status') {
+    const hardReloadSignal = await getHardReloadSignal(admin, true);
+    return jsonResp(200, { ok: true, hardReloadSignal }, cors);
+  }
+
+  if (action === 'report-hard-reload') {
+    const prev = await getHardReloadSignal(admin, true);
+    const nowIso = new Date().toISOString();
+    const evType = cleanText(body.eventType, 'verified', 32);
+    const isRec = evType === 'recovered' || evType === 'stuck-watchdog' || evType === 'version-mismatch-recovery';
+    const isVer = evType === 'verified' || evType === 'manual-test' || isRec;
+    const devName = cleanText(body.deviceName, prev.lastDeviceName || 'User Device', 48);
+    const devVer = cleanText(body.deviceVersion, '1.2.9', 24);
+    const signal = {
+      enabled: prev.enabled !== false,
+      working: true,
+      status: prev.enabled === false ? 'paused' : 'active',
+      totalVerified: (prev.totalVerified || 0) + (isVer ? 1 : 0),
+      totalRecovered: (prev.totalRecovered || 0) + (isRec ? 1 : 0),
+      lastEventType: evType,
+      lastDeviceName: devName,
+      lastDeviceVersion: devVer,
+      lastVerifiedAt: isVer ? nowIso : prev.lastVerifiedAt,
+      lastRecoveredAt: isRec ? nowIso : prev.lastRecoveredAt,
+      watchdogMs: prev.watchdogMs || 5500,
+      version: devVer,
+    };
+    await admin.from('lumen_runtime_config').upsert({
+      key: 'hard_reload_config',
+      value: JSON.stringify(signal),
+      updated_at: nowIso,
+    }, { onConflict: 'key' }).catch(() => {});
+    cachedHardReloadSignal = { value: signal, at: Date.now() };
+    return jsonResp(200, { ok: true, hardReloadSignal: signal }, cors);
+  }
+
+  if (action === 'toggle-auto-hard-reload') {
+    const adm = await verifyPermanentAdmin(admin, body.deviceKey);
+    if (!adm.ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
+    const prev = await getHardReloadSignal(admin, true);
+    const nowIso = new Date().toISOString();
+    const enabled = body.enabled !== false;
+    const signal = {
+      ...prev,
+      enabled,
+      working: enabled,
+      status: enabled ? 'active' : 'paused',
+      lastEventType: enabled ? 'admin-enabled' : 'admin-paused',
+      lastDeviceName: adm.name || 'Sagar Khatri',
+      version: cleanText(body.version, '1.2.9', 24),
+    };
+    const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
+      key: 'hard_reload_config',
+      value: JSON.stringify(signal),
+      updated_at: nowIso,
+    }, { onConflict: 'key' });
+    if (upErr) return jsonResp(502, { error: 'Could not update Auto Hard Reload setting.' }, cors);
+    cachedHardReloadSignal = { value: signal, at: Date.now() };
+    return jsonResp(200, { ok: true, hardReloadSignal: signal }, cors);
   }
 
   if (action === 'toggle-quality-guard') {
@@ -871,13 +983,14 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === 'agent-health') {
-    const [dbRes, storeRes, b2Res, preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
+    const [dbRes, storeRes, b2Res, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal] = await Promise.all([
       admin.from('lumen_visitors').select('id').limit(1),
       admin.storage.from(BUCKET).list('', { limit: 1 }),
       isBackupS3Configured() ? checkBackupS3Ping() : Promise.resolve({ ok: false, error: 'Not configured' }),
       getPreloadSignal(admin),
       getCacheSignal(admin),
       getQualitySignal(admin),
+      getHardReloadSignal(admin),
     ]);
     const dbOk = !dbRes.error;
     const storageOk = !storeRes.error;
@@ -885,7 +998,7 @@ Deno.serve(async (req: Request) => {
     return jsonResp(200, {
       ok: dbOk && storageOk,
       agentOnline: true,
-      version: '49',
+      version: '50',
       checks: {
         dbOk,
         storageOk,
@@ -893,10 +1006,12 @@ Deno.serve(async (req: Request) => {
         backupOk: b2Res.ok,
         backupError: b2Res.error,
         qualityGuardOk: Boolean(qualitySignal.agentActive),
+        hardReloadOk: Boolean(hardReloadSignal.enabled && hardReloadSignal.working),
       },
       preloadSignal,
       cacheSignal,
       qualitySignal,
+      hardReloadSignal,
       serverTime: Date.now(),
     }, cors);
   }
@@ -930,18 +1045,19 @@ Deno.serve(async (req: Request) => {
 
   if (action === 'check-access') {
     const dk = sanitizeDeviceKey(body.deviceKey);
-    const [ar, preloadSignal, cacheSignal, qualitySignal] = await Promise.all([
+    const [ar, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal] = await Promise.all([
       verifyPermanentAdmin(admin, dk),
       getPreloadSignal(admin),
       getCacheSignal(admin),
       getQualitySignal(admin),
+      getHardReloadSignal(admin),
     ]);
-    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri', preloadSignal, cacheSignal, qualitySignal }, cors);
-    if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal, cacheSignal, qualitySignal }, cors);
+    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri', preloadSignal, cacheSignal, qualitySignal, hardReloadSignal }, cors);
+    if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal, cacheSignal, qualitySignal, hardReloadSignal }, cors);
     const { data: vr } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
     const vrName = vr ? String(vr.name || '').trim() : '';
-    if (!vr || typeof vr.id !== 'number' || vrName.startsWith('__pending_normal_')) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal, cacheSignal, qualitySignal }, cors);
-    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean((vr.is_admin === true || Number(vr.id) === 1) && vr.admin_locked !== true), name: vrName, nameLocked: true, preloadSignal, cacheSignal, qualitySignal }, cors);
+    if (!vr || typeof vr.id !== 'number' || vrName.startsWith('__pending_normal_')) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal, cacheSignal, qualitySignal, hardReloadSignal }, cors);
+    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean((vr.is_admin === true || Number(vr.id) === 1) && vr.admin_locked !== true), name: vrName, nameLocked: true, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal }, cors);
   }
 
   if (action === 'save-shifted-father-name') {

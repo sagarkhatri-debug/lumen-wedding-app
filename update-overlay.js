@@ -1,8 +1,8 @@
-/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.2.8) */
+/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.2.9) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.2.8';
+  var APP_VERSION = '1.2.9';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -10,8 +10,11 @@
   var ACKED_VER_KEY = 'lumen_acked_version_v1';
   var SESSION_TOKEN_KEY = 'lumen_lounge_token';
   var SESSION_EXP_KEY = 'lumen_lounge_exp';
+  var HARD_RELOAD_STATS_KEY = 'lumen_hard_reload_stats_v1';
+  var PENDING_HR_KEY = 'lumen_pending_hard_reload_v1';
+  var HARD_RELOAD_ENABLED_KEY = 'lumen_auto_hard_reload_v1';
   var MIN_SHOW_MS = 650;
-  var MAX_WAIT_MS = 11500;
+  var MAX_WAIT_MS = 5500;
   var COOLDOWN_MS = 4000;
 
   var isShowing = false;
@@ -26,12 +29,57 @@
   var lastHiddenAt = 0;
   var lastCheckAt = 0;
   var versionCheckInFlight = false;
+  var justVerifiedEvent = null;
 
-  // Clean one-time ?_u=<ver> cache-bust param from address bar after reloading
+  function readHardReloadStats() {
+    var enabled = true;
+    try {
+      var enRaw = localStorage.getItem(HARD_RELOAD_ENABLED_KEY);
+      if (enRaw === '0' || enRaw === 'false') enabled = false;
+    } catch (e) {}
+    var def = {
+      enabled: enabled,
+      working: enabled,
+      status: 'armed',
+      appVersion: APP_VERSION,
+      verifiedVersion: APP_VERSION,
+      triggerCount: 0,
+      recoverCount: 0,
+      lastTriggerAt: 0,
+      lastVerifiedAt: Date.now(),
+      lastRecoveredAt: 0,
+      lastMethod: 'armed'
+    };
+    try {
+      var raw = localStorage.getItem(HARD_RELOAD_STATS_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return Object.assign(def, parsed, { enabled: enabled, working: enabled, appVersion: APP_VERSION });
+        }
+      }
+    } catch (e) {}
+    try { localStorage.setItem(HARD_RELOAD_STATS_KEY, JSON.stringify(def)); } catch (e) {}
+    return def;
+  }
+
+  function writeHardReloadStats(patch) {
+    var next = Object.assign(readHardReloadStats(), patch || {});
+    try { localStorage.setItem(HARD_RELOAD_STATS_KEY, JSON.stringify(next)); } catch (e) {}
+    return next;
+  }
+
+  // Clean one-time ?_u=<ver> and &_hr=... cache-bust params from address bar after reloading
   try {
     var curUrl = new URL(location.href);
-    if (curUrl.searchParams.has('_u')) {
-      curUrl.searchParams.delete('_u');
+    var dirtyUrl = false;
+    ['_u', '_hr', 'retry'].forEach(function (pk) {
+      if (curUrl.searchParams.has(pk)) {
+        curUrl.searchParams.delete(pk);
+        dirtyUrl = true;
+      }
+    });
+    if (dirtyUrl) {
       history.replaceState(null, '', curUrl.pathname + curUrl.search + curUrl.hash);
     }
   } catch (e) {}
@@ -391,8 +439,12 @@
         el.classList.remove('is-visible');
         setTimeout(function () { try { el.remove(); } catch (e) {} }, 180);
         showUpdateOverlay(isBigBundle ? ('Installing combined update (v' + pendingRemoteVer + ')...') : ('Installing update v' + pendingRemoteVer + '...'));
+        var clickWatchdog = setTimeout(function () {
+          finishUpdateAndReturn(pendingRemoteVer, 'stuck-watchdog');
+        }, 5000);
         clearAllAppCachesAndUpdateSW().then(function () {
-          finishUpdateAndReturn(pendingRemoteVer);
+          clearTimeout(clickWatchdog);
+          finishUpdateAndReturn(pendingRemoteVer, 'update-complete');
         });
       });
     }
@@ -464,35 +516,83 @@
     progressTimer = setInterval(function () {
       if (isFinishing || window.__lumenLockingOut) return;
       if (currentProgress < 0.44) {
-        setStatus('Downloading fresh studio assets...', currentProgress + 0.06, 'Syncing files');
+        setStatus('Downloading fresh studio assets...', currentProgress + 0.08, 'Syncing files');
       } else if (currentProgress < 0.78) {
-        setStatus('Applying all updates cleanly...', currentProgress + 0.05, 'Almost ready');
+        setStatus('Applying all updates cleanly...', currentProgress + 0.06, 'Almost ready');
       } else if (currentProgress < 0.92) {
-        setStatus('Finishing update activation...', currentProgress + 0.02, 'Just a moment');
+        setStatus('Activating Auto Hard Reload...', currentProgress + 0.03, 'Refreshing app');
       }
-    }, 420);
+    }, 360);
 
     clearTimeout(safetyTimer);
-    safetyTimer = setTimeout(function () { finishUpdateAndReturn(pendingRemoteVer || APP_VERSION); }, MAX_WAIT_MS);
+    safetyTimer = setTimeout(function () {
+      setStatus('Stuck screen cleared — Auto Hard Reloading...', 1, 'Auto Hard Reload');
+      finishUpdateAndReturn(pendingRemoteVer || APP_VERSION, 'stuck-watchdog');
+    }, MAX_WAIT_MS);
   }
 
-  function finishUpdateAndReturn(targetVer) {
+  function purgeStaleShellCachesForced() {
+    var jobs = [];
+    if ('caches' in window) {
+      jobs.push(caches.keys().then(function (keys) {
+        return Promise.all(keys.filter(function (k) {
+          return String(k).indexOf('lumen-vendor-') !== 0;
+        }).map(function (k) { return caches.delete(k).catch(function () {}); }));
+      }).catch(function () {}));
+    }
+    try {
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'PURGE_FOR_UPDATE' });
+      }
+    } catch (e) {}
+    return Promise.race([Promise.all(jobs), new Promise(function (r) { setTimeout(r, 900); })]);
+  }
+
+  function finishUpdateAndReturn(targetVer, reason) {
     if (window.__lumenLockingOut || isFinishing) return;
     isFinishing = true;
     clearInterval(progressTimer);
     clearTimeout(safetyTimer);
     var v = String(targetVer || pendingRemoteVer || APP_VERSION);
+    var hrReason = String(reason || 'auto-hard-reload');
     markUpdateReloadDone(v);
+
+    var hrStats = readHardReloadStats();
+    var hrEnabled = hrStats.enabled !== false;
+    var prevPending = null;
+    try { prevPending = JSON.parse(localStorage.getItem(PENDING_HR_KEY) || 'null'); } catch (e) {}
+    var attemptNum = (prevPending && prevPending.targetVer === v ? Number(prevPending.attempts || 0) : 0) + 1;
+
+    try {
+      localStorage.setItem(PENDING_HR_KEY, JSON.stringify({
+        targetVer: v,
+        startedAt: Date.now(),
+        attempts: attemptNum,
+        reason: hrReason
+      }));
+    } catch (e) {}
+
+    writeHardReloadStats({
+      status: hrReason === 'stuck-watchdog' ? 'recovered' : 'triggered',
+      triggerCount: (hrStats.triggerCount || 0) + 1,
+      recoverCount: (hrStats.recoverCount || 0) + (hrReason === 'stuck-watchdog' ? 1 : 0),
+      lastTriggerAt: Date.now(),
+      lastRecoveredAt: hrReason === 'stuck-watchdog' ? Date.now() : hrStats.lastRecoveredAt,
+      lastMethod: hrReason,
+      verifiedVersion: v
+    });
 
     var unlocked = hasValidSession();
     setStatus(
-      unlocked ? 'Update complete! Opening your music...' : 'Update complete! Ready to sign in...',
+      hrEnabled
+        ? (unlocked ? 'Auto Hard Reloading into latest app...' : 'Auto Hard Reloading cleanly...')
+        : (unlocked ? 'Update complete! Opening your music...' : 'Update complete! Ready to sign in...'),
       1,
-      'Complete'
+      hrEnabled ? 'Hard Reloading' : 'Complete'
     );
 
     var elapsed = Date.now() - shownAt;
-    var waitMore = Math.max(380, MIN_SHOW_MS - elapsed);
+    var waitMore = Math.max(260, MIN_SHOW_MS - elapsed);
 
     var didLeavePage = false;
     var markLeft = function () { didLeavePage = true; };
@@ -504,29 +604,64 @@
     setTimeout(function () {
       if (window.__lumenLockingOut) return;
       var base = unlocked ? './player' : './';
-      var nextUrl = base + '?_u=' + encodeURIComponent(v) + '_' + Date.now().toString(36);
-      try {
-        location.replace(nextUrl);
-      } catch (e) {
-        location.href = nextUrl;
+      var hrStamp = Date.now().toString(36);
+      var nextUrl = base + '?_u=' + encodeURIComponent(v) + '&_hr=' + hrStamp;
+      var fireHardNav = function (navUrl, forceReloadFlag) {
+        try {
+          if (forceReloadFlag) {
+            try { location.assign(navUrl); } catch (e2) { location.href = navUrl; }
+          } else {
+            location.replace(navUrl);
+          }
+        } catch (e) {
+          location.href = navUrl;
+        }
+      };
+
+      if (hrEnabled) {
+        purgeStaleShellCachesForced().then(function () {
+          fireHardNav(nextUrl, false);
+        });
+      } else {
+        fireHardNav(nextUrl, false);
       }
-      // Safe mobile watchdog: only recover after 7.5s if page did NOT start unloading cleanly
+
+      // Auto Hard Reload stuck-screen recovery tier 1 (3.4s)
       setTimeout(function () {
         if (!didLeavePage && !window.__lumenLockingOut && document.visibilityState === 'visible') {
-          try { location.href = nextUrl; } catch (e) {}
+          var s = readHardReloadStats();
+          writeHardReloadStats({
+            status: 'recovered',
+            recoverCount: (s.recoverCount || 0) + 1,
+            lastRecoveredAt: Date.now(),
+            lastMethod: 'stuck-auto-replace'
+          });
+          setStatus('Update page stayed open — forcing Auto Hard Reload...', 1, 'Recovering');
+          fireHardNav(base + '?_u=' + encodeURIComponent(v) + '&_hr=r1_' + Date.now().toString(36), true);
         }
-      }, 7500);
+      }, 3400);
+
+      // Auto Hard Reload stuck-screen recovery tier 2 (6.0s): strip overlay + hard reload
       setTimeout(function () {
         if (!didLeavePage && !window.__lumenLockingOut) {
+          var s2 = readHardReloadStats();
+          writeHardReloadStats({
+            status: 'recovered',
+            recoverCount: (s2.recoverCount || 0) + 1,
+            lastRecoveredAt: Date.now(),
+            lastMethod: 'forced-hard-reload'
+          });
           try {
             var ov = document.getElementById(OVERLAY_ID);
             if (ov) ov.remove();
+            var gt = document.getElementById(GATE_ID);
+            if (gt) gt.remove();
             document.documentElement.style.overflow = '';
             document.body.style.overflow = '';
           } catch (e) {}
           try { location.reload(); } catch (e) {}
         }
-      }, 11500);
+      }, 6000);
     }, waitMore);
   }
 
@@ -627,7 +762,65 @@
     });
   }
 
+  function verifyHardReloadOnBoot() {
+    var stats = readHardReloadStats();
+    var pending = null;
+    try { pending = JSON.parse(localStorage.getItem(PENDING_HR_KEY) || 'null'); } catch (e) {}
+    if (pending && pending.targetVer) {
+      if (compareVer(APP_VERSION, pending.targetVer) >= 0) {
+        var wasRecovered = Boolean(pending.reason === 'stuck-watchdog' || pending.reason === 'version-mismatch-recovery' || (pending.attempts || 0) > 1);
+        try { localStorage.removeItem(PENDING_HR_KEY); } catch (e) {}
+        var updatedStats = writeHardReloadStats({
+          status: 'verified',
+          working: stats.enabled !== false,
+          verifiedVersion: APP_VERSION,
+          lastVerifiedAt: Date.now(),
+          lastRecoveredAt: wasRecovered ? Date.now() : stats.lastRecoveredAt,
+          recoverCount: (stats.recoverCount || 0) + (wasRecovered ? 1 : 0),
+          lastMethod: wasRecovered ? 'recovered-and-verified' : 'auto-hard-reload-verified'
+        });
+        justVerifiedEvent = {
+          eventType: wasRecovered ? 'recovered' : 'verified',
+          deviceVersion: APP_VERSION,
+          recoverCount: updatedStats.recoverCount,
+          triggerCount: updatedStats.triggerCount
+        };
+      } else if (stats.enabled !== false && (pending.attempts || 0) < 2 && navigator.onLine) {
+        // Loaded page STILL had old version after update -> force one automatic hard reload recovery!
+        justVerifiedEvent = null;
+        try {
+          localStorage.setItem(PENDING_HR_KEY, JSON.stringify({
+            targetVer: pending.targetVer,
+            startedAt: pending.startedAt || Date.now(),
+            attempts: (pending.attempts || 0) + 1,
+            reason: 'version-mismatch-recovery'
+          }));
+        } catch (e) {}
+        writeHardReloadStats({
+          status: 'recovering',
+          recoverCount: (stats.recoverCount || 0) + 1,
+          lastRecoveredAt: Date.now(),
+          lastMethod: 'version-mismatch-recovery'
+        });
+        purgeStaleShellCachesForced().then(function () {
+          try {
+            var b = hasValidSession() ? './player' : './';
+            location.replace(b + '?_u=' + encodeURIComponent(pending.targetVer) + '&_hr=rec_' + Date.now().toString(36));
+          } catch (e) {
+            try { location.reload(); } catch (e2) {}
+          }
+        });
+        return;
+      } else {
+        try { localStorage.removeItem(PENDING_HR_KEY); } catch (e) {}
+      }
+    } else if (!stats.lastVerifiedAt) {
+      writeHardReloadStats({ status: 'verified', verifiedVersion: APP_VERSION, lastVerifiedAt: Date.now(), lastMethod: 'boot-active' });
+    }
+  }
+
   function init() {
+    verifyHardReloadOnBoot();
     // Check version.json IMMEDIATELY (don't wait for slow mobile window.load!)
     if (navigator.onLine) {
       runVersionCheck(false);
@@ -719,6 +912,26 @@
     hasValidSession: hasValidSession,
     checkUpdate: function () { return runVersionCheck(false); },
     forceCheckAndUpdate: function () { return runVersionCheck(true); },
+    getHardReloadInfo: function () {
+      var st = readHardReloadStats();
+      return Object.assign({}, st, { justVerifiedEvent: justVerifiedEvent });
+    },
+    consumeVerifiedEvent: function () {
+      var ev = justVerifiedEvent;
+      justVerifiedEvent = null;
+      return ev;
+    },
+    setAutoHardReloadEnabled: function (on) {
+      try { localStorage.setItem(HARD_RELOAD_ENABLED_KEY, on === false ? '0' : '1'); } catch (e) {}
+      return writeHardReloadStats({ enabled: on !== false, working: on !== false, status: on === false ? 'paused' : 'verified' });
+    },
+    triggerHardReloadNow: function (reason) {
+      if (isShowing) return;
+      showUpdateOverlay('Auto Hard Reloading app...');
+      return clearAllAppCachesAndUpdateSW().then(function () {
+        finishUpdateAndReturn(APP_VERSION, reason || 'manual-test');
+      });
+    },
     preloadAppShell: function (forceRefresh) {
       var sent = false;
       try {

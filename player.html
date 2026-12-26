@@ -109,7 +109,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.8" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.9" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2831,23 +2831,53 @@
 
       let swRegCache = null;
       let bgNotifyAsked = false;
+      let offlineBannerDismissedForRun = false;
+      let lastOfflineProgressSnap = null;
 
       async function getSwRegForNotify() {
-        if (swRegCache) return swRegCache;
+        if (swRegCache && swRegCache.showNotification) return swRegCache;
         if (!('serviceWorker' in navigator)) return null;
         try {
-          swRegCache = await navigator.serviceWorker.getRegistration();
-          return swRegCache || null;
+          let reg = await navigator.serviceWorker.getRegistration('./').catch(() => null);
+          if (!reg) reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+          if (!reg && navigator.serviceWorker.ready) {
+            reg = await Promise.race([
+              navigator.serviceWorker.ready.catch(() => null),
+              new Promise(r => setTimeout(() => r(null), 1500))
+            ]);
+          }
+          if (reg) swRegCache = reg;
+          return reg || null;
         } catch {
           return null;
         }
       }
 
       function requestBgNotificationPermissionOnce() {
-        if (bgNotifyAsked || !('Notification' in window)) return;
+        if (!('Notification' in window)) return;
+        if (Notification.permission !== 'default') {
+          bgNotifyAsked = true;
+          return;
+        }
+        if (bgNotifyAsked) return;
         bgNotifyAsked = true;
-        if (Notification.permission === 'default') {
-          try { Notification.requestPermission().catch(() => {}); } catch {}
+        try {
+          Promise.resolve(Notification.requestPermission()).then((perm) => {
+            if (perm === 'granted') {
+              const nBtn = document.getElementById('offlineEnableNotifyBtn');
+              if (nBtn) nBtn.remove();
+              const sBtn = document.getElementById('settingsEnableNotifBtn');
+              if (sBtn) sBtn.remove();
+              if ((isCachingOffline || isSwDownloading) && lastOfflineProgressSnap) {
+                const sn = lastOfflineProgressSnap;
+                showUnifiedOsDownloadProgress(sn.done, sn.total, sn.title, sn.remainingCount, sn.remainingBytes, sn.etaText, true);
+              }
+            } else if (perm === 'default') {
+              bgNotifyAsked = false;
+            }
+          }).catch(() => { bgNotifyAsked = false; });
+        } catch {
+          bgNotifyAsked = false;
         }
       }
 
@@ -2869,9 +2899,9 @@
           silent: true
         };
         try {
-          if (reg && reg.showNotification) {
+          if (reg && typeof reg.showNotification === 'function') {
             await reg.showNotification(title, opts);
-          } else {
+          } else if (typeof Notification === 'function') {
             new Notification(title, opts);
           }
         } catch {}
@@ -2986,6 +3016,12 @@
       }
 
       function updateOfflineDownloadBanner(done, total, title, remainingCount, remainingBytes, etaText, skipOsNotif = false, engineLabel = '') {
+        lastOfflineProgressSnap = { done, total, title, remainingCount, remainingBytes, etaText };
+        // Always mirror live download progress to unified OS notification bar unless SW batch already updated it
+        if (!skipOsNotif) {
+          showUnifiedOsDownloadProgress(done, total, title, remainingCount, remainingBytes, etaText, done >= total || done === 0);
+        }
+        if (offlineBannerDismissedForRun) return;
         const container = document.getElementById('toastContainer');
         if (!container) return;
         let banner = document.getElementById('offlineSaveBanner');
@@ -3003,6 +3039,7 @@
               <span class="inline-flex items-center gap-1.5 shrink-0">
                 <span id="offlineSaveEngineBadge" class="px-1.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-[9.5px] font-bold text-cyan-300">Auto Sync</span>
                 <span id="offlineSaveCount" class="tabular-nums text-emerald-300 font-bold">0/0</span>
+                <button id="offlineDismissBannerBtn" type="button" class="w-5 h-5 rounded-full hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white cursor-pointer" aria-label="Hide download bar"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
               </span>
             </div>
             <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
@@ -3010,11 +3047,16 @@
             </div>
             <div id="offlineSaveMeta" class="text-[10.5px] text-slate-300 tabular-nums truncate">Preparing offline download...</div>
             ${isAndroidUa ? `<div class="text-[10px] text-amber-300/90 leading-snug">Android tip: Set Browser/App Battery &rarr; Unrestricted so downloads stay fast when locked.</div>` : ''}
-            ${('Notification' in window && Notification.permission === 'default') ? `<button id="offlineEnableNotifyBtn" type="button" class="self-start mt-0.5 px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/45 text-[10px] font-semibold text-emerald-300 cursor-pointer">Enable Notification Panel Alerts</button>` : ''}
+            ${('Notification' in window && Notification.permission === 'default') ? `<button id="offlineEnableNotifyBtn" type="button" class="self-start mt-0.5 px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/45 text-[10px] font-semibold text-emerald-300 cursor-pointer">Turn On Top Panel Notification Bar</button>` : ''}
           `;
           syncToastContainerPosition();
           container.appendChild(banner);
+          if (window.lucide) lucide.createIcons({ nodes: [banner] });
           attachToastSwipeToDismiss(banner);
+          banner.querySelector('#offlineDismissBannerBtn')?.addEventListener('click', () => {
+            offlineBannerDismissedForRun = true;
+            dismissToastElement(banner, 'up');
+          });
           const nBtn = banner.querySelector('#offlineEnableNotifyBtn');
           if (nBtn) {
             nBtn.addEventListener('click', async () => {
@@ -3022,7 +3064,11 @@
                 const perm = await Notification.requestPermission();
                 if (perm === 'granted') {
                   nBtn.remove();
-                  showToast('Background download alerts enabled!', 'success', 2500);
+                  showToast('Top Notification Bar enabled!', 'success', 2500);
+                  if (lastOfflineProgressSnap) {
+                    const sn = lastOfflineProgressSnap;
+                    showUnifiedOsDownloadProgress(sn.done, sn.total, sn.title, sn.remainingCount, sn.remainingBytes, sn.etaText, true);
+                  }
                 }
               } catch {}
             });
@@ -3041,10 +3087,6 @@
         if (engEl && engineLabel) engEl.textContent = engineLabel;
         const metaStr = `${remainingCount} remaining • ${mbLeft} MB left${etaText ? ` • ${etaText}` : ''}`;
         if (metaEl) metaEl.textContent = metaStr;
-        // Always mirror live download progress to unified OS notification bar unless SW batch already updated it
-        if (!skipOsNotif) {
-          showUnifiedOsDownloadProgress(done, total, title, remainingCount, remainingBytes, etaText, done >= total);
-        }
       }
 
       function removeOfflineDownloadBanner() {
@@ -3281,11 +3323,8 @@
               updateTrackOfflineBadgeUI(d.trackId);
               scheduleMetadataCacheSave();
             }
-            if (isManualCachingOffline) {
-              updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '', true, 'SW Auto-Push');
-            } else {
-              updateAdminSelfHealCardUI();
-            }
+            updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '', true, 'SW Auto-Push');
+            if (!isManualCachingOffline) updateAdminSelfHealCardUI();
           } else if (d.type === 'BG_DL_NEED_RESIGN') {
             isCachingOffline = false;
             isSwDownloading = false;
@@ -3353,6 +3392,8 @@
             isManualCachingOffline = false;
             lastSwBgActivityAt = 0;
             lastDlBeatAt = 0;
+            offlineBannerDismissedForRun = false;
+            lastOfflineProgressSnap = null;
             releaseBgAgentLock();
             removeOfflineDownloadBanner();
             await hydrateSavedOfflineTracksFromIdb(true);
@@ -3613,6 +3654,7 @@
             <span class="font-semibold text-slate-300 flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-violet-400"></i><span>Audio Quality Guard Agent</span></span>
             ${qualityPill}
           </div>
+          ${renderAdminHardReloadStatusRow()}
           <div class="grid grid-cols-2 gap-1.5 text-[10.5px]">
             <div class="px-2.5 py-1.5 rounded-xl surface-inset flex items-center justify-between">
               <span class="text-slate-400">Cloud API</span>${dbPill}
@@ -3757,6 +3799,7 @@
               if (health && health.preloadSignal) handleServerPreloadSignal(health.preloadSignal);
               if (health && health.cacheSignal) handleServerCacheSignal(health.cacheSignal);
               if (health && health.qualitySignal) handleServerQualitySignal(health.qualitySignal);
+              if (health && health.hardReloadSignal) handleServerHardReloadSignal(health.hardReloadSignal);
               if (!fixedThisPass && health && health.ok) {
                 state.selfHeal.lastAction = 'All systems healthy & auto-healing active';
               } else if (health && !health.ok) {
@@ -3936,7 +3979,10 @@
         }
 
         isCachingOffline = true;
-        if (isManual) isManualCachingOffline = true;
+        if (isManual) {
+          isManualCachingOffline = true;
+          offlineBannerDismissedForRun = false;
+        }
         lastDlBeatAt = Date.now();
         updateSelectionHeader();
         syncAgentAuthToSw();
@@ -3947,9 +3993,7 @@
           const totalBytes = targets.reduce((sum, t) => sum + Math.max(0, Number(t.size) || 2 * 1024 * 1024), 0);
           const payload = await prepareBgPayload(targets, 12, true);
           if (payload.length > 0) {
-            if (isManual) {
-              updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalBytes, 'syncing in background...', true, 'SW Auto-Push');
-            }
+            updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalBytes, 'syncing in background...', true, 'SW Auto-Push');
             const startedSw = await dispatchToServiceWorkerBgDownload(targets, payload);
             if (startedSw) {
               return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline, delegatedToSw: true };
@@ -4056,22 +4100,16 @@
             const nowMs = Date.now();
             if (completedCount === targets.length || (nowMs - lastNotifAt) >= 1200) {
               lastNotifAt = nowMs;
-              if (isManual) {
-                updateOfflineDownloadBanner(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText, false, concurrency === 1 ? 'Safe Mode' : 'Page Direct');
-              } else {
-                showUnifiedOsDownloadProgress(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText, completedCount === targets.length);
-              }
+              const engLabel = concurrency === 1 ? 'Safe Mode' : (isManual ? 'Page Direct' : 'Auto Offline');
+              updateOfflineDownloadBanner(completedCount, targets.length, track.title, remainingCount, totalRemainingBytes, etaText, false, engLabel);
             }
             if (btnEl) btnEl.textContent = `Saving ${completedCount}/${targets.length}...`;
           }
         };
 
         try {
-          if (isManual) {
-            updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalRemainingBytes, 'starting...', false, concurrency === 1 ? 'Safe Mode' : 'Page Direct');
-          } else {
-            showUnifiedOsDownloadProgress(0, targets.length, targets[0].title, targets.length, totalRemainingBytes, 'auto-saving...', true);
-          }
+          const startEngLabel = concurrency === 1 ? 'Safe Mode' : (isManual ? 'Page Direct' : 'Auto Offline');
+          updateOfflineDownloadBanner(0, targets.length, targets[0].title, targets.length, totalRemainingBytes, isManual ? 'starting...' : 'auto-saving...', false, startEngLabel);
           const workers = Array.from({ length: Math.min(concurrency, targets.length) }, async () => {
             while (nextIndex < targets.length && !quotaHit) {
               const idx = nextIndex++;
@@ -4125,6 +4163,8 @@
           isCachingOffline = false;
           if (isManual) isManualCachingOffline = false;
           lastDlBeatAt = 0;
+          offlineBannerDismissedForRun = false;
+          lastOfflineProgressSnap = null;
           removeOfflineDownloadBanner();
           if (btnEl) btnEl.textContent = prevBtnText;
           updateSelectionHeader();
@@ -4581,6 +4621,19 @@
           autoCompressNormalUploads: false,
           maxUncompressedMb: 14,
           status: 'active'
+        },
+        // Post-Update Auto Hard Reload status & telemetry
+        hardReload: {
+          enabled: true,
+          working: true,
+          status: 'active',
+          totalVerified: 0,
+          totalRecovered: 0,
+          lastEventType: 'armed',
+          lastDeviceName: 'System Default',
+          lastDeviceVersion: '1.2.9',
+          lastVerifiedAt: null,
+          lastRecoveredAt: null
         },
         // Real 10-slider Web Audio DJ & Bass FX state
         fx: {
@@ -5451,7 +5504,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.8';
+            const keepName = 'lumen-music-shell-v1.2.9';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -5505,6 +5558,196 @@
         };
         updateAdminSelfHealCardUI();
         updateSettingsCompressBar();
+      }
+
+      function renderAdminHardReloadStatusRow() {
+        const srv = state.hardReload || {};
+        const local = (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.getHardReloadInfo === 'function')
+          ? window.LumenUpdateScreen.getHardReloadInfo()
+          : { enabled: true, working: true, status: 'verified', triggerCount: 0, recoverCount: 0 };
+        const active = srv.enabled !== false && local.enabled !== false;
+        const verifiedTotal = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
+        const recovTotal = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
+        const pill = active
+          ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Working &bull; ${verifiedTotal} ok / ${recovTotal} fixed</span>`
+          : `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold">Paused</span>`;
+        return `
+          <div class="px-3 py-2 rounded-xl surface-inset flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span class="font-semibold text-slate-300 flex items-center gap-1.5"><i data-lucide="rotate-cw" class="w-3.5 h-3.5 text-cyan-400"></i><span>Auto Hard Reload After Update</span></span>
+            ${pill}
+          </div>
+        `;
+      }
+
+      function renderAdminClearCacheCardHtml() {
+        const c = state.cacheControl || {};
+        const autoOn = c.autoDefault !== false;
+        return `
+          <div id="adminClearCacheCard" class="p-3.5 rounded-2xl surface-elevated border border-emerald-500/35 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                <i data-lucide="sparkles" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                <span class="truncate">Auto Clear Cache (All User Devices)</span>
+                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
+              </div>
+              <span id="adminCacheStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full ${autoOn ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-500 dark:text-emerald-300' : 'surface-card border border-[var(--border-subtle)] text-slate-400'} text-[10px] font-bold shrink-0">
+                <span class="w-1.5 h-1.5 rounded-full ${autoOn ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}"></span>
+                <span>${autoOn ? 'Auto Clean ON' : 'Manual Only'}</span>
+              </span>
+            </div>
+            <div id="adminCacheLastLabel" class="text-[11px] text-slate-400 leading-snug">
+              ${c.clearedAt ? `Last clean: ${new Date(c.clearedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(c.clearedBy || 'System Default')}) &bull; Songs stay safe` : 'Auto-enabled by default &bull; Clears stale caches cleanly while preserving offline songs'}
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <button
+                id="adminAutoClearCacheToggle"
+                type="button"
+                role="switch"
+                aria-checked="${autoOn ? 'true' : 'false'}"
+                class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full surface-card border ${autoOn ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-[var(--border-subtle)]'} text-xs font-semibold cursor-pointer transition-all"
+              >
+                <span data-cache-toggle-text class="${autoOn ? 'text-emerald-500 dark:text-emerald-300' : 'text-slate-400'} whitespace-nowrap">Auto Clear Cache</span>
+                <span data-cache-toggle-track class="relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${autoOn ? 'bg-gradient-to-r from-emerald-500 to-cyan-400' : 'bg-slate-600/70'}">
+                  <span data-cache-toggle-knob class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${autoOn ? 'translate-x-4' : 'translate-x-0'}"></span>
+                </span>
+              </button>
+              <button id="adminClearAllCacheBtn" type="button" class="px-4 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-emerald-600 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-all">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Clear All Users Cache</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      function bindAdminClearCacheEvents() {
+        const toggleBtn = document.getElementById('adminAutoClearCacheToggle');
+        const clearBtn = document.getElementById('adminClearAllCacheBtn');
+        if (toggleBtn && state.isPermanentAdmin) {
+          lumenApi('cache-status', { deviceKey: getOrCreateDeviceKey() }).then((st) => {
+            if (st && st.cacheSignal) handleServerCacheSignal(st.cacheSignal);
+            if (st && st.qualitySignal) handleServerQualitySignal(st.qualitySignal);
+            if (st && st.hardReloadSignal) handleServerHardReloadSignal(st.hardReloadSignal);
+          }).catch(() => {});
+          toggleBtn.addEventListener('click', async () => {
+            const nextVal = !(state.cacheControl && state.cacheControl.autoDefault !== false);
+            toggleBtn.disabled = true;
+            try {
+              const res = await lumenApi('toggle-auto-clear-cache', {
+                deviceKey: getOrCreateDeviceKey(),
+                enabled: nextVal,
+                version: '1.2.9'
+              });
+              if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
+              showToast(
+                nextVal
+                  ? 'Auto Clear Cache ON: Sabhi users devices ka stale cache apne app clean hota rahega (songs safe).'
+                  : 'Auto Clear Cache paused (manual clear button still active).',
+                nextVal ? 'success' : 'info',
+                3800
+              );
+            } catch (err) {
+              showToast(err && err.message ? err.message : 'Could not toggle Auto Clear Cache.', 'error');
+            } finally {
+              toggleBtn.disabled = false;
+              updateAdminCacheControlUI();
+            }
+          });
+        }
+        if (clearBtn && state.isPermanentAdmin) {
+          clearBtn.addEventListener('click', async () => {
+            clearBtn.disabled = true;
+            try {
+              const res = await lumenApi('trigger-global-cache-clear', {
+                deviceKey: getOrCreateDeviceKey(),
+                version: '1.2.9'
+              });
+              if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
+              await clearAppBrowserCachesNow('all');
+              showToast('Global cache clear broadcast sent! Sabhi user devices ke cache saaf ho rahe hain (offline songs safe).', 'success', 4800);
+            } catch (err) {
+              showToast(err && err.message ? err.message : 'Could not trigger global cache clear.', 'error');
+            } finally {
+              updateAdminCacheControlUI();
+            }
+          });
+        }
+      }
+
+      function handleServerHardReloadSignal(signal) {
+        if (!signal || typeof signal !== 'object') return;
+        state.hardReload = {
+          enabled: signal.enabled !== false,
+          working: signal.working !== false,
+          status: signal.status || (signal.enabled === false ? 'paused' : 'active'),
+          totalVerified: Math.max(0, Number(signal.totalVerified) || 0),
+          totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
+          lastEventType: signal.lastEventType || 'armed',
+          lastDeviceName: signal.lastDeviceName || 'System Default',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.2.9',
+          lastVerifiedAt: signal.lastVerifiedAt || null,
+          lastRecoveredAt: signal.lastRecoveredAt || null
+        };
+        if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.setAutoHardReloadEnabled === 'function') {
+          window.LumenUpdateScreen.setAutoHardReloadEnabled(state.hardReload.enabled);
+        }
+        updateAdminHardReloadCardUI();
+        updateAdminSelfHealCardUI();
+      }
+
+      function syncHardReloadTelemetryOnBoot() {
+        try {
+          if (!navigator.onLine || !isCloudConfigured()) return;
+          if (!window.LumenUpdateScreen || typeof window.LumenUpdateScreen.consumeVerifiedEvent !== 'function') return;
+          const ev = window.LumenUpdateScreen.consumeVerifiedEvent();
+          if (!ev) return;
+          lumenApi('report-hard-reload', {
+            deviceKey: getOrCreateDeviceKey(),
+            deviceName: getVisitorName() || 'User Device',
+            deviceVersion: ev.deviceVersion || '1.2.9',
+            eventType: ev.eventType || 'verified'
+          }).then((res) => {
+            if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
+          }).catch(() => {});
+        } catch {}
+      }
+
+      function updateAdminHardReloadCardUI() {
+        const card = document.getElementById('adminHardReloadCard');
+        if (!card || !state.isPermanentAdmin) return;
+        const srv = state.hardReload || {};
+        const local = (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.getHardReloadInfo === 'function')
+          ? window.LumenUpdateScreen.getHardReloadInfo()
+          : { enabled: true, working: true, status: 'verified', triggerCount: 0, recoverCount: 0 };
+        const on = srv.enabled !== false && local.enabled !== false;
+        const badge = document.getElementById('adminHardReloadBadge');
+        const infoLbl = document.getElementById('adminHardReloadInfoLabel');
+        const tglBtn = document.getElementById('adminAutoHardReloadToggle');
+        if (badge) {
+          badge.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+            on ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-500 dark:text-emerald-300' : 'surface-card border border-[var(--border-subtle)] text-slate-400'
+          }`;
+          badge.innerHTML = on
+            ? `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span><span>Working &bull; Active</span>`
+            : `<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span><span>Paused</span>`;
+        }
+        if (infoLbl) {
+          const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
+          const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
+          const whoStr = srv.lastVerifiedAt
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.2.9')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.2.9')})`;
+          infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
+        }
+        if (tglBtn) {
+          tglBtn.setAttribute('aria-checked', on ? 'true' : 'false');
+          const txt = tglBtn.querySelector('[data-hr-toggle-text]');
+          const track = tglBtn.querySelector('[data-hr-toggle-track]');
+          const knob = tglBtn.querySelector('[data-hr-toggle-knob]');
+          if (txt) txt.className = `${on ? 'text-cyan-500 dark:text-cyan-300' : 'text-slate-400'} whitespace-nowrap`;
+          if (track) track.className = `relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${on ? 'bg-gradient-to-r from-cyan-500 to-emerald-400' : 'bg-slate-600/70'}`;
+          if (knob) knob.className = `absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${on ? 'translate-x-4' : 'translate-x-0'}`;
+        }
       }
 
       function updateAdminCacheControlUI() {
@@ -5814,6 +6057,11 @@
               <button data-close-modal type="button" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
 
+            <div class="mb-3.5 space-y-2.5">
+              ${renderAdminClearCacheCardHtml()}
+              ${renderAdminHardReloadStatusRow()}
+            </div>
+
             <div class="flex items-center gap-2 mb-3.5">
               <button id="adminTabUsersBtn" type="button" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition-all ${activeTab === 'users' ? 'bg-amber-400 text-[#1A1206]' : 'surface-elevated text-slate-300'}">Users (${rows.length})</button>
               <button id="adminTabUploadsBtn" type="button" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition-all ${activeTab === 'uploads' ? 'bg-amber-400 text-[#1A1206]' : 'surface-elevated text-slate-300'}">Song Uploads (${cloudSongs.length})</button>
@@ -5878,6 +6126,7 @@
           document.getElementById('adminTabUploadsBtn')?.addEventListener('click', () => openAdminVisitorsModal('uploads', uploaderFilter, searchTerm));
           document.getElementById('adminRefreshPanelBtn')?.addEventListener('click', () => openAdminVisitorsModal(activeTab, uploaderFilter, searchTerm));
           document.getElementById('adminVisitorsBackBtn')?.addEventListener('click', openSettingsModal);
+          bindAdminClearCacheEvents();
 
           document.querySelectorAll('[data-admin-uploader-filter]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -10660,6 +10909,7 @@
                 </div>
                 <button id="settingsViewVisitorsBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-[#1A1206] text-xs font-bold cursor-pointer shrink-0">View Users</button>
               </div>
+              ${renderAdminClearCacheCardHtml()}
             ` : ''}
 
             <div class="p-3.5 rounded-2xl surface-elevated space-y-2">
@@ -10802,7 +11052,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.8 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.9 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -10835,37 +11085,37 @@
                 </div>
               </div>
 
-              <div id="adminClearCacheCard" class="p-3.5 rounded-2xl surface-elevated border border-emerald-500/30 space-y-2.5">
+              <div id="adminHardReloadCard" class="p-3.5 rounded-2xl surface-elevated border border-cyan-500/30 space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
                   <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
-                    <i data-lucide="sparkles" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-                    <span class="truncate">Auto Clear Cache (All Devices)</span>
+                    <i data-lucide="rotate-cw" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                    <span class="truncate">Auto Hard Reload After Update</span>
                     <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
                   </div>
-                  <span id="adminCacheStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full ${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-500 dark:text-emerald-300' : 'surface-card border border-[var(--border-subtle)] text-slate-400'} text-[10px] font-bold shrink-0">
-                    <span class="w-1.5 h-1.5 rounded-full ${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}"></span>
-                    <span>${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'Auto Clean ON' : 'Manual Only'}</span>
+                  <span id="adminHardReloadBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full ${(state.hardReload && state.hardReload.enabled !== false) ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-500 dark:text-emerald-300' : 'surface-card border border-[var(--border-subtle)] text-slate-400'} text-[10px] font-bold shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full ${(state.hardReload && state.hardReload.enabled !== false) ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}"></span>
+                    <span>${(state.hardReload && state.hardReload.enabled !== false) ? 'Working &bull; Active' : 'Paused'}</span>
                   </span>
                 </div>
-                <div id="adminCacheLastLabel" class="text-[11px] text-slate-400 leading-snug">
-                  ${state.cacheControl && state.cacheControl.clearedAt ? `Last clean: ${new Date(state.cacheControl.clearedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(state.cacheControl.clearedBy || 'System Default')}) &bull; Songs stay safe` : 'Auto-enabled by default &bull; Clears stale caches cleanly while preserving offline songs'}
+                <div id="adminHardReloadInfoLabel" class="text-[11px] text-slate-400 leading-snug">
+                  Prevents getting stuck on update overlay &bull; Auto-recovers &amp; verifies latest build
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                   <button
-                    id="adminAutoClearCacheToggle"
+                    id="adminAutoHardReloadToggle"
                     type="button"
                     role="switch"
-                    aria-checked="${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'true' : 'false'}"
-                    class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full surface-card border ${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-[var(--border-subtle)]'} text-xs font-semibold cursor-pointer transition-all"
+                    aria-checked="${(state.hardReload && state.hardReload.enabled !== false) ? 'true' : 'false'}"
+                    class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full surface-card border ${(state.hardReload && state.hardReload.enabled !== false) ? 'border-cyan-500/50 bg-cyan-500/10' : 'border-[var(--border-subtle)]'} text-xs font-semibold cursor-pointer transition-all"
                   >
-                    <span data-cache-toggle-text class="${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'text-emerald-500 dark:text-emerald-300' : 'text-slate-400'} whitespace-nowrap">Auto Clear Cache</span>
-                    <span data-cache-toggle-track class="relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'bg-gradient-to-r from-emerald-500 to-cyan-400' : 'bg-slate-600/70'}">
-                      <span data-cache-toggle-knob class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${(state.cacheControl && state.cacheControl.autoDefault !== false) ? 'translate-x-4' : 'translate-x-0'}"></span>
+                    <span data-hr-toggle-text class="${(state.hardReload && state.hardReload.enabled !== false) ? 'text-cyan-500 dark:text-cyan-300' : 'text-slate-400'} whitespace-nowrap">Auto Hard Reload</span>
+                    <span data-hr-toggle-track class="relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${(state.hardReload && state.hardReload.enabled !== false) ? 'bg-gradient-to-r from-cyan-500 to-emerald-400' : 'bg-slate-600/70'}">
+                      <span data-hr-toggle-knob class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${(state.hardReload && state.hardReload.enabled !== false) ? 'translate-x-4' : 'translate-x-0'}"></span>
                     </span>
                   </button>
-                  <button id="adminClearAllCacheBtn" type="button" class="px-4 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-emerald-600 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-all">
-                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                    <span>Clear All Users Cache</span>
+                  <button id="adminTestHardReloadBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-all">
+                    <i data-lucide="refresh-ccw" class="w-3.5 h-3.5"></i>
+                    <span>Test Hard Reload</span>
                   </button>
                 </div>
               </div>
@@ -10969,7 +11219,7 @@
                   </div>
                   <div class="flex flex-col gap-0.5 text-[11px] text-slate-400">
                     <span id="settingsCompressLabel" class="truncate text-[var(--text-primary)] font-medium">HD Original Quality ON</span>
-                    <span id="settingsCompressSub">Normal MP3/M4A files play &amp; upload in original quality; videos convert cleanly at 192 kbps.</span>
+                    <span id="settingsCompressSub">Cloud compression uses 256 kbps stereo cleanly — IndexedDB always keeps original lossless quality.</span>
                   </div>
                 </div>
 
@@ -11093,7 +11343,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.8_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.9_' + Date.now().toString(36));
             }
           });
         }
@@ -11114,10 +11364,16 @@
               if (perm === 'granted') {
                 settingsEnableNotifBtn.remove();
                 showToast('Download notification bar enabled!', 'success', 3000);
+                if ((isCachingOffline || isSwDownloading) && lastOfflineProgressSnap) {
+                  const sn = lastOfflineProgressSnap;
+                  showUnifiedOsDownloadProgress(sn.done, sn.total, sn.title, sn.remainingCount, sn.remainingBytes, sn.etaText, true);
+                }
               }
             } catch {}
           });
         }
+
+        bindAdminClearCacheEvents();
 
         const adminGlobalPreloadBtn = document.getElementById('adminGlobalPreloadBtn');
         if (adminGlobalPreloadBtn && state.isPermanentAdmin) {
@@ -11125,13 +11381,14 @@
             if (st && st.preloadSignal) handleServerPreloadSignal(st.preloadSignal);
             if (st && st.cacheSignal) handleServerCacheSignal(st.cacheSignal);
             if (st && st.qualitySignal) handleServerQualitySignal(st.qualitySignal);
+            if (st && st.hardReloadSignal) handleServerHardReloadSignal(st.hardReloadSignal);
           }).catch(() => {});
           adminGlobalPreloadBtn.addEventListener('click', async () => {
             adminGlobalPreloadBtn.disabled = true;
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.8';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.9';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -11147,50 +11404,52 @@
           });
         }
 
-        const adminAutoClearCacheToggle = document.getElementById('adminAutoClearCacheToggle');
-        if (adminAutoClearCacheToggle && state.isPermanentAdmin) {
-          adminAutoClearCacheToggle.addEventListener('click', async () => {
-            const nextVal = !(state.cacheControl && state.cacheControl.autoDefault !== false);
-            adminAutoClearCacheToggle.disabled = true;
+        updateAdminHardReloadCardUI();
+        const adminAutoHardReloadToggle = document.getElementById('adminAutoHardReloadToggle');
+        if (adminAutoHardReloadToggle && state.isPermanentAdmin) {
+          adminAutoHardReloadToggle.addEventListener('click', async () => {
+            const nextVal = !(state.hardReload && state.hardReload.enabled !== false);
+            adminAutoHardReloadToggle.disabled = true;
             try {
-              const res = await lumenApi('toggle-auto-clear-cache', {
+              const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.8'
+                version: '1.2.9'
               });
-              if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
+              if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
-                nextVal
-                  ? 'Auto Clear Cache ON: Sabhi users devices ka stale cache apne app clean hota rahega (songs safe).'
-                  : 'Auto Clear Cache paused (manual clear button still active).',
+                nextVal ? 'Auto Hard Reload ON: Update ke baad screen atakne par automatic fresh reload hoga.' : 'Auto Hard Reload paused.',
                 nextVal ? 'success' : 'info',
-                3800
+                3600
               );
             } catch (err) {
-              showToast(err && err.message ? err.message : 'Could not toggle Auto Clear Cache.', 'error');
+              showToast(err && err.message ? err.message : 'Could not update Auto Hard Reload.', 'error');
             } finally {
-              adminAutoClearCacheToggle.disabled = false;
-              updateAdminCacheControlUI();
+              adminAutoHardReloadToggle.disabled = false;
+              updateAdminHardReloadCardUI();
             }
           });
         }
 
-        const adminClearAllCacheBtn = document.getElementById('adminClearAllCacheBtn');
-        if (adminClearAllCacheBtn && state.isPermanentAdmin) {
-          adminClearAllCacheBtn.addEventListener('click', async () => {
-            adminClearAllCacheBtn.disabled = true;
+        const adminTestHardReloadBtn = document.getElementById('adminTestHardReloadBtn');
+        if (adminTestHardReloadBtn && state.isPermanentAdmin) {
+          adminTestHardReloadBtn.addEventListener('click', async () => {
+            adminTestHardReloadBtn.disabled = true;
             try {
-              const res = await lumenApi('trigger-global-cache-clear', {
+              await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.8'
-              });
-              if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
-              await clearAppBrowserCachesNow('all');
-              showToast('Global cache clear broadcast sent! Sabhi user devices ke cache saaf ho rahe hain (offline songs safe).', 'success', 4800);
-            } catch (err) {
-              showToast(err && err.message ? err.message : 'Could not trigger global cache clear.', 'error');
-            } finally {
-              updateAdminCacheControlUI();
+                deviceName: getVisitorName() || 'Sagar Khatri',
+                deviceVersion: '1.2.9',
+                eventType: 'manual-test'
+              }).catch(() => {});
+              if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
+                closeModal();
+                window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
+              } else {
+                location.replace('./player?_u=1.2.9&_hr=' + Date.now().toString(36));
+              }
+            } catch {
+              adminTestHardReloadBtn.disabled = false;
             }
           });
         }
@@ -11367,7 +11626,7 @@
 
         const settingsViewVisitorsBtn = document.getElementById('settingsViewVisitorsBtn');
         if (settingsViewVisitorsBtn) {
-          settingsViewVisitorsBtn.addEventListener('click', openAdminVisitorsModal);
+          settingsViewVisitorsBtn.addEventListener('click', () => openAdminVisitorsModal('users'));
         }
 
         const settingsCloudDeleteToggle = document.getElementById('settingsCloudDeleteToggle');
@@ -11940,6 +12199,7 @@
                     if (res && res.preloadSignal) handleServerPreloadSignal(res.preloadSignal);
                     if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
                     if (res && res.qualitySignal) handleServerQualitySignal(res.qualitySignal);
+                    if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
                     if (res && res.allowed === false) clearLoungeSession('removed');
                   })
                   .catch(() => {});
@@ -12651,6 +12911,8 @@
             if (v && v.preloadSignal) handleServerPreloadSignal(v.preloadSignal);
             if (v && v.cacheSignal) handleServerCacheSignal(v.cacheSignal);
             if (v && v.qualitySignal) handleServerQualitySignal(v.qualitySignal);
+            if (v && v.hardReloadSignal) handleServerHardReloadSignal(v.hardReloadSignal);
+            syncHardReloadTelemetryOnBoot();
             if (v && v.expiresAt) {
               try {
                 if (sessionStorage.getItem(LOUNGE_TOKEN_KEY)) sessionStorage.setItem(LOUNGE_EXP_KEY, String(v.expiresAt));
@@ -12901,6 +13163,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.8"></script>
+  <script src="./update-overlay.js?v=1.2.9"></script>
 </body>
 </html>

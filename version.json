@@ -1,8 +1,13 @@
 {
-  "version": "1.2.8",
-  "minVersion": "1.2.8",
-  "updatedAt": "2026-12-26T19:26:00+05:00",
+  "version": "1.2.9",
+  "minVersion": "1.2.9",
+  "updatedAt": "2026-12-26T19:45:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.9",
+      "title": "Restored Live Download Notification Bar + Front-and-Center Admin Auto Clear Cache",
+      "note": "Fixed missing in-app & OS download progress bar during automatic background syncing, strengthened Android ServiceWorker notification delivery, added Audio Quality Guard Agent status, and placed Admin 'Auto Clear Cache (All User Devices)' right at the top of Settings and inside Admin Control Panel."
+    },
     {
       "version": "1.2.8",
       "title": "Unified OS Download Notification Bar + Admin Auto Clear Cache (All Users)",
