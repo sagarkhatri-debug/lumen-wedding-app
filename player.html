@@ -50,7 +50,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.1.3" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.1.4" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -833,6 +833,46 @@
     html.low-ram:not(.dark) .glass-bar { background: rgba(255, 255, 255, 0.96); }
     html.low-ram[data-theme="liquid-glass"] #miniPlayer > div { background: rgba(14, 21, 48, 0.95) !important; }
     html.low-ram #expandedBackdrop { filter: none !important; opacity: 0.18 !important; }
+
+    /* Theme-aware Expanded Now Playing Stage */
+    #expandedPlayer {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      transition: background-color 0.35s ease, color 0.3s ease;
+    }
+    .expanded-scrim {
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--bg-primary) 42%, transparent) 0%,
+        color-mix(in srgb, var(--bg-primary) 82%, transparent) 52%,
+        var(--bg-primary) 100%
+      );
+    }
+    .expanded-topbar {
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--bg-primary) 92%, transparent) 0%,
+        color-mix(in srgb, var(--bg-primary) 64%, transparent) 68%,
+        transparent 100%
+      );
+    }
+    .expanded-art-glow {
+      background: radial-gradient(
+        circle,
+        color-mix(in srgb, var(--accent-purple) 46%, transparent) 0%,
+        color-mix(in srgb, var(--accent-blue) 26%, transparent) 46%,
+        color-mix(in srgb, var(--accent-cyan) 16%, transparent) 68%,
+        transparent 80%
+      );
+    }
+    html[data-theme="liquid-glass"] #expandedPlayer {
+      background: rgba(10, 15, 36, 0.72);
+      backdrop-filter: blur(28px) saturate(165%);
+      -webkit-backdrop-filter: blur(28px) saturate(165%);
+    }
+    html[data-theme="liquid-glass"] .expanded-scrim {
+      background: linear-gradient(180deg, rgba(11, 16, 36, 0.34) 0%, rgba(11, 16, 36, 0.68) 55%, rgba(11, 16, 36, 0.88) 100%);
+    }
     html.low-ram .artwork-aura,
     html.low-ram .dev-avatar-ring,
     html.low-ram .heart-beat { animation: none !important; filter: none !important; }
@@ -1284,31 +1324,31 @@
   </nav>
 
   <!-- Expanded Luxury Now Playing Stage -->
-  <div id="expandedPlayer" class="fixed inset-y-0 left-0 right-0 lg:left-[256px] xl:right-[320px] z-50 hidden flex-col bg-[#09090F] text-white overflow-hidden lg:border-x lg:border-white/10 shadow-2xl">
+  <div id="expandedPlayer" class="fixed inset-y-0 left-0 right-0 lg:left-[256px] xl:right-[320px] z-50 hidden flex-col overflow-hidden lg:border-x lg:border-[var(--border-subtle)] shadow-2xl">
     <!-- Ambient Blurred Artwork Backdrop -->
     <div id="expandedBackdrop" class="absolute inset-0 bg-cover bg-center scale-110 blur-[26px] md:blur-[48px] opacity-30 pointer-events-none transition-all duration-700"></div>
-    <div class="absolute inset-0 bg-gradient-to-b from-black/45 via-[#09090F]/82 to-[#09090F] pointer-events-none"></div>
+    <div class="expanded-scrim absolute inset-0 pointer-events-none"></div>
 
     <!-- Scrollable Inner Stage -->
     <div id="expandedScroll" class="relative z-10 flex flex-col flex-1 min-h-0 overflow-y-auto center-slider">
       <div class="flex flex-col min-h-full max-w-2xl w-full mx-auto px-5 sm:px-8 pb-[max(1.5rem,env(safe-area-inset-bottom))] justify-between">
         <!-- Sticky Top Bar -->
-        <div class="sticky top-0 z-30 -mx-5 sm:-mx-8 px-5 sm:px-8 pt-[max(1rem,env(safe-area-inset-top))] pb-3 bg-gradient-to-b from-[#09090F]/90 via-[#09090F]/65 to-transparent grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <div class="expanded-topbar sticky top-0 z-30 -mx-5 sm:-mx-8 px-5 sm:px-8 pt-[max(1rem,env(safe-area-inset-top))] pb-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           <div class="flex items-center justify-start">
-            <button id="closeExpandedBtn" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 shadow-lg flex items-center justify-center transition-colors cursor-pointer shrink-0" aria-label="Minimize Player">
+            <button id="closeExpandedBtn" class="w-10 h-10 rounded-full surface-elevated hover:border-[var(--border-strong)] shadow-lg flex items-center justify-center text-[var(--text-primary)] transition-colors cursor-pointer shrink-0" aria-label="Minimize Player">
               <i data-lucide="chevron-down" class="w-5 h-5"></i>
             </button>
           </div>
           <div class="text-center min-w-0 px-1">
-            <div class="text-[10px] uppercase tracking-[0.22em] text-violet-300/80 font-bold">Now Playing</div>
-            <div id="expandedAlbumTop" class="text-xs font-semibold text-slate-200 truncate max-w-[165px] sm:max-w-[260px]">Lumen Library</div>
+            <div class="text-[10px] uppercase tracking-[0.22em] font-bold" style="color: var(--accent-purple);">Now Playing</div>
+            <div id="expandedAlbumTop" class="text-xs font-semibold text-[var(--text-primary)] opacity-85 truncate max-w-[165px] sm:max-w-[260px]">Lumen Library</div>
           </div>
           <div class="flex items-center justify-end gap-2">
-            <button id="expandedSleepBtn" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center transition-colors cursor-pointer relative shrink-0" title="Sleep Timer" aria-label="Sleep Timer">
+            <button id="expandedSleepBtn" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] transition-colors cursor-pointer relative shrink-0" title="Sleep Timer" aria-label="Sleep Timer">
               <i data-lucide="moon" class="w-4 h-4"></i>
               <span id="expandedSleepDot" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-cyan-400"></span>
             </button>
-            <button id="expandedInfoBtn" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center transition-colors cursor-pointer shrink-0" title="Song Details" aria-label="Song Details">
+            <button id="expandedInfoBtn" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] transition-colors cursor-pointer shrink-0" title="Song Details" aria-label="Song Details">
               <i data-lucide="info" class="w-4 h-4"></i>
             </button>
           </div>
@@ -1317,28 +1357,28 @@
       <!-- Center: Sculpted Artwork + Visualizer + Track Meta -->
       <div class="my-4 sm:my-6 flex flex-col items-center">
         <div class="relative w-60 h-60 sm:w-72 sm:h-72 md:w-80 md:h-80 mb-5 flex items-center justify-center">
-          <div id="expandedArtGlow" class="absolute -inset-6 rounded-[40px] pointer-events-none artwork-aura" style="background: radial-gradient(circle, rgba(139,92,246,0.44) 0%, rgba(99,102,241,0.24) 45%, rgba(56,189,248,0.14) 68%, transparent 78%);"></div>
-          <div class="relative w-full h-full rounded-[28px] overflow-hidden border border-white/20 shadow-[0_28px_70px_-14px_rgba(0,0,0,0.85)]">
+          <div id="expandedArtGlow" class="expanded-art-glow absolute -inset-6 rounded-[40px] pointer-events-none artwork-aura"></div>
+          <div class="relative w-full h-full rounded-[28px] overflow-hidden border border-[var(--border-subtle)] shadow-[0_28px_70px_-14px_rgba(0,0,0,0.45)]">
             <img id="expandedArt" src="" alt="Album artwork" class="w-full h-full object-cover" />
           </div>
         </div>
 
         <!-- Live Frequency Visualizer Canvas -->
-        <div class="w-full max-w-md mb-5 rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2">
+        <div class="w-full max-w-md mb-5 rounded-2xl surface-inset px-3 py-2">
           <canvas id="mainVisualizerCanvas" width="440" height="56" class="w-full h-12 rounded-xl block"></canvas>
         </div>
 
         <!-- Title, Artist & Actions -->
         <div class="w-full max-w-md flex items-center justify-between gap-4">
           <div class="min-w-0">
-            <h2 id="expandedTitle" class="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight truncate">Track Title</h2>
-            <p id="expandedArtist" class="text-sm sm:text-base text-slate-300 truncate mt-1">Artist Name</p>
+            <h2 id="expandedTitle" class="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-[var(--text-primary)] truncate">Track Title</h2>
+            <p id="expandedArtist" class="text-sm sm:text-base text-slate-400 truncate mt-1">Artist Name</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <button id="expandedAddToPlaylistBtn" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/18 border border-white/10 flex items-center justify-center text-slate-200 cursor-pointer transition-colors" title="Add to Playlist" aria-label="Add to Playlist">
+            <button id="expandedAddToPlaylistBtn" class="w-10 h-10 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] cursor-pointer transition-colors" title="Add to Playlist" aria-label="Add to Playlist">
               <i data-lucide="list-plus" class="w-4 h-4"></i>
             </button>
-            <button id="expandedFavBtn" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/18 border border-white/10 flex items-center justify-center text-slate-200 cursor-pointer transition-colors" title="Favorite" aria-label="Favorite">
+            <button id="expandedFavBtn" class="w-10 h-10 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] cursor-pointer transition-colors" title="Favorite" aria-label="Favorite">
               <i data-lucide="heart" class="w-4 h-4"></i>
             </button>
           </div>
@@ -1356,33 +1396,33 @@
         </div>
 
         <div class="flex items-center justify-between px-1">
-          <button id="shuffleBtn" class="w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 transition-colors cursor-pointer" title="Shuffle" aria-label="Shuffle">
+          <button id="shuffleBtn" class="w-10 h-10 rounded-full hover:bg-[var(--surface-inset-hover)] flex items-center justify-center text-slate-400 transition-colors cursor-pointer" title="Shuffle" aria-label="Shuffle">
             <i data-lucide="shuffle" class="w-[18px] h-[18px]"></i>
           </button>
-          <button id="expandedPrevBtn" class="w-12 h-12 rounded-full bg-white/[0.06] hover:bg-white/14 border border-white/10 flex items-center justify-center text-white transition-all cursor-pointer" title="Previous" aria-label="Previous">
+          <button id="expandedPrevBtn" class="w-12 h-12 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer" title="Previous" aria-label="Previous">
             <i data-lucide="skip-back" class="w-5 h-5 fill-current"></i>
           </button>
           <button id="expandedPlayBtn" class="w-16 h-16 rounded-full lumen-btn-primary flex items-center justify-center shadow-2xl cursor-pointer" title="Play / Pause" aria-label="Play or Pause">
             <i id="expandedPlayIcon" data-lucide="play" class="w-7 h-7 fill-current ml-0.5"></i>
           </button>
-          <button id="expandedNextBtn" class="w-12 h-12 rounded-full bg-white/[0.06] hover:bg-white/14 border border-white/10 flex items-center justify-center text-white transition-all cursor-pointer" title="Next" aria-label="Next">
+          <button id="expandedNextBtn" class="w-12 h-12 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer" title="Next" aria-label="Next">
             <i data-lucide="skip-forward" class="w-5 h-5 fill-current"></i>
           </button>
-          <button id="repeatBtn" class="w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 transition-colors cursor-pointer relative" title="Repeat Mode" aria-label="Repeat">
+          <button id="repeatBtn" class="w-10 h-10 rounded-full hover:bg-[var(--surface-inset-hover)] flex items-center justify-center text-slate-400 transition-colors cursor-pointer relative" title="Repeat Mode" aria-label="Repeat">
             <i id="repeatIcon" data-lucide="repeat" class="w-[18px] h-[18px]"></i>
             <span id="repeatOneBadge" class="hidden absolute -top-0.5 -right-0.5 text-[9px] font-bold bg-cyan-400 text-[#09090F] w-4 h-4 rounded-full flex items-center justify-center">1</span>
           </button>
         </div>
 
         <div class="flex items-center justify-between gap-3 sm:gap-4 pt-1">
-          <div class="flex items-center gap-2.5 flex-1 min-w-0 px-3 py-1.5 rounded-full bg-white/[0.05] border border-white/10">
-            <button id="muteBtn" class="text-slate-300 hover:text-white cursor-pointer shrink-0 p-0.5" aria-label="Mute">
+          <div class="flex items-center gap-2.5 flex-1 min-w-0 px-3 py-1.5 rounded-full surface-elevated">
+            <button id="muteBtn" class="text-[var(--text-primary)] opacity-80 hover:opacity-100 cursor-pointer shrink-0 p-0.5" aria-label="Mute">
               <i id="volumeIcon" data-lucide="volume-2" class="w-4 h-4"></i>
             </button>
             <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.85" class="w-full min-w-0 lumen-range" aria-label="Volume" />
           </div>
-          <button id="openQueueModalBtn" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/18 border border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap transition-colors">
-            <i data-lucide="list-music" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+          <button id="openQueueModalBtn" class="px-4 py-2 rounded-full surface-elevated hover:border-[var(--border-strong)] text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap transition-colors">
+            <i data-lucide="list-music" class="w-4 h-4 shrink-0" style="color: var(--accent-cyan);"></i>
             <span>Queue</span>
           </button>
         </div>
@@ -9350,81 +9390,6 @@
               <button id="dupKeepAllBtn" type="button" class="px-3.5 py-2 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold cursor-pointer whitespace-nowrap">Keep All</button>
               ${extraCopiesCount > 0 ? `<button id="dupDeleteExtrasBtn" type="button" class="px-3.5 py-2 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-400 text-xs font-semibold cursor-pointer whitespace-nowrap">Delete Extra (${extraCopiesCount})</button>` : ''}
             </div>
-          </div>
-        `);
-
-        document.querySelectorAll('[data-dup-keep]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const id = btn.dataset.dupKeep;
-            keptIds.add(id);
-            openDuplicateSongsModal(filterKeys, keptIds);
-          });
-        });
-
-        const originalIds = new Set(groups.map(g => g.tracks[0]?.id).filter(Boolean));
-        document.querySelectorAll('[data-dup-del]').forEach(btn => {
-          btn.addEventListener('click', async () => {
-            const id = btn.dataset.dupDel;
-            if (originalIds.has(id)) {
-              showToast('Original song is protected and cannot be deleted here.', 'warning', 3000);
-              return;
-            }
-            btn.disabled = true;
-            btn.textContent = '...';
-            await deleteLocalTrack(id, true);
-            keptIds.delete(id);
-            openDuplicateSongsModal(filterKeys, keptIds);
-          });
-        });
-
-        const keepAllBtn = document.getElementById('dupKeepAllBtn');
-        if (keepAllBtn) {
-          keepAllBtn.addEventListener('click', () => {
-            closeModal();
-            showToast('Kept all songs in your library.', 'info', 2500);
-          });
-        }
-
-        const deleteExtrasBtn = document.getElementById('dupDeleteExtrasBtn');
-        if (deleteExtrasBtn) {
-          deleteExtrasBtn.addEventListener('click', async () => {
-            deleteExtrasBtn.disabled = true;
-            deleteExtrasBtn.textContent = 'Deleting...';
-            const extras = [];
-            for (const g of groups) {
-              // Keep the oldest original copy (index 0) and any copy explicitly marked "Kept"
-              for (let i = 1; i < g.tracks.length; i++) {
-                if (!keptIds.has(g.tracks[i].id)) extras.push(g.tracks[i]);
-              }
-            }
-            if (extras.length === 0) {
-              closeModal();
-              return;
-            }
-            await deleteSelectedTracks(extras, deleteExtrasBtn, true);
-            closeModal();
-          });
-        }
-      }
-
-      function openSongDetailsModal(trackId) {
-        const t = getTrackById(trackId || state.currentTrackId);
-        if (!t) return;
-        openModal(`
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-bold">Song Details</h3>
-            <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
-          </div>
-          <div class="flex items-center gap-4 mb-5">
-            <img src="${t.cover}" alt="" class="w-20 h-20 rounded-2xl object-cover shadow-lg border border-white/10" />
-            <div class="min-w-0">
-              <div class="font-bold text-lg truncate">${escapeHtml(t.title)}</div>
-              <div class="text-sm text-slate-400 truncate">${escapeHtml(t.artist)}</div>
-            </div>
-          </div>
-          <div class="space-y-2.5 text-xs">
-            <div class="flex justify-between p-3 rounded-xl surface-elevated"><span class="text-slate-400">Album</span><span class="font-semibold">${escapeHtml(t.album)}</span></div>
-            <div class="flex justify-between p-3 rounded-xl surface-elevated"><span class="text-slate-400">Genre</span><span class="font-semibold">${escapeHtml(t.genre || 'Audio')}</span></div>
             <div class="flex justify-between p-3 rounded-xl surface-elevated"><span class="text-slate-400">Duration</span><span class="font-semibold">${formatTime(t.duration)}</span></div>
             <div class="flex justify-between p-3 rounded-xl surface-elevated"><span class="text-slate-400">Play Count</span><span class="font-semibold">${state.playCounts[t.id] || 0}</span></div>
             <div class="flex justify-between p-3 rounded-xl surface-elevated"><span class="text-slate-400">Source / License</span><span class="font-semibold text-right max-w-[60%]">${escapeHtml(t.license || 'Lumen Library')}</span></div>
@@ -9655,7 +9620,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.1.3 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.1.4 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9891,7 +9856,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.1.3_' + Date.now().toString(36));
+              location.replace('./player?_u=1.1.4_' + Date.now().toString(36));
             }
           });
         }
@@ -11372,6 +11337,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.1.3"></script>
+  <script src="./update-overlay.js?v=1.1.4"></script>
 </body>
 </html>
