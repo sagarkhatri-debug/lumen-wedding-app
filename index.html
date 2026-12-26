@@ -15,7 +15,7 @@
   <link rel="prefetch" href="./player" as="document" />
   <link rel="prefetch" href="./vendor/tailwind.min.js" as="script" />
   <link rel="prefetch" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.4" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.5" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -60,6 +60,9 @@
       if (tok && tok.includes('.') && exp > Date.now()) {
         document.documentElement.style.visibility = 'hidden';
         window.location.replace(wantsInstall ? './player?install=1' : './player');
+        setTimeout(function () {
+          try { document.documentElement.style.visibility = ''; } catch (e) {}
+        }, 1200);
       }
     })();
   </script>
@@ -341,7 +344,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
     }
@@ -596,7 +599,7 @@
     .hero-title { animation: riseIn 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.09s both; }
     .hero-sub { animation: riseIn 0.66s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both; }
     .feature-row { animation: riseIn 0.70s cubic-bezier(0.22, 1, 0.36, 1) 0.19s both; }
-    .feature-chip { transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease; }
+    .feature-chip { transition: transform 0.26s cubic-bezier(0.32, 0.72, 0, 1), border-color 0.2s ease; }
     .feature-chip:hover { transform: translateY(-2px); border-color: var(--border-strong); }
 
     @media (max-width: 768px) {
@@ -1956,19 +1959,25 @@
         }, 320);
       }
 
-      // Quietly warm player shell & vendor scripts so entering player happens with zero load delay
-      (function warmPlayerAssets() {
+      // Quietly warm player shell & vendor scripts (default auto-preload on idle + honors server preload signal)
+      (function warmPlayerAssets(forceRefresh) {
         var runWarm = function () {
+          try {
+            if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.preloadAppShell === 'function') {
+              window.LumenUpdateScreen.preloadAppShell(Boolean(forceRefresh));
+              return;
+            }
+          } catch (e) {}
           ['./player', './vendor/tailwind.min.js', './vendor/lucide.min.js', './icons/icon-192.png', './icons/sagar-profile.jpg'].forEach(function (u) {
-            try { fetch(u, { cache: 'force-cache' }).catch(function () {}); } catch (e) {}
+            try { fetch(u, { cache: forceRefresh ? 'reload' : 'force-cache' }).catch(function () {}); } catch (e) {}
           });
         };
         if (typeof window.requestIdleCallback === 'function') {
-          window.requestIdleCallback(runWarm, { timeout: 1500 });
+          window.requestIdleCallback(runWarm, { timeout: 1400 });
         } else {
-          setTimeout(runWarm, 400);
+          setTimeout(runWarm, 350);
         }
-      })();
+      })(false);
 
       // Admin Name Match / Normal Shift Modal Wiring
       var claimModal = document.getElementById('adminClaimModal');
@@ -2183,6 +2192,16 @@
           var gd = null;
           try { gd = await r.json(); } catch (e) {}
           if (!r.ok || !gd || !gd.ok) return;
+          if (gd.preloadSignal && gd.preloadSignal.preloadEpoch) {
+            try {
+              var prevEp = Number(localStorage.getItem('lumen_last_preload_epoch_v1') || 0);
+              var curEp = Number(gd.preloadSignal.preloadEpoch || 0);
+              if (curEp > prevEp && window.LumenUpdateScreen && typeof window.LumenUpdateScreen.preloadAppShell === 'function') {
+                window.LumenUpdateScreen.preloadAppShell(true);
+                localStorage.setItem('lumen_last_preload_epoch_v1', String(curEp));
+              }
+            } catch (e) {}
+          }
           if (gd.mode === 'admin-password' || gd.isAdminDevice) {
             enableAdminPasswordMode(gd.name || 'Sagar Khatri');
             return;
@@ -2551,6 +2570,6 @@
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=1.2.4"></script>
+  <script src="./update-overlay.js?v=1.2.5"></script>
 </body>
 </html>

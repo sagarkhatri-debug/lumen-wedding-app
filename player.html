@@ -30,12 +30,69 @@
         e.preventDefault();
         window.__lumenDeferredPrompt = e;
       });
-      // Tag low-RAM / low-core phones early so CSS disables heavy GPU blurs before first paint
-      try {
-        if ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) {
-          document.documentElement.classList.add('low-ram');
+      // Adaptive 3-tier device performance engine (high / mid / low + runtime FPS guard)
+      (function () {
+        var root = document.documentElement;
+        var dm = 0, hc = 0, saveData = false, slowNet = false;
+        try {
+          dm = Number(navigator.deviceMemory || 0);
+          hc = Number(navigator.hardwareConcurrency || 0);
+          var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+          saveData = Boolean(conn && conn.saveData);
+          slowNet = Boolean(conn && (conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g'));
+        } catch (e) {}
+        var isApple = /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent || '');
+        var rmQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+        var reduceMotion = Boolean(rmQuery && rmQuery.matches);
+        var tier = 'high';
+        if (saveData || slowNet || (dm && dm <= 3) || (hc && hc <= 2) || (dm && dm <= 4 && hc && hc <= 4) || (!isApple && hc && hc <= 4)) {
+          tier = 'low';
+        } else if ((dm && dm <= 4) || (hc && hc <= 4) || (!isApple && window.innerWidth < 1024 && (!dm || dm < 6))) {
+          tier = 'mid';
         }
-      } catch (e) {}
+        function applyTier(nextTier, reason) {
+          tier = nextTier;
+          root.setAttribute('data-perf', nextTier);
+          root.classList.toggle('low-ram', nextTier === 'low');
+          root.classList.toggle('mid-spec', nextTier === 'mid');
+          root.classList.toggle('reduced-motion', reduceMotion);
+          if (reason === 'fps-drop') root.setAttribute('data-perf-degraded', '1');
+        }
+        applyTier(tier);
+        if (rmQuery && typeof rmQuery.addEventListener === 'function') {
+          rmQuery.addEventListener('change', function (ev) {
+            reduceMotion = Boolean(ev.matches);
+            api.reduceMotion = reduceMotion;
+            root.classList.toggle('reduced-motion', reduceMotion);
+          });
+        }
+        var slowStreak = 0;
+        var lastDegradeAt = 0;
+        var api = {
+          get tier() { return tier; },
+          get reduceMotion() { return reduceMotion; },
+          set reduceMotion(v) { reduceMotion = Boolean(v); },
+          isLow: function () { return tier === 'low' || reduceMotion; },
+          isMid: function () { return tier === 'mid'; },
+          isHigh: function () { return tier === 'high' && !reduceMotion; },
+          setTier: applyTier,
+          reportFrame: function (dtMs) {
+            if (tier === 'low' || reduceMotion) return;
+            if (dtMs > 30 && dtMs < 140) {
+              slowStreak++;
+              var now = Date.now();
+              if (slowStreak >= 22 && (now - lastDegradeAt) > 6000) {
+                slowStreak = 0;
+                lastDegradeAt = now;
+                applyTier(tier === 'high' ? 'mid' : 'low', 'fps-drop');
+              }
+            } else if (dtMs > 0 && dtMs < 22) {
+              slowStreak = Math.max(0, slowStreak - 1);
+            }
+          }
+        };
+        window.__LUMEN_PERF = api;
+      })();
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -52,7 +109,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.4" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.5" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -113,6 +170,9 @@
       --glow-cyan: rgba(34, 211, 238, 0.16);
       --shadow-card: 0 12px 32px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.055);
       --shadow-elevated: 0 22px 54px -16px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      --ios-spring: cubic-bezier(0.32, 0.72, 0, 1);
+      --ios-pop: cubic-bezier(0.22, 1.28, 0.36, 1);
+      --ios-exit: cubic-bezier(0.4, 0, 0.7, 0.2);
     }
 
     html:not(.dark) {
@@ -499,11 +559,15 @@
       content-visibility: auto;
       contain-intrinsic-size: 0 66px;
       contain: layout style;
-      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+      transition: scale 0.16s var(--ios-spring), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
     }
-    [data-track-row]:active { transform: scale(0.988); }
-    button:not(:disabled):active { transform: scale(0.97); }
+    [data-track-row]:active { scale: 0.986; }
+    button, [role="button"] {
+      transition: scale 0.24s var(--ios-spring), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease, box-shadow 0.2s ease;
+    }
+    button:not(:disabled):active { scale: 0.955; transition-duration: 0.09s; }
     body.is-scrolling .surface-card::after { display: none !important; }
+    body.is-scrolling[data-theme="liquid-glass"] body::before { animation-play-state: paused !important; }
 
     /* Unified Scrollbars */
     @supports not selector(::-webkit-scrollbar) {
@@ -636,7 +700,11 @@
     }
     #miniPlayer {
       contain: layout style;
-      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), right 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.28s var(--ios-spring), right 0.28s var(--ios-spring);
+    }
+    #miniProgressFill {
+      transition: width 0.22s linear;
+      will-change: width;
     }
 
     /* Unified Range Slider with Live Dynamic Progress Track (--range-pct) */
@@ -669,9 +737,10 @@
       border: 2px solid var(--accent-purple);
       box-shadow: 0 2px 10px var(--glow-purple);
       margin-top: -4.5px;
-      transition: transform 0.15s ease;
+      transition: transform 0.2s var(--ios-pop), box-shadow 0.2s ease;
     }
-    input[type="range"].lumen-range:hover::-webkit-slider-thumb { transform: scale(1.2); }
+    input[type="range"].lumen-range:hover::-webkit-slider-thumb { transform: scale(1.18); }
+    input[type="range"].lumen-range:active::-webkit-slider-thumb { transform: scale(1.32); box-shadow: 0 0 0 5px var(--glow-purple); }
     input[type="range"].lumen-range::-moz-range-track {
       height: 5px;
       border-radius: 999px;
@@ -689,8 +758,9 @@
       background: #FFFFFF;
       border: 2px solid var(--accent-purple);
       box-shadow: 0 2px 10px var(--glow-purple);
-      transition: transform 0.15s ease;
+      transition: transform 0.2s var(--ios-pop);
     }
+    input[type="range"].lumen-range:active::-moz-range-thumb { transform: scale(1.28); }
 
     /* Slide-down Theme Picker Popover (z-78 renders cleanly above modalBackdrop z-70) */
     #themePickerMenu {
@@ -784,28 +854,81 @@
     @keyframes slowPulse { 0%, 100% { transform: scale(1); opacity: 0.52; } 50% { transform: scale(1.05); opacity: 0.82; } }
     .artwork-aura { animation: slowPulse 5.5s ease-in-out infinite; }
 
-    @keyframes fadeSlideUp { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
-    .animate-view { animation: fadeSlideUp 0.28s cubic-bezier(0.32, 0.72, 0, 1); }
+    @keyframes fadeSlideUp { from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.992); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+    .animate-view { animation: fadeSlideUp 0.3s var(--ios-spring); }
 
-    @keyframes expandedSlideUp { from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.985); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
-    #expandedPlayer:not(.hidden) { animation: expandedSlideUp 0.32s cubic-bezier(0.32, 0.72, 0, 1); }
+    @keyframes heartPop { 0% { scale: 1; } 35% { scale: 1.34; } 70% { scale: 0.92; } 100% { scale: 1; } }
+    .is-heart-pop { animation: heartPop 0.34s var(--ios-pop); }
+
+    /* Apple iOS Smooth Modal, Mobile Bottom Sheet, Context Menu, Switches & Lightbox */
+    [role="switch"] span > span {
+      transition: transform 0.3s var(--ios-pop);
+    }
+    #modalBackdrop,
+    #devProfileModal,
+    #devPhotoLightbox {
+      opacity: 0;
+      transition: opacity 0.24s var(--ios-spring);
+    }
+    #modalBackdrop.is-open,
+    #devProfileModal.is-open,
+    #devPhotoLightbox.is-open {
+      opacity: 1;
+    }
+    #modalBox {
+      opacity: 0;
+      transform: translate3d(0, 100%, 0);
+      transition: transform 0.36s var(--ios-spring), opacity 0.22s ease;
+      will-change: transform, opacity;
+    }
+    @media (min-width: 640px) {
+      #modalBox {
+        transform: translate3d(0, 26px, 0) scale(0.955);
+      }
+    }
+    .dev-modal-card-anim {
+      opacity: 0;
+      transform: translate3d(0, 26px, 0) scale(0.955);
+      transition: transform 0.32s var(--ios-spring), opacity 0.22s ease;
+      will-change: transform, opacity;
+    }
+    #modalBackdrop.is-open #modalBox,
+    #devProfileModal.is-open .dev-modal-card-anim {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    .dev-lightbox-zoom-anim {
+      opacity: 0;
+      transform: scale(0.66);
+      transition: transform 0.34s var(--ios-spring), opacity 0.22s ease;
+      will-change: transform, opacity;
+    }
+    #devPhotoLightbox.is-open .dev-lightbox-zoom-anim {
+      opacity: 1;
+      transform: scale(1);
+    }
+    #contextMenu {
+      opacity: 0;
+      transform-origin: top right;
+      transform: translate3d(0, -6px, 0) scale(0.92);
+      transition: opacity 0.18s ease, transform 0.26s var(--ios-spring);
+      will-change: transform, opacity;
+    }
+    #contextMenu.is-open {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
 
     @keyframes heartBeat { 0%, 100% { transform: scale(1); } 14% { transform: scale(1.25); } 28% { transform: scale(1); } 42% { transform: scale(1.18); } 70% { transform: scale(1); } }
     .heart-beat { display: inline-flex; animation: heartBeat 1.4s ease-in-out infinite; filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.6)); }
 
-    @keyframes devModalPop { from { opacity: 0; transform: scale(0.94) translate3d(0, 14px, 0); } to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); } }
-    .dev-modal-pop { animation: devModalPop 0.30s cubic-bezier(0.32, 0.72, 0, 1); }
-
     @keyframes ringShimmer { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     .dev-avatar-ring { background: conic-gradient(from 0deg, #7C3AED, #6366F1, #22D3EE, #EC4899, #7C3AED); animation: ringShimmer 6s linear infinite; }
 
-    @keyframes photoZoomIn { from { opacity: 0; transform: scale(0.58); filter: blur(6px); } to { opacity: 1; transform: scale(1); filter: blur(0); } }
-    .dev-photo-zoom-in { animation: photoZoomIn 0.34s cubic-bezier(0.16, 1, 0.3, 1); }
+    #splashScreen { transition: opacity 0.26s var(--ios-spring), transform 0.26s var(--ios-spring), visibility 0.26s ease; }
+    #splashScreen.hidden-splash { opacity: 0; transform: scale(1.025); visibility: hidden; pointer-events: none; }
 
-    #splashScreen { transition: opacity 0.22s ease, visibility 0.22s ease; }
-    #splashScreen.hidden-splash { opacity: 0; visibility: hidden; pointer-events: none; }
-
-    /* Mobile GPU Budget & Low-RAM Safeguards (higher specificity beats liquid-glass overrides cleanly) */
+    /* Mobile GPU Budget, Mid-Range Tier & Low-RAM Safeguards */
     @media (max-width: 768px) {
       .glass-bar, #selectionHeader { backdrop-filter: blur(8px) !important; -webkit-backdrop-filter: blur(8px) !important; }
       #devProfileModal, #devPhotoLightbox, #modalBackdrop, #dropOverlay { backdrop-filter: blur(6px) !important; -webkit-backdrop-filter: blur(6px) !important; }
@@ -813,7 +936,31 @@
       .dev-avatar-ring { animation-duration: 12s; }
     }
 
+    html.mid-spec[data-theme="liquid-glass"] body::before { animation: none !important; }
+    html.mid-spec[data-theme="liquid-glass"] .surface-card::after { display: none !important; }
+    html.mid-spec .artwork-aura { animation: none; opacity: 0.56; }
+    html.mid-spec .glass-bar,
+    html.mid-spec #selectionHeader,
+    html.mid-spec[data-theme="liquid-glass"] .surface-secondary,
+    html.mid-spec[data-theme="liquid-glass"] .glass-bar,
+    html.mid-spec[data-theme="liquid-glass"] #themePickerMenu,
+    html.mid-spec[data-theme="liquid-glass"] #modalBox,
+    html.mid-spec[data-theme="liquid-glass"] #miniPlayer > div {
+      backdrop-filter: blur(10px) saturate(135%) !important;
+      -webkit-backdrop-filter: blur(10px) saturate(135%) !important;
+    }
+
     html.low-ram .lumen-toast-item { animation-duration: 0.16s; }
+    html.low-ram .animate-view { animation-duration: 0.15s; animation-timing-function: ease-out; }
+    html.low-ram #expandedPlayer { transition-duration: 0.2s !important; }
+    html.low-ram #modalBackdrop,
+    html.low-ram #devProfileModal,
+    html.low-ram #devPhotoLightbox { transition-duration: 0.14s !important; }
+    html.low-ram #modalBox,
+    html.low-ram .dev-modal-card-anim { transition-duration: 0.18s !important; }
+    html.low-ram body.is-dj-dancing #sidePanelArtClick { box-shadow: none !important; }
+    html.low-ram [data-track-row],
+    html.low-ram button { transition-duration: 0.12s !important; }
     html.low-ram[data-theme="liquid-glass"] body::before { animation: none !important; }
     html.low-ram[data-theme="liquid-glass"] .surface-card::after { display: none !important; }
     html.low-ram .glass-bar,
@@ -827,20 +974,37 @@
     html.low-ram[data-theme="liquid-glass"] #themePickerMenu,
     html.low-ram[data-theme="liquid-glass"] #modalBox,
     html.low-ram[data-theme="liquid-glass"] #miniPlayer > div,
+    html.low-ram[data-theme="liquid-glass"] #expandedPlayer,
     html.low-ram[data-theme="liquid-glass"] .lumen-toast-item {
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
     }
-    html.low-ram .glass-bar { background: rgba(14, 15, 24, 0.95); }
-    html.low-ram:not(.dark) .glass-bar { background: rgba(255, 255, 255, 0.96); }
-    html.low-ram[data-theme="liquid-glass"] #miniPlayer > div { background: rgba(14, 21, 48, 0.95) !important; }
-    html.low-ram #expandedBackdrop { filter: none !important; opacity: 0.18 !important; }
+    html.low-ram .glass-bar { background: rgba(14, 15, 24, 0.96); }
+    html.low-ram:not(.dark) .glass-bar { background: rgba(255, 255, 255, 0.97); }
+    html.low-ram[data-theme="liquid-glass"] #miniPlayer > div { background: rgba(14, 21, 48, 0.96) !important; }
+    html.low-ram[data-theme="liquid-glass"] #expandedPlayer { background: #0B1024 !important; }
+    html.low-ram #expandedBackdrop { filter: none !important; opacity: 0.15 !important; }
 
-    /* Theme-aware Expanded Now Playing Stage */
+    /* Theme-aware Expanded Now Playing Stage + Apple Music Sheet Motion */
     #expandedPlayer {
       background-color: var(--bg-primary);
       color: var(--text-primary);
-      transition: background-color 0.35s ease, color 0.3s ease;
+      opacity: 0;
+      transform: translate3d(0, 100%, 0);
+      transition: transform 0.36s var(--ios-spring), opacity 0.24s ease, background-color 0.35s ease, color 0.3s ease;
+      will-change: transform, opacity;
+    }
+    @media (min-width: 1024px) {
+      #expandedPlayer {
+        transform: translate3d(0, 28px, 0) scale(0.978);
+      }
+    }
+    #expandedPlayer.is-open {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    #expandedPlayer.is-dragging {
+      transition: none !important;
     }
     .expanded-scrim {
       background: linear-gradient(
@@ -876,7 +1040,7 @@
       background: linear-gradient(180deg, rgba(11, 16, 36, 0.34) 0%, rgba(11, 16, 36, 0.68) 55%, rgba(11, 16, 36, 0.88) 100%);
     }
     #expandedArtworkBox {
-      scale: var(--exp-art-scale, 1);
+      scale: var(--exp-art-scale, 0.94);
       will-change: scale;
     }
     #expandedArtGlow {
@@ -886,7 +1050,7 @@
     /* Artwork-Only iPhone Spring Beat Pinch-Out (zero clutter on buttons/topbar/hero) */
     #sidePanelArtClick,
     #expandedArtworkBox {
-      transition: scale 0.24s cubic-bezier(0.32, 0.72, 0, 1), translate 0.24s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.22s ease;
+      transition: scale 0.32s var(--ios-spring), translate 0.28s var(--ios-spring), box-shadow 0.24s ease;
     }
     body.is-dj-dancing :where(#sidePanelArtClick, #expandedArtworkBox) {
       transition: box-shadow 0.14s ease;
@@ -897,10 +1061,14 @@
       translate: 0 var(--dj-art-y, 0px);
       box-shadow: 0 18px calc(36px + var(--dj-beat-glow, 0) * 24px) -10px var(--glow-purple);
     }
-    button:active {
-      scale: 0.96;
-      transition: scale 0.12s cubic-bezier(0.22, 1.4, 0.36, 1);
+    html.reduced-motion *,
+    html.reduced-motion *::before,
+    html.reduced-motion *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
     }
+    html.reduced-motion body.is-dj-dancing * { scale: 1 !important; translate: 0 !important; }
     @media (prefers-reduced-motion: reduce) {
       body.is-dj-dancing * { scale: 1 !important; translate: 0 !important; }
     }
@@ -1308,14 +1476,16 @@
   <!-- Expanded Luxury Now Playing Stage -->
   <div id="expandedPlayer" class="fixed inset-y-0 left-0 right-0 lg:left-[256px] xl:right-[320px] z-50 hidden flex-col overflow-hidden lg:border-x lg:border-[var(--border-subtle)] shadow-2xl">
     <!-- Ambient Blurred Artwork Backdrop -->
-    <div id="expandedBackdrop" class="absolute inset-0 bg-cover bg-center scale-110 blur-[26px] md:blur-[48px] opacity-30 pointer-events-none transition-all duration-700"></div>
+    <div id="expandedBackdrop" class="absolute inset-0 bg-cover bg-center scale-110 blur-[26px] md:blur-[48px] opacity-30 pointer-events-none transition-opacity duration-500"></div>
     <div class="expanded-scrim absolute inset-0 pointer-events-none"></div>
 
     <!-- Scrollable Inner Stage -->
     <div id="expandedScroll" class="relative z-10 flex flex-col flex-1 min-h-0 overflow-y-auto center-slider">
       <div class="flex flex-col min-h-full max-w-2xl w-full mx-auto px-5 sm:px-8 pb-[max(1.5rem,env(safe-area-inset-bottom))] justify-between">
-        <!-- Sticky Top Bar -->
-        <div class="expanded-topbar sticky top-0 z-30 -mx-5 sm:-mx-8 px-5 sm:px-8 pt-[max(1rem,env(safe-area-inset-top))] pb-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <!-- Sticky Top Bar + iOS Sheet Grabber -->
+        <div class="expanded-topbar sticky top-0 z-30 -mx-5 sm:-mx-8 px-5 sm:px-8 pt-[max(0.55rem,env(safe-area-inset-top))] pb-3">
+          <div class="lg:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mb-2.5" aria-hidden="true"></div>
+          <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           <div class="flex items-center justify-start">
             <button id="closeExpandedBtn" class="w-10 h-10 rounded-full surface-elevated hover:border-[var(--border-strong)] shadow-lg flex items-center justify-center text-[var(--text-primary)] transition-colors cursor-pointer shrink-0" aria-label="Minimize Player">
               <i data-lucide="chevron-down" class="w-5 h-5"></i>
@@ -1334,6 +1504,7 @@
               <i data-lucide="info" class="w-4 h-4"></i>
             </button>
           </div>
+        </div>
         </div>
 
       <!-- Center: Sculpted Artwork + 4-Sided Radial Equalizer Frame + Visualizer + Track Meta -->
@@ -1414,16 +1585,16 @@
     </div>
   </div>
 
-  <!-- Generic Modal Backdrop & Container (rounded frame clips inner scrollbar cleanly) -->
-  <div id="modalBackdrop" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4">
-    <div id="modalBox" class="surface-card rounded-[24px] sm:rounded-[28px] max-w-lg w-full max-h-[85dvh] overflow-hidden flex flex-col shadow-xl animate-view">
-      <div id="modalScroll" class="overflow-y-auto flex-1 min-h-0 p-4 sm:p-6 modal-slider"></div>
+  <!-- Generic Modal Backdrop & Container (iOS bottom sheet on phones, spring dialog on desktop) -->
+  <div id="modalBackdrop" class="fixed inset-0 z-[70] hidden items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
+    <div id="modalBox" class="surface-card rounded-t-[28px] sm:rounded-[28px] max-w-lg w-full max-h-[88dvh] sm:max-h-[85dvh] overflow-hidden flex flex-col shadow-xl">
+      <div id="modalScroll" class="overflow-y-auto flex-1 min-h-0 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6 modal-slider"></div>
     </div>
   </div>
 
   <!-- Developer Profile Modal (Single lightweight backdrop, zero nested heavy blurs) -->
   <div id="devProfileModal" class="fixed inset-0 z-[85] hidden items-center justify-center p-4 bg-black/72 backdrop-blur-sm md:backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="devProfileName">
-    <div class="relative max-w-sm w-full rounded-[32px] overflow-hidden border border-white/15 bg-[#10121C]/95 shadow-[0_20px_60px_-16px_rgba(124,58,237,0.4)] p-6 pt-8 text-center dev-modal-pop">
+    <div class="relative max-w-sm w-full rounded-[32px] overflow-hidden border border-white/15 bg-[#10121C]/95 shadow-[0_20px_60px_-16px_rgba(124,58,237,0.4)] p-6 pt-8 text-center dev-modal-card-anim">
       <!-- Zero-blur radial ambient glows -->
       <div class="absolute -top-24 -left-20 w-64 h-64 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(124,58,237,0.34) 0%, transparent 70%);"></div>
       <div class="absolute -bottom-24 -right-20 w-64 h-64 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(6,182,212,0.28) 0%, transparent 70%);"></div>
@@ -1533,7 +1704,7 @@
     <button id="closeDevPhotoBtn" type="button" class="absolute top-5 right-5 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" aria-label="Close enlarged photo">
       <i data-lucide="x" class="w-5 h-5"></i>
     </button>
-    <div class="relative flex flex-col items-center dev-photo-zoom-in">
+    <div class="relative flex flex-col items-center dev-lightbox-zoom-anim">
       <div class="relative p-[3px] rounded-full bg-gradient-to-br from-violet-500 via-blue-500 to-cyan-400 shadow-[0_0_65px_rgba(124,58,237,0.55)]">
         <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" class="w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full object-cover object-top border-4 border-[#09090F]" />
       </div>
@@ -1578,6 +1749,7 @@
         ['#C026D3', '#7C3AED', '#0F172A']
       ];
 
+      const svgCoverCache = new Map();
       function makeSvgCover(seedIndex, title = '') {
         const safeSeed = Math.abs(Math.floor(Number(seedIndex) || 0));
         const pal = SVG_PALETTES[safeSeed % SVG_PALETTES.length];
@@ -1593,25 +1765,58 @@
           .toUpperCase()
           .slice(0, 2) || 'LM';
         const initials = rawInitials.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        const palIdx = safeSeed % SVG_PALETTES.length;
+        const cacheKey = `${palIdx}:${initials}`;
+        if (svgCoverCache.has(cacheKey)) return svgCoverCache.get(cacheKey);
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">
           <defs>
-            <linearGradient id="g${safeSeed}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient id="g${palIdx}" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="${pal[0]}"/>
               <stop offset="55%" stop-color="${pal[1]}"/>
               <stop offset="100%" stop-color="${pal[2]}"/>
             </linearGradient>
-            <radialGradient id="r${safeSeed}" cx="30%" cy="25%" r="70%">
+            <radialGradient id="r${palIdx}" cx="30%" cy="25%" r="70%">
               <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
               <stop offset="100%" stop-color="#000000" stop-opacity="0.35"/>
             </radialGradient>
           </defs>
-          <rect width="300" height="300" fill="url(#g${safeSeed})"/>
-          <rect width="300" height="300" fill="url(#r${safeSeed})"/>
-          <circle cx="${70 + (safeSeed * 37) % 160}" cy="${75 + (safeSeed * 29) % 140}" r="88" fill="#ffffff" fill-opacity="0.08"/>
-          <circle cx="${220 - (safeSeed * 23) % 140}" cy="${210 - (safeSeed * 19) % 110}" r="64" fill="#06B6D4" fill-opacity="0.14"/>
+          <rect width="300" height="300" fill="url(#g${palIdx})"/>
+          <rect width="300" height="300" fill="url(#r${palIdx})"/>
+          <circle cx="${70 + (palIdx * 37) % 160}" cy="${75 + (palIdx * 29) % 140}" r="88" fill="#ffffff" fill-opacity="0.08"/>
+          <circle cx="${220 - (palIdx * 23) % 140}" cy="${210 - (palIdx * 19) % 110}" r="64" fill="#06B6D4" fill-opacity="0.14"/>
           <text x="150" y="164" text-anchor="middle" fill="#ffffff" fill-opacity="0.88" font-family="Inter,sans-serif" font-size="64" font-weight="800" letter-spacing="4">${initials}</text>
         </svg>`;
-        return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        const uri = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        if (svgCoverCache.size >= 240) {
+          const oldest = svgCoverCache.keys().next().value;
+          svgCoverCache.delete(oldest);
+        }
+        svgCoverCache.set(cacheKey, uri);
+        return uri;
+      }
+
+      // Memoized SVG icon renderer — avoids heavy DOM tree scans for long song lists
+      const iconSvgCache = new Map();
+      function iconSvg(name, className = 'w-4 h-4', extraStyle = '') {
+        const key = `${name}|${className}|${extraStyle}`;
+        if (iconSvgCache.has(key)) return iconSvgCache.get(key);
+        try {
+          if (window.lucide && window.lucide.icons && window.lucide.createElement) {
+            const pascal = String(name || '').replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
+            const iconDef = window.lucide.icons[pascal];
+            if (iconDef) {
+              const svgEl = window.lucide.createElement(iconDef);
+              const existingCls = svgEl.getAttribute('class') || 'lucide';
+              if (className) svgEl.setAttribute('class', `${existingCls} ${className}`);
+              if (extraStyle) svgEl.setAttribute('style', extraStyle);
+              svgEl.setAttribute('aria-hidden', 'true');
+              const html = svgEl.outerHTML;
+              iconSvgCache.set(key, html);
+              return html;
+            }
+          }
+        } catch {}
+        return `<i data-lucide="${name}" class="${className}"${extraStyle ? ` style="${extraStyle}"` : ''}></i>`;
       }
 
       // Preloaded starter library removed per user request — library is 100% user-imported.
@@ -1766,6 +1971,14 @@
         const rendered = await ctx.startRendering();
         const blob = encodeWav(rendered);
         const url = URL.createObjectURL(blob);
+        if (synthUrlCache.size >= 5) {
+          const oldestKey = synthUrlCache.keys().next().value;
+          const oldUrl = synthUrlCache.get(oldestKey);
+          synthUrlCache.delete(oldestKey);
+          if (oldUrl && (!audioEl || audioEl.src !== oldUrl)) {
+            try { URL.revokeObjectURL(oldUrl); } catch {}
+          }
+        }
         synthUrlCache.set(track.id, url);
         return url;
       }
@@ -2159,12 +2372,11 @@
                 lumenApi('delete-object', { audioPath: oldAudioPath, storage: oldStorageProvider }).catch(() => {});
               }
 
-              // Update local IndexedDB & live object URL
-              const prevObjUrl = state.localObjectUrls.get(track.id);
-              const newObjUrl = URL.createObjectURL(result.file);
-              state.localObjectUrls.set(track.id, newObjUrl);
-              if (prevObjUrl && state.currentTrackId !== track.id) {
-                try { URL.revokeObjectURL(prevObjUrl); } catch {}
+              // Update local offline cache & live object URL only if active
+              state.offlineTrackIds.add(track.id);
+              if (state.currentTrackId === track.id || state.localObjectUrls.has(track.id)) {
+                const newObjUrl = URL.createObjectURL(result.file);
+                setTrackObjectUrl(track.id, newObjUrl);
               }
               await dbPut('userTracks', newRecord);
 
@@ -2323,7 +2535,7 @@
             signedUrlExpiresAt: metadata.signedUrlExpiresAt || 0
           };
 
-          const existing = state.tracks.find(item => item.id === track.id);
+          const existing = getTrackById(track.id);
           if (existing) {
             Object.assign(existing, track);
           } else {
@@ -2346,11 +2558,8 @@
             state.currentTrackId = null;
           }
           for (const id of removedCloudIds) {
-            const url = state.localObjectUrls.get(id);
-            if (url) {
-              URL.revokeObjectURL(url);
-              state.localObjectUrls.delete(id);
-            }
+            revokeTrackObjectUrl(id);
+            state.offlineTrackIds.delete(id);
             await dbDelete('userTracks', id);
             state.favorites.delete(id);
           }
@@ -2362,6 +2571,9 @@
         }
 
         state.tracks.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+        rebuildTrackIndex();
+        scheduleMetadataCacheSave();
+        if (data && data.preloadSignal) handleServerPreloadSignal(data.preloadSignal);
         return { synced: true, added, removed: removedCloudIds.length };
       }
 
@@ -2732,17 +2944,94 @@
         }
       }
 
+      function isTrackSavedOffline(trackId) {
+        return Boolean(trackId && (state.offlineTrackIds.has(trackId) || state.localObjectUrls.has(trackId)));
+      }
+
+      function revokeTrackObjectUrl(trackId) {
+        const url = state.localObjectUrls.get(trackId);
+        if (url) {
+          try { URL.revokeObjectURL(url); } catch {}
+          state.localObjectUrls.delete(trackId);
+        }
+      }
+
+      function setTrackObjectUrl(trackId, objUrl) {
+        if (!trackId || !objUrl) return;
+        const prev = state.localObjectUrls.get(trackId);
+        if (prev && prev !== objUrl) {
+          try { URL.revokeObjectURL(prev); } catch {}
+        }
+        state.localObjectUrls.delete(trackId);
+        state.localObjectUrls.set(trackId, objUrl);
+        // Keep at most 4 live Blob ObjectURLs in memory (never evict active audio/mashup tracks)
+        const protectedUrls = new Set();
+        [audioEl, mashupDeckA, mashupDeckB].forEach(el => {
+          if (el && (el.currentSrc || el.src)) protectedUrls.add(el.currentSrc || el.src);
+        });
+        for (const [k, u] of state.localObjectUrls.entries()) {
+          if (state.localObjectUrls.size <= 4) break;
+          if (k === trackId || k === state.currentTrackId) continue;
+          if (typeof mashupState !== 'undefined' && (k === mashupState.currentId || k === mashupState.nextId)) continue;
+          if (protectedUrls.has(u)) continue;
+          state.localObjectUrls.delete(k);
+          try { URL.revokeObjectURL(u); } catch {}
+        }
+      }
+
+      async function getOrCreateLocalTrackUrl(trackId) {
+        if (!trackId) return null;
+        if (state.localObjectUrls.has(trackId)) {
+          const existing = state.localObjectUrls.get(trackId);
+          state.localObjectUrls.delete(trackId);
+          state.localObjectUrls.set(trackId, existing);
+          return existing;
+        }
+        if (!state.offlineTrackIds.has(trackId) && !state.tracks.some(t => t.id === trackId && t.sourceType === 'local')) {
+          return null;
+        }
+        try {
+          const rec = await dbGet('userTracks', trackId);
+          if (rec && rec.audioBlob) {
+            state.offlineTrackIds.add(trackId);
+            const url = URL.createObjectURL(rec.audioBlob);
+            setTrackObjectUrl(trackId, url);
+            return url;
+          }
+          state.offlineTrackIds.delete(trackId);
+        } catch {}
+        return null;
+      }
+
+      function updateTrackOfflineBadgeUI(trackId) {
+        if (!trackId) return;
+        const selector = `[data-track-row="${CSS.escape ? CSS.escape(trackId) : trackId}"]`;
+        document.querySelectorAll(selector).forEach(row => {
+          const titleLine = row.querySelector('.flex.items-center.gap-1\\.5.min-w-0');
+          if (!titleLine || titleLine.querySelector('[data-offline-pill]')) return;
+          const track = getTrackById(trackId);
+          if (!track || track.sourceType !== 'cloud') return;
+          titleLine.insertAdjacentHTML(
+            'beforeend',
+            `<span data-offline-pill class="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 shrink-0" title="Saved offline on this device">${iconSvg('check-circle-2', 'w-2.5 h-2.5')}<span class="hidden sm:inline">Offline</span></span>`
+          );
+        });
+      }
+
       async function hydrateSavedOfflineTracksFromIdb() {
         try {
-          const allSaved = await dbGetAll('userTracks');
-          let hydrated = 0;
-          for (const rec of allSaved) {
-            if (rec && rec.id && rec.audioBlob && !state.localObjectUrls.has(rec.id)) {
-              state.localObjectUrls.set(rec.id, URL.createObjectURL(rec.audioBlob));
-              hydrated++;
+          const keys = await dbGetAllKeys('userTracks');
+          if (!Array.isArray(keys) || keys.length === 0) return 0;
+          let addedCount = 0;
+          for (const key of keys) {
+            const id = String(key || '');
+            if (id && !state.offlineTrackIds.has(id)) {
+              state.offlineTrackIds.add(id);
+              addedCount++;
+              updateTrackOfflineBadgeUI(id);
             }
           }
-          return hydrated;
+          return addedCount;
         } catch {
           return 0;
         }
@@ -2762,13 +3051,9 @@
             lastSwBgActivityAt = Date.now();
             state.selfHeal.pushEngine = 'SW Auto-Push';
             acquireBgAgentLock();
-            if (d.trackId && !state.localObjectUrls.has(d.trackId)) {
-              try {
-                const rec = await dbGet('userTracks', d.trackId);
-                if (rec && rec.audioBlob) {
-                  state.localObjectUrls.set(d.trackId, URL.createObjectURL(rec.audioBlob));
-                }
-              } catch {}
+            if (d.trackId) {
+              state.offlineTrackIds.add(d.trackId);
+              updateTrackOfflineBadgeUI(d.trackId);
             }
             if (isManualCachingOffline) {
               updateOfflineDownloadBanner(d.done, d.total, d.title || '', d.remainingCount || 0, d.remainingBytes || 0, d.etaText || '', true, 'SW Auto-Push');
@@ -2920,7 +3205,7 @@
             updateSelectionHeader();
             renderCurrentView();
           }
-          const missing = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id));
+          const missing = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id));
           state.selfHeal.autoPushActive = true;
           state.selfHeal.lastPushAt = Date.now();
           if (missing.length === 0) {
@@ -2964,7 +3249,7 @@
               ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Online</span>`
               : `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>Checking...</span>`;
 
-        const missingOffline = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id)).length;
+        const missingOffline = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id)).length;
         const dbPill = checks.dbOk ? '<span class="text-emerald-400 font-semibold">OK</span>' : (sh.online === false ? '<span class="text-rose-400">Offline</span>' : '<span class="text-slate-400">Checking</span>');
         const b2Pill = checks.backupConfigured ? (checks.backupOk ? '<span class="text-emerald-400 font-semibold">B2 Online</span>' : '<span class="text-amber-300">Check B2</span>') : '<span class="text-slate-400">Standby</span>';
         const lastAtLabel = sh.lastRunAt ? new Date(sh.lastRunAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Pending';
@@ -3076,7 +3361,7 @@
 
           // 3. Auto-heal incomplete Auto Offline Save when online
           if (navigator.onLine && isCloudConfigured() && state.autoOfflineSave && !isCachingOffline && !isSyncingCloud) {
-            const missing = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id));
+            const missing = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id));
             if (missing.length > 0) {
               fixedThisPass++;
               state.selfHeal.lastAction = `Resuming ${missing.length} pending offline song${missing.length === 1 ? '' : 's'}`;
@@ -3092,12 +3377,13 @@
             }
           }
 
-          // 5. Heartbeat backend health agent (Supabase DB + Storage + Backblaze B2)
+          // 5. Heartbeat backend health agent + check global preload broadcast signal
           if (navigator.onLine && isCloudConfigured()) {
             try {
               const health = await lumenApi('agent-health', { deviceKey: getOrCreateDeviceKey() });
               state.selfHeal.online = Boolean(health && health.agentOnline && health.ok);
               state.selfHeal.lastHealth = health || null;
+              if (health && health.preloadSignal) handleServerPreloadSignal(health.preloadSignal);
               if (!fixedThisPass && health && health.ok) {
                 state.selfHeal.lastAction = 'All systems healthy & auto-healing active';
               } else if (health && !health.ok) {
@@ -3150,7 +3436,7 @@
           return { saved: 0, failed: 0, failedIds: new Set(), alreadyOffline: 0 };
         }
         const targets = scopedTracks
-          .filter(t => t.sourceType === 'cloud' && t.cloudPath && !state.localObjectUrls.has(t.id))
+          .filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id))
           .sort((a, b) => (Number(a.size) || 2 * 1024 * 1024) - (Number(b.size) || 2 * 1024 * 1024));
         const alreadyOffline = idFilter ? (scopedTracks.length - targets.length) : 0;
         if (targets.length === 0) {
@@ -3194,7 +3480,7 @@
         let lastUiRenderAt = 0;
         let lastNotifAt = 0;
         const startedAt = Date.now();
-        const isLowRam = document.documentElement.classList.contains('low-ram');
+        const isLowRam = window.__LUMEN_PERF ? window.__LUMEN_PERF.isLow() : document.documentElement.classList.contains('low-ram');
         const concurrency = isLowRam ? 3 : 5;
         let nextIndex = 0;
         let wakeLockSentinel = null;
@@ -3204,19 +3490,9 @@
           }
         } catch {}
 
-        const maybeRenderProgress = (force = false) => {
-          if (document.hidden && !force) return;
-          const now = Date.now();
-          if (force || (now - lastUiRenderAt) > 2500) {
-            lastUiRenderAt = now;
-            renderCurrentView();
-          }
-        };
-
         const downloadOneTrack = async (track) => {
           if (!state.tracks.some(t => t.id === track.id)) return;
           const estBytes = Math.max(0, Number(track.size) || 2 * 1024 * 1024);
-          let objUrl = null;
           try {
             let blob = null;
             let lastFetchErr = null;
@@ -3245,7 +3521,6 @@
               }
             }
             if (!blob) throw lastFetchErr || new Error('Download failed');
-            objUrl = URL.createObjectURL(blob);
             const record = {
               id: track.id,
               title: track.title,
@@ -3265,15 +3540,12 @@
             };
             const ok = await dbPut('userTracks', record);
             if (!ok) throw new Error('Storage full or blocked');
-            state.localObjectUrls.set(track.id, objUrl);
+            state.offlineTrackIds.add(track.id);
             downloadedBytes += (blob.size || estBytes);
             totalRemainingBytes = Math.max(0, totalRemainingBytes - estBytes);
             saved++;
-            maybeRenderProgress(false);
+            if (!document.hidden) updateTrackOfflineBadgeUI(track.id);
           } catch (err) {
-            if (objUrl) {
-              try { URL.revokeObjectURL(objUrl); } catch {}
-            }
             totalRemainingBytes = Math.max(0, totalRemainingBytes - estBytes);
             console.error(`Failed to cache "${track.title}" offline:`, err);
             failedIds.add(track.id);
@@ -3310,7 +3582,6 @@
             }
           });
           await Promise.all(workers);
-          maybeRenderProgress(true);
           if (saved > 0 && navigator.storage && navigator.storage.persist) {
             navigator.storage.persist().catch(() => {});
           }
@@ -3355,10 +3626,19 @@
           return 0;
         }
         if (isMigratingLocal) return 0;
+        // Fast pre-check so background sync doesn't read IndexedDB blobs when zero device-only songs exist
+        const localCandidates = state.tracks.filter(t => t.sourceType === 'local');
+        if (localCandidates.length === 0) {
+          if (!silentIfEmpty) showToast('No device-only songs left to upload.', 'info');
+          return 0;
+        }
         isMigratingLocal = true;
         try {
-          const savedTracks = await dbGetAll('userTracks');
-          const pending = savedTracks.filter(rec => !rec.cloudPath && rec.audioBlob);
+          const pending = [];
+          for (const t of localCandidates) {
+            const rec = await dbGet('userTracks', t.id);
+            if (rec && !rec.cloudPath && rec.audioBlob) pending.push(rec);
+          }
           if (pending.length === 0) {
             if (!silentIfEmpty) showToast('No device-only songs left to upload.', 'info');
             return 0;
@@ -3444,6 +3724,69 @@
           } catch (err) {
             finish(null);
           }
+        });
+      }
+
+      function dbGet(storeName, key) {
+        return new Promise((resolve) => {
+          if (!db || key === undefined || key === null) { resolve(null); return; }
+          try {
+            const tx = db.transaction(storeName, 'readonly');
+            const req = tx.objectStore(storeName).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch { resolve(null); }
+        });
+      }
+
+      function dbGetAllKeys(storeName) {
+        return new Promise((resolve) => {
+          if (!db) { resolve([]); return; }
+          try {
+            const tx = db.transaction(storeName, 'readonly');
+            const req = tx.objectStore(storeName).getAllKeys();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => resolve([]);
+          } catch { resolve([]); }
+        });
+      }
+
+      // Streams userTracks metadata without retaining multi-MB audioBlob instances in memory at boot
+      function dbScanUserTrackMetadata() {
+        return new Promise((resolve) => {
+          if (!db) { resolve([]); return; }
+          const out = [];
+          try {
+            const tx = db.transaction('userTracks', 'readonly');
+            const req = tx.objectStore('userTracks').openCursor();
+            req.onsuccess = (e) => {
+              const cursor = e.target.result;
+              if (!cursor) { resolve(out); return; }
+              const rec = cursor.value;
+              if (rec && rec.id) {
+                const hasBlob = Boolean(rec.audioBlob);
+                out.push({
+                  id: rec.id,
+                  title: rec.title,
+                  artist: rec.artist,
+                  album: rec.album,
+                  genre: rec.genre || 'Local Audio',
+                  duration: rec.duration || 0,
+                  coverDataUrl: rec.coverDataUrl || null,
+                  cloudPath: rec.cloudPath || null,
+                  metadataPath: rec.metadataPath || null,
+                  size: rec.size || (rec.audioBlob ? rec.audioBlob.size : 0),
+                  mimeType: rec.mimeType || 'audio/mpeg',
+                  addedAt: rec.addedAt || Date.now(),
+                  uploadedBy: rec.uploadedBy || '',
+                  uploadSource: rec.uploadSource || '',
+                  hasAudioBlob: hasBlob
+                });
+              }
+              cursor.continue();
+            };
+            req.onerror = () => resolve(out);
+          } catch { resolve(out); }
         });
       }
 
@@ -3631,7 +3974,8 @@
       // =========================================================================
       const state = {
         tracks: [],
-        localObjectUrls: new Map(), // trackId -> objectUrl
+        localObjectUrls: new Map(), // trackId -> objectUrl (bounded LRU cache)
+        offlineTrackIds: new Set(), // trackIds known to have an audioBlob in IndexedDB
         playlists: [],
         favorites: new Set(),
         playCounts: {},
@@ -3683,6 +4027,15 @@
         selectedTrackIds: new Set(),
         currentViewTrackIds: [],
         isBulkDeleting: false,
+        // Preload state (default backend auto-preload + Admin global trigger)
+        preload: {
+          autoDefault: true,
+          lastEpoch: 0,
+          triggeredAt: null,
+          triggeredBy: 'System Default',
+          running: false,
+          lastLocalRunAt: 0
+        },
         // Real 10-slider Web Audio DJ & Bass FX state
         fx: {
           enabled: true,
@@ -3701,6 +4054,15 @@
         activeFxPreset: 'flat'
       };
       let suppressNextSelectClick = false;
+      let trackByIdMap = new Map();
+
+      function rebuildTrackIndex() {
+        trackByIdMap = new Map();
+        for (let i = 0; i < state.tracks.length; i++) {
+          const t = state.tracks[i];
+          if (t && t.id) trackByIdMap.set(t.id, t);
+        }
+      }
 
       const DEFAULT_FX = Object.freeze({
         enabled: true,
@@ -4145,7 +4507,9 @@
       function drawExpandedArtEq(artEqCanvas, data, kick, isPlaying) {
         if (!artEqCanvas) return;
         const { c1: cPurple, c2: cBlue, c3: cCyan } = getThemeAccents();
-        const isLowRam = document.documentElement.classList.contains('low-ram');
+        const perf = window.__LUMEN_PERF;
+        const isLow = perf ? perf.isLow() : document.documentElement.classList.contains('low-ram');
+        const isMid = perf ? perf.isMid() : false;
         const isMobile = window.innerWidth < 1024;
         const actx = artEqCanvas.getContext('2d');
         if (!actx) return;
@@ -4155,10 +4519,10 @@
         const pad = 28;
         const boxW = cw - pad * 2;
         const boxH = ch - pad * 2;
-        const perSide = (isLowRam || isMobile) ? 14 : 20;
+        const perSide = isLow ? 10 : ((isMid || isMobile) ? 14 : 20);
         const usableLen = boxW - 44;
         const startOffset = pad + 22;
-        const barThickness = (isLowRam || isMobile) ? 5 : 4;
+        const barThickness = isLow ? 6 : ((isMid || isMobile) ? 5 : 4);
 
         const eqGrad = actx.createLinearGradient(0, 0, cw, ch);
         eqGrad.addColorStop(0, cCyan);
@@ -4210,12 +4574,19 @@
         const expandedEl = document.getElementById('expandedPlayer');
         const expArtEqCanvas = document.getElementById('expandedArtEqCanvas');
         const sideArtEl = document.getElementById('sidePanelArtClick');
-        const isLowRam = document.documentElement.classList.contains('low-ram');
-        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const tick = (nowMs) => {
           const tNow = nowMs || performance.now();
-          const dt = lastVizRenderMs ? Math.min(0.032, Math.max(0.006, (tNow - lastVizRenderMs) / 1000)) : 0.016;
+          const rawDeltaMs = lastVizRenderMs ? (tNow - lastVizRenderMs) : 16;
+          if (lastVizRenderMs && window.__LUMEN_PERF) {
+            window.__LUMEN_PERF.reportFrame(rawDeltaMs);
+          }
+          const dt = lastVizRenderMs ? Math.min(0.032, Math.max(0.005, rawDeltaMs / 1000)) : 0.016;
           lastVizRenderMs = tNow;
+
+          const perf = window.__LUMEN_PERF;
+          const isLow = perf ? perf.isLow() : document.documentElement.classList.contains('low-ram');
+          const isMid = perf ? perf.isMid() : document.documentElement.classList.contains('mid-spec');
+          const reduceMotion = perf ? perf.reduceMotion : (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
           const mainVisible = Boolean(mainCanvas && expandedEl && !expandedEl.classList.contains('hidden'));
           const sideVisible = Boolean(sideCanvas && window.innerWidth >= 1280 && state.rightPanelOpen);
@@ -4265,10 +4636,11 @@
             djPrevBass = 0;
           }
 
-          // Artwork-only iOS ProMotion Spring-Physics beat pinch-out (Header & Hero stay rock solid)
+          // Artwork-only iOS ProMotion Spring-Physics beat pinch-out (Apple Music paused rest scale 0.935)
           if (wantDance) {
             const grooveBreath = Math.sin(djPhase * 1.8) * (0.008 + bass * 0.012);
-            const targetScale = Math.min(1.048, Math.max(0.988, 1 + grooveBreath + djKickLevel * 0.036 + bass * 0.016));
+            const kickScale = isLow ? 0.022 : 0.036;
+            const targetScale = Math.min(1.048, Math.max(0.988, 1 + grooveBreath + djKickLevel * kickScale + bass * 0.016));
             const targetY = (1 - targetScale) * 26;
 
             [djSpring.scale, djSpring.scaleV] = stepSpring(djSpring.scale, djSpring.scaleV, targetScale, 280, 19, dt);
@@ -4300,20 +4672,22 @@
               }
             }
             if (expandedEl) {
-              expandedEl.style.setProperty('--exp-art-scale', '1');
+              expandedEl.style.setProperty('--exp-art-scale', reduceMotion ? '1' : '0.935');
               expandedEl.style.removeProperty('--exp-glow-op');
             }
           }
 
-          // Canvas spectrum runs cleanly at 50fps on low-ram / full vsync on desktop without lagging springs
-          const canvasMinMs = lastCanvasRenderMs === 0 ? 0 : ((isLowRam || window.innerWidth < 1024) ? 20 : 16);
+          // Adaptive frame pacing: full native ProMotion vsync on high-end, ~55fps on mid, ~28fps on low-RAM
+          const canvasMinMs = lastCanvasRenderMs === 0 ? 0 : (isLow ? 34 : (isMid || window.innerWidth < 1024 ? 18 : 0));
           if ((tNow - lastCanvasRenderMs) >= canvasMinMs) {
             lastCanvasRenderMs = tNow;
+            const mainBars = isLow ? 22 : (isMid ? 32 : 42);
+            const sideBars = isLow ? 16 : (isMid ? 22 : 28);
             if (mainVisible) {
-              drawBarsOnCanvas(mainCanvas, activeBins, 42);
+              drawBarsOnCanvas(mainCanvas, activeBins, mainBars);
               drawExpandedArtEq(expArtEqCanvas, activeBins, djKickLevel, Boolean(isAnyAudioPlaying && state.visualizerEnabled));
             }
-            if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, 28);
+            if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, sideBars);
           }
 
           if (shouldAnimate) {
@@ -4349,8 +4723,121 @@
         dbPut('appState', { key: 'prefs', value: prefs });
       }
 
+      const META_CACHE_KEY = 'lumen_meta_cache_v1';
+      let metaCacheSaveTimer = null;
+
+      function saveMetadataCacheNow() {
+        try {
+          const compact = state.tracks.slice(0, 350).map(t => ({
+            id: t.id,
+            title: t.title,
+            artist: t.artist,
+            album: t.album,
+            genre: t.genre,
+            duration: t.duration || 0,
+            size: t.size || 0,
+            mimeType: t.mimeType || 'audio/mpeg',
+            addedAt: t.addedAt || 0,
+            uploadedBy: t.uploadedBy || '',
+            uploadSource: t.uploadSource || '',
+            cloudPath: t.cloudPath || null,
+            metadataPath: t.metadataPath || null,
+            storageProvider: t.storageProvider || 'supabase',
+            sourceType: t.sourceType,
+            offline: state.offlineTrackIds.has(t.id)
+          }));
+          localStorage.setItem(META_CACHE_KEY, JSON.stringify(compact));
+        } catch {}
+      }
+
+      function scheduleMetadataCacheSave() {
+        clearTimeout(metaCacheSaveTimer);
+        metaCacheSaveTimer = setTimeout(saveMetadataCacheNow, 260);
+      }
+
+      function applyPreferencesObject(prefs) {
+        if (!prefs) return;
+        if (Array.isArray(prefs.favorites)) state.favorites = new Set(prefs.favorites.filter(id => !id.startsWith('orig-') && !id.startsWith('cat-')));
+        if (prefs.playCounts) {
+          const cleanCounts = {};
+          Object.keys(prefs.playCounts).forEach(k => { if (!k.startsWith('orig-') && !k.startsWith('cat-')) cleanCounts[k] = prefs.playCounts[k]; });
+          state.playCounts = cleanCounts;
+        }
+        if (Array.isArray(prefs.recentlyPlayed)) state.recentlyPlayed = prefs.recentlyPlayed.filter(id => !id.startsWith('orig-') && !id.startsWith('cat-'));
+        if (typeof prefs.volume === 'number') state.volume = prefs.volume;
+        if (typeof prefs.shuffle === 'boolean') state.shuffle = prefs.shuffle;
+        if (prefs.repeatMode) state.repeatMode = prefs.repeatMode;
+        if (typeof prefs.visualizerEnabled === 'boolean') state.visualizerEnabled = prefs.visualizerEnabled;
+        if (prefs.autoOfflineDefaultV2 === true && typeof prefs.autoOfflineSave === 'boolean') {
+          state.autoOfflineSave = prefs.autoOfflineSave;
+        } else {
+          state.autoOfflineSave = true;
+        }
+        if (typeof prefs.autoCompressUploads === 'boolean') {
+          state.autoCompressUploads = prefs.autoCompressUploads;
+        }
+        if (prefs.fx && typeof prefs.fx === 'object') {
+          state.fx = { ...DEFAULT_FX, ...prefs.fx };
+        }
+        if (typeof prefs.activeFxPreset === 'string' && FX_PRESETS[prefs.activeFxPreset]) {
+          state.activeFxPreset = prefs.activeFxPreset;
+        }
+        if (prefs.theme) state.theme = prefs.theme;
+        if (prefs.currentTrackId && getTrackById(prefs.currentTrackId)) {
+          state.currentTrackId = prefs.currentTrackId;
+        }
+      }
+
+      function loadCachedSnapshotSync() {
+        let prefs = null;
+        try {
+          const raw = localStorage.getItem('lumen_music_prefs_v1');
+          if (raw) prefs = JSON.parse(raw);
+        } catch {}
+        try {
+          const rawMeta = localStorage.getItem(META_CACHE_KEY);
+          if (rawMeta) {
+            const parsed = JSON.parse(rawMeta);
+            if (Array.isArray(parsed) && parsed.length > 0 && state.tracks.length === 0) {
+              state.tracks = parsed.map(rec => {
+                if (rec.offline) state.offlineTrackIds.add(rec.id);
+                return {
+                  id: rec.id,
+                  title: rec.title || 'Untitled Track',
+                  artist: rec.artist || 'Unknown Artist',
+                  album: rec.album || 'Shared Library',
+                  genre: rec.genre || 'Shared Audio',
+                  duration: Number(rec.duration) || 0,
+                  size: Number(rec.size) || 0,
+                  mimeType: rec.mimeType || 'audio/mpeg',
+                  cover: makeSvgCover(String(rec.title || '').length + 3, rec.title),
+                  sourceType: rec.sourceType || (rec.cloudPath ? 'cloud' : 'local'),
+                  addedAt: Number(rec.addedAt) || Date.now(),
+                  uploadedBy: rec.uploadedBy || '',
+                  uploadSource: rec.uploadSource || '',
+                  cloudPath: rec.cloudPath || null,
+                  metadataPath: rec.metadataPath || null,
+                  storageProvider: rec.storageProvider || 'supabase',
+                  signedUrl: null,
+                  signedUrlExpiresAt: 0,
+                  license: rec.cloudPath ? 'Shared Cloud Audio (Private)' : 'Imported Local Audio File'
+                };
+              });
+              rebuildTrackIndex();
+            }
+          }
+        } catch {}
+        applyPreferencesObject(prefs);
+        applyTheme(state.theme);
+        syncVolumeUI();
+        applyFxToAudioGraph();
+        const playable = state.tracks.filter(t => t.sourceType === 'local' || t.sourceType === 'cloud' || t.sourceType === 'original');
+        state.queue = playable.map(t => t.id);
+        if (!state.currentTrackId && playable.length > 0) state.currentTrackId = playable[0].id;
+        state.queueIndex = Math.max(0, state.queue.indexOf(state.currentTrackId));
+      }
+
       async function loadPersistentData() {
-        // 1. Load prefs from localStorage first for instant theme
         let prefs = null;
         try {
           const raw = localStorage.getItem('lumen_music_prefs_v1');
@@ -4363,13 +4850,13 @@
           const dbPrefs = appRows.find(r => r.key === 'prefs');
           if (dbPrefs && dbPrefs.value) prefs = { ...prefs, ...dbPrefs.value };
 
-          // Load user-uploaded tracks
-          const savedTracks = await dbGetAll('userTracks');
+          // Merge IndexedDB tracks with any already-loaded snapshot cleanly without duplicates
+          const savedTracks = await dbScanUserTrackMetadata();
           if (savedTracks.length > 0) {
-            const restored = savedTracks.map(rec => {
-              const objUrl = rec.audioBlob ? URL.createObjectURL(rec.audioBlob) : null;
-              if (objUrl) state.localObjectUrls.set(rec.id, objUrl);
-              return {
+            for (const rec of savedTracks) {
+              if (rec.hasAudioBlob) state.offlineTrackIds.add(rec.id);
+              const existing = getTrackById(rec.id);
+              const mapped = {
                 id: rec.id,
                 title: rec.title,
                 artist: rec.artist,
@@ -4378,17 +4865,32 @@
                 duration: rec.duration || 0,
                 cover: rec.coverDataUrl || makeSvgCover(rec.title.length + 3, rec.title),
                 sourceType: rec.cloudPath ? 'cloud' : 'local',
-                size: rec.size || (rec.audioBlob ? rec.audioBlob.size : 0),
+                size: rec.size || 0,
                 mimeType: rec.mimeType || 'audio/mpeg',
                 addedAt: rec.addedAt || Date.now(),
                 uploadedBy: rec.uploadedBy || '',
+                uploadSource: rec.uploadSource || '',
                 cloudPath: rec.cloudPath || null,
                 metadataPath: rec.metadataPath || null,
                 license: 'Imported Local Audio File'
               };
-            });
-            // Put user's uploaded songs at the top
-            state.tracks = [...restored.sort((a, b) => b.addedAt - a.addedAt), ...state.tracks];
+              if (existing) {
+                if (rec.title) existing.title = rec.title;
+                if (rec.artist) existing.artist = rec.artist;
+                if (rec.album) existing.album = rec.album;
+                if (rec.coverDataUrl) existing.cover = rec.coverDataUrl;
+                if (!existing.cloudPath && rec.cloudPath) {
+                  existing.cloudPath = rec.cloudPath;
+                  existing.metadataPath = rec.metadataPath || existing.metadataPath;
+                  existing.sourceType = 'cloud';
+                }
+              } else {
+                state.tracks.push(mapped);
+              }
+            }
+            state.tracks.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+            rebuildTrackIndex();
+            scheduleMetadataCacheSave();
           }
 
           // Load playlists (strip any removed preloaded track IDs)
@@ -4400,41 +4902,7 @@
           }
         }
 
-        // Do not block initial app open / splash screen on remote cloud requests.
-        // Shared songs sync immediately in the background inside boot().
-
-        if (prefs) {
-          if (Array.isArray(prefs.favorites)) state.favorites = new Set(prefs.favorites.filter(id => !id.startsWith('orig-') && !id.startsWith('cat-')));
-          if (prefs.playCounts) {
-            const cleanCounts = {};
-            Object.keys(prefs.playCounts).forEach(k => { if (!k.startsWith('orig-') && !k.startsWith('cat-')) cleanCounts[k] = prefs.playCounts[k]; });
-            state.playCounts = cleanCounts;
-          }
-          if (Array.isArray(prefs.recentlyPlayed)) state.recentlyPlayed = prefs.recentlyPlayed.filter(id => !id.startsWith('orig-') && !id.startsWith('cat-'));
-          if (typeof prefs.volume === 'number') state.volume = prefs.volume;
-          if (typeof prefs.shuffle === 'boolean') state.shuffle = prefs.shuffle;
-          if (prefs.repeatMode) state.repeatMode = prefs.repeatMode;
-          if (typeof prefs.visualizerEnabled === 'boolean') state.visualizerEnabled = prefs.visualizerEnabled;
-          if (prefs.autoOfflineDefaultV2 === true && typeof prefs.autoOfflineSave === 'boolean') {
-            state.autoOfflineSave = prefs.autoOfflineSave;
-          } else {
-            state.autoOfflineSave = true;
-          }
-          if (typeof prefs.autoCompressUploads === 'boolean') {
-            state.autoCompressUploads = prefs.autoCompressUploads;
-          }
-          if (prefs.fx && typeof prefs.fx === 'object') {
-            state.fx = { ...DEFAULT_FX, ...prefs.fx };
-          }
-          if (typeof prefs.activeFxPreset === 'string' && FX_PRESETS[prefs.activeFxPreset]) {
-            state.activeFxPreset = prefs.activeFxPreset;
-          }
-          if (prefs.theme) state.theme = prefs.theme;
-          if (prefs.currentTrackId && getTrackById(prefs.currentTrackId)) {
-            state.currentTrackId = prefs.currentTrackId;
-          }
-        }
-
+        applyPreferencesObject(prefs);
         applyTheme(state.theme);
         syncVolumeUI();
         applyFxToAudioGraph();
@@ -4449,10 +4917,93 @@
       }
 
       // =========================================================================
-      // 9. UTILITY & FORMATTERS
+      // 9. UTILITY, PRELOAD ENGINE & FORMATTERS
       // =========================================================================
       function getTrackById(id) {
-        return state.tracks.find(t => t.id === id) || null;
+        if (!id) return null;
+        return trackByIdMap.get(id) || state.tracks.find(t => t.id === id) || null;
+      }
+
+      async function runFullBackgroundPreload(forceRefresh = false, reason = 'auto-default') {
+        if (state.preload.running) return false;
+        if (!navigator.onLine) return false;
+        state.preload.running = true;
+        updateAdminPreloadUI();
+        try {
+          // 1. Pre-warm App Shell, Vendor Scripts & Icons via Service Worker / Cache
+          if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.preloadAppShell === 'function') {
+            await window.LumenUpdateScreen.preloadAppShell(Boolean(forceRefresh));
+          } else {
+            ['./', './player', './manifest.webmanifest', './icons/icon-192.png', './icons/sagar-profile.jpg'].forEach((u) => {
+              try { fetch(u, { cache: forceRefresh ? 'reload' : 'force-cache' }).catch(() => {}); } catch {}
+            });
+          }
+
+          // 2. Refresh shared library & push offline downloads when requested or enabled by default
+          if (isCloudConfigured() && forceRefresh && !isSyncingCloud) {
+            await syncSharedLibrary(false).catch(() => {});
+          }
+          if (isCloudConfigured() && (state.autoOfflineSave || forceRefresh) && !isCachingOffline) {
+            pushDeviceAutoDownloads(Boolean(forceRefresh)).catch(() => {});
+          }
+
+          // 3. Quietly pre-warm signed URL for the next track in queue so Next Track starts with 0ms gap
+          const nextIdx = (state.queueIndex >= 0 && state.queue.length > 1) ? ((state.queueIndex + 1) % state.queue.length) : -1;
+          if (nextIdx >= 0) {
+            const nextTr = getTrackById(state.queue[nextIdx]);
+            if (nextTr && nextTr.sourceType === 'cloud' && nextTr.cloudPath && !isTrackSavedOffline(nextTr.id)) {
+              getPlayableCloudUrl(nextTr, false).catch(() => {});
+            }
+          }
+
+          state.preload.lastLocalRunAt = Date.now();
+          state.selfHeal.lastAction = reason === 'admin-push'
+            ? 'Executed Admin global preload across app & library'
+            : 'Background auto-preload active';
+          return true;
+        } catch {
+          return false;
+        } finally {
+          state.preload.running = false;
+          updateAdminPreloadUI();
+        }
+      }
+
+      function handleServerPreloadSignal(signal) {
+        if (!signal || typeof signal !== 'object') return;
+        const ep = Number(signal.preloadEpoch || 0);
+        state.preload.autoDefault = signal.autoPreloadDefault !== false;
+        if (signal.triggeredAt) state.preload.triggeredAt = signal.triggeredAt;
+        if (signal.triggeredBy) state.preload.triggeredBy = signal.triggeredBy;
+        let seenEp = 0;
+        try { seenEp = Number(localStorage.getItem('lumen_last_preload_epoch_v1') || 0); } catch {}
+        if (ep > state.preload.lastEpoch) state.preload.lastEpoch = ep;
+        if (ep > seenEp) {
+          try { localStorage.setItem('lumen_last_preload_epoch_v1', String(ep)); } catch {}
+          runFullBackgroundPreload(true, 'admin-push');
+        } else if (state.preload.autoDefault && !state.preload.lastLocalRunAt) {
+          runFullBackgroundPreload(false, 'auto-default');
+        }
+        updateAdminPreloadUI();
+      }
+
+      function updateAdminPreloadUI() {
+        const lbl = document.getElementById('adminPreloadLastLabel');
+        const btn = document.getElementById('adminGlobalPreloadBtn');
+        const p = state.preload || {};
+        if (lbl) {
+          const whenStr = p.triggeredAt
+            ? `Last broadcast: ${new Date(p.triggeredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(p.triggeredBy || 'Admin')})`
+            : 'System default active &bull; Tap below to push preload to all users';
+          lbl.innerHTML = whenStr;
+        }
+        if (btn) {
+          btn.disabled = Boolean(p.running);
+          btn.innerHTML = p.running
+            ? '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Preloading...</span>'
+            : '<i data-lucide="zap" class="w-3.5 h-3.5"></i><span>Preload All Users</span>';
+          if (window.lucide) lucide.createIcons({ nodes: [btn] });
+        }
       }
 
       function formatTime(sec) {
@@ -5221,6 +5772,14 @@
         const container = document.getElementById('toastContainer');
         if (!container) return;
         syncToastContainerPosition();
+        // Cap simultaneous normal toasts at 3 so low-RAM screens never pile up toast DOM nodes
+        const activeToasts = Array.from(container.children).filter(
+          el => !el.id && el.dataset.dismissed !== '1'
+        );
+        while (activeToasts.length >= 3) {
+          const oldest = activeToasts.shift();
+          dismissToastElement(oldest, 'up');
+        }
         const toast = document.createElement('div');
         const colors = {
           success: 'border-emerald-500/45 bg-[#11181F]/95 text-emerald-200',
@@ -5255,9 +5814,15 @@
       // =========================================================================
       // 10. PLAYBACK ENGINE
       // =========================================================================
+      let lastToggleTapAt = 0;
+      let lastPlayTrackTap = { id: '', at: 0 };
+
       async function playTrackById(trackId, customQueueIds = null, allowCatalogSynth = false) {
         const track = getTrackById(trackId);
         if (!track) return;
+        const nowTap = performance.now();
+        if (lastPlayTrackTap.id === trackId && (nowTap - lastPlayTrackTap.at) < 180) return;
+        lastPlayTrackTap = { id: trackId, at: nowTap };
 
         // Stop Mashup dual-deck engine cleanly when starting a normal track
         if (typeof mashupState !== 'undefined' && mashupState.active) {
@@ -5291,7 +5856,7 @@
         try {
           let srcUrl = null;
           if (track.sourceType === 'local' || track.sourceType === 'cloud') {
-            srcUrl = state.localObjectUrls.get(track.id) || (track.cloudPath ? await getPlayableCloudUrl(track, false) : null);
+            srcUrl = (await getOrCreateLocalTrackUrl(track.id)) || (track.cloudPath ? await getPlayableCloudUrl(track, false) : null);
             if (!srcUrl) {
               showToast('Audio file could not be loaded from local or shared storage.', 'error');
               return;
@@ -5307,7 +5872,7 @@
             await audioEl.play();
           } catch (playErr) {
             // One-time auto-refresh if a cloud track's Signed URL expired mid-session
-            if (track.sourceType === 'cloud' && track.cloudPath && !state.localObjectUrls.has(track.id) && navigator.onLine) {
+            if (track.sourceType === 'cloud' && track.cloudPath && !isTrackSavedOffline(track.id) && navigator.onLine) {
               const freshUrl = await getPlayableCloudUrl(track, true);
               if (freshUrl) {
                 audioEl.src = freshUrl;
@@ -5338,6 +5903,9 @@
       }
 
       function togglePlayPause() {
+        const nowTap = performance.now();
+        if (nowTap - lastToggleTapAt < 130) return;
+        lastToggleTapAt = nowTap;
         if (typeof mashupState !== 'undefined' && mashupState.active) {
           pauseResumeMashup();
           return;
@@ -5438,17 +6006,39 @@
 
       function toggleFavorite(trackId) {
         if (!trackId) return;
-        if (state.favorites.has(trackId)) {
-          state.favorites.delete(trackId);
-          showToast('Removed from Favorites', 'info');
-        } else {
+        const added = !state.favorites.has(trackId);
+        if (added) {
           state.favorites.add(trackId);
           showToast('Added to Favorites', 'success');
+        } else {
+          state.favorites.delete(trackId);
+          showToast('Removed from Favorites', 'info');
         }
         savePreferences();
         updatePlayerUI();
         updateSidebarCounts();
-        if (state.currentView === 'favorites' || state.currentView === 'songs' || state.currentView === 'home') {
+        // Fast targeted heart update + iOS spring pop without rebuilding the entire song list DOM
+        document.querySelectorAll(`[data-fav-track="${CSS.escape ? CSS.escape(trackId) : trackId}"]`).forEach(btn => {
+          btn.classList.toggle('text-rose-500', added);
+          btn.classList.toggle('text-slate-400', !added);
+          const svg = btn.querySelector('svg');
+          if (svg) svg.style.fill = added ? 'currentColor' : 'none';
+          if (added) {
+            btn.classList.remove('is-heart-pop');
+            void btn.offsetWidth;
+            btn.classList.add('is-heart-pop');
+          }
+        });
+        if (added && state.currentTrackId === trackId) {
+          ['miniFavBtn', 'expandedFavBtn', 'sidePanelFavBtn'].forEach(id => {
+            const b = document.getElementById(id);
+            if (!b) return;
+            b.classList.remove('is-heart-pop');
+            void b.offsetWidth;
+            b.classList.add('is-heart-pop');
+          });
+        }
+        if (state.currentView === 'favorites') {
           renderCurrentView();
         }
       }
@@ -5577,13 +6167,10 @@
               }
 
               await dbPut('userTracks', newRecord);
+              state.offlineTrackIds.add(track.id);
               // Keep current active objectUrl untouched if song is actively playing
-              if (state.currentTrackId !== track.id) {
-                const prevUrl = state.localObjectUrls.get(track.id);
-                state.localObjectUrls.set(track.id, URL.createObjectURL(result.file));
-                if (prevUrl) {
-                  try { URL.revokeObjectURL(prevUrl); } catch {}
-                }
+              if (state.currentTrackId !== track.id && state.localObjectUrls.has(track.id)) {
+                setTrackObjectUrl(track.id, URL.createObjectURL(result.file));
               }
               bgCompressStats.savedBytes += Math.max(0, sourceFile.size - result.file.size);
               track.size = result.file.size;
@@ -5862,7 +6449,8 @@
             try {
               const objUrl = URL.createObjectURL(file);
               const dur = await readAudioDuration(objUrl);
-              state.localObjectUrls.set(target.id, objUrl);
+              state.offlineTrackIds.add(target.id);
+              setTrackObjectUrl(target.id, objUrl);
               target.sourceType = 'local';
               target.duration = dur || target.duration;
               target.size = file.size;
@@ -5998,7 +6586,8 @@
               }
 
               await dbPut('userTracks', record);
-              state.localObjectUrls.set(id, objUrl);
+              state.offlineTrackIds.add(id);
+              setTrackObjectUrl(id, objUrl);
 
               const addedTrack = {
                 id,
@@ -6021,6 +6610,8 @@
                 license: 'Imported Local Audio File'
               };
               state.tracks.unshift(addedTrack);
+              rebuildTrackIndex();
+              scheduleMetadataCacheSave();
 
               if (needsBgCompress && cloudPaths) {
                 enqueueBackgroundCompress(addedTrack, uploadFile);
@@ -6088,13 +6679,10 @@
 
         // Default SAFE mode: when Cloud Delete toggle is OFF (and not deleting duplicates), only remove offline IndexedDB copy
         if (track.sourceType === 'cloud' && !state.cloudDeleteEnabled && !forceCloudDelete) {
-          const hadOffline = state.localObjectUrls.has(trackId);
+          const hadOffline = isTrackSavedOffline(trackId);
           if (hadOffline) {
-            const url = state.localObjectUrls.get(trackId);
-            if (url) {
-              URL.revokeObjectURL(url);
-              state.localObjectUrls.delete(trackId);
-            }
+            revokeTrackObjectUrl(trackId);
+            state.offlineTrackIds.delete(trackId);
             await dbDelete('userTracks', trackId);
             renderCurrentView();
             showToast(`Removed offline copy of "${track.title}" (safe in Supabase cloud).`, 'info', 3600);
@@ -6119,13 +6707,12 @@
           state.isPlaying = false;
           state.currentTrackId = null;
         }
-        const url = state.localObjectUrls.get(trackId);
-        if (url) {
-          URL.revokeObjectURL(url);
-          state.localObjectUrls.delete(trackId);
-        }
+        revokeTrackObjectUrl(trackId);
+        state.offlineTrackIds.delete(trackId);
         await dbDelete('userTracks', trackId);
         state.tracks = state.tracks.filter(t => t.id !== trackId);
+        rebuildTrackIndex();
+        scheduleMetadataCacheSave();
         state.queue = state.queue.filter(id => id !== trackId);
         state.favorites.delete(trackId);
         state.selectedTrackIds.delete(trackId);
@@ -6163,12 +6750,9 @@
 
             // Default SAFE mode: only delete offline IndexedDB copies for cloud songs (unless deleting duplicates)
             if (track.sourceType === 'cloud' && !state.cloudDeleteEnabled && !forceCloudDelete) {
-              if (state.localObjectUrls.has(track.id)) {
-                const url = state.localObjectUrls.get(track.id);
-                if (url) {
-                  URL.revokeObjectURL(url);
-                  state.localObjectUrls.delete(track.id);
-                }
+              if (isTrackSavedOffline(track.id)) {
+                revokeTrackObjectUrl(track.id);
+                state.offlineTrackIds.delete(track.id);
                 await dbDelete('userTracks', track.id);
                 offlineOnlyRemoved++;
               } else {
@@ -6194,11 +6778,8 @@
               state.isPlaying = false;
               state.currentTrackId = null;
             }
-            const url = state.localObjectUrls.get(track.id);
-            if (url) {
-              URL.revokeObjectURL(url);
-              state.localObjectUrls.delete(track.id);
-            }
+            revokeTrackObjectUrl(track.id);
+            state.offlineTrackIds.delete(track.id);
             await dbDelete('userTracks', track.id);
             deletedIds.add(track.id);
             state.selectedTrackIds.delete(track.id);
@@ -6206,6 +6787,8 @@
 
           if (deletedIds.size > 0) {
             state.tracks = state.tracks.filter(t => !deletedIds.has(t.id));
+            rebuildTrackIndex();
+            scheduleMetadataCacheSave();
             state.queue = state.queue.filter(id => !deletedIds.has(id));
             deletedIds.forEach(id => state.favorites.delete(id));
             state.recentlyPlayed = state.recentlyPlayed.filter(id => !deletedIds.has(id));
@@ -6352,8 +6935,7 @@
         if (initialTrackId && getTrackById(initialTrackId)) {
           state.selectedTrackIds.add(initialTrackId);
         }
-        const menu = document.getElementById('contextMenu');
-        if (menu) menu.classList.add('hidden');
+        hideContextMenu();
         updateSelectionHeader();
         renderCurrentView();
       }
@@ -7018,18 +7600,18 @@
           const realIdx = state.queueIndex + 1 + i;
           return `
             <div class="group flex items-center gap-2.5 p-2 rounded-xl hover:bg-white/5 transition-colors">
-              <img src="${t.cover}" alt="" class="w-9 h-9 rounded-lg object-cover shrink-0 cursor-pointer" data-play-queue-idx="${realIdx}" />
+              <img src="${t.cover}" alt="" decoding="async" class="w-9 h-9 rounded-lg object-cover shrink-0 cursor-pointer" data-play-queue-idx="${realIdx}" />
               <div class="min-w-0 flex-1 cursor-pointer" data-play-queue-idx="${realIdx}">
                 <div class="text-xs font-semibold truncate">${escapeHtml(t.title)}</div>
                 <div class="text-[11px] text-slate-400 truncate">${escapeHtml(t.artist)}</div>
               </div>
               <button data-remove-queue-idx="${realIdx}" class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-400 transition-all cursor-pointer" title="Remove">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                ${iconSvg('x', 'w-3.5 h-3.5')}
               </button>
             </div>
           `;
         }).join('');
-        if (window.lucide) lucide.createIcons({ nodes: [list] });
+        if (window.lucide && list.querySelector('[data-lucide]')) lucide.createIcons({ nodes: [list] });
       }
 
       function highlightActiveTrackRows() {
@@ -7078,14 +7660,14 @@
         const isFav = state.favorites.has(track.id);
         const isSelecting = state.selectionMode;
         const isSelected = isSelecting && state.selectedTrackIds.has(track.id);
-        const isOfflineSaved = track.sourceType === 'cloud' && state.localObjectUrls.has(track.id);
+        const isOfflineSaved = track.sourceType === 'cloud' && isTrackSavedOffline(track.id);
         const badge = track.sourceType === 'local' || track.sourceType === 'cloud'
           ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${track.sourceType === 'cloud' ? 'bg-violet-500/15 text-violet-600 dark:text-violet-300 border border-violet-500/25' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'}">${track.sourceType === 'cloud' ? 'Shared' : 'Device'}</span>`
           : track.sourceType === 'original'
             ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/25">Original</span>`
             : `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 bg-slate-500/15 text-slate-400 border border-slate-500/20">Demo</span>`;
         const offlineBadge = isOfflineSaved
-          ? `<span class="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 shrink-0" title="Saved offline on this device"><i data-lucide="check-circle-2" class="w-2.5 h-2.5"></i><span class="hidden sm:inline">Offline</span></span>`
+          ? `<span data-offline-pill class="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 shrink-0" title="Saved offline on this device">${iconSvg('check-circle-2', 'w-2.5 h-2.5')}<span class="hidden sm:inline">Offline</span></span>`
           : '';
         const rowHighlight = isSelecting
           ? (isSelected ? 'border-violet-500/55 bg-violet-500/15 shadow-sm' : 'border-transparent hover:border-[var(--border-subtle)]')
@@ -7103,10 +7685,10 @@
               </div>
             `}
             <div class="relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shrink-0 ${isSelecting ? '' : 'cursor-pointer'} shadow-md border border-white/10" ${isSelecting ? '' : `data-play-track="${escapeHtml(track.id)}"`}>
-              <img src="${track.cover}" alt="" class="w-full h-full object-cover ${isSelecting ? '' : 'group-hover:scale-105 transition-transform duration-300'}" loading="lazy" />
+              <img src="${track.cover}" alt="" class="w-full h-full object-cover ${isSelecting ? '' : 'group-hover:scale-105 transition-transform duration-300'}" loading="lazy" decoding="async" />
               ${isSelecting ? '' : `
                 <div class="absolute inset-0 bg-black/45 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity flex items-center justify-center">
-                  <i data-lucide="${isActive && state.isPlaying ? 'pause' : 'play'}" class="w-4 h-4 text-white fill-current"></i>
+                  ${iconSvg(isActive && state.isPlaying ? 'pause' : 'play', 'w-4 h-4 text-white fill-current')}
                 </div>
               `}
             </div>
@@ -7123,10 +7705,10 @@
             ${isSelecting ? '' : `
               <div class="flex items-center gap-0.5 shrink-0">
                 <button data-fav-track="${escapeHtml(track.id)}" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer ${isFav ? 'text-rose-500' : 'text-slate-400 opacity-75 group-hover:opacity-100'}" title="Favorite" aria-label="Toggle Favorite">
-                  <i data-lucide="heart" class="w-4 h-4" ${isFav ? 'style="fill:currentColor"' : ''}></i>
+                  ${iconSvg('heart', 'w-4 h-4', isFav ? 'fill:currentColor' : '')}
                 </button>
                 <button data-menu-track="${escapeHtml(track.id)}" ${contextPlaylistId ? `data-menu-playlist="${escapeHtml(contextPlaylistId)}"` : ''} class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-[var(--text-primary)] transition-colors cursor-pointer" title="More options" aria-label="Track options">
-                  <i data-lucide="more-vertical" class="w-4 h-4"></i>
+                  ${iconSvg('more-vertical', 'w-4 h-4')}
                 </button>
               </div>
             `}
@@ -7137,7 +7719,43 @@
       // =========================================================================
       // 15. MAIN VIEWS (HOME, SONGS, ALBUMS, ARTISTS, PLAYLISTS, ETC.)
       // =========================================================================
+      let viewRenderEpoch = 0;
+
+      // Progressive chunked list renderer: paints first viewport rows synchronously,
+      // then yields frames while appending remaining tracks so long lists stay buttery-smooth.
+      function mountProgressiveTrackList(hostId, tracks, renderRowFn = renderTrackRow) {
+        const host = typeof hostId === 'string' ? document.getElementById(hostId) : hostId;
+        if (!host || !tracks || tracks.length === 0) return;
+        const myEpoch = viewRenderEpoch;
+        const INITIAL_COUNT = 28;
+        const CHUNK_SIZE = 32;
+        if (tracks.length <= 36) {
+          host.innerHTML = tracks.map((t, i) => renderRowFn(t, i)).join('');
+          return;
+        }
+        host.innerHTML = tracks.slice(0, INITIAL_COUNT).map((t, i) => renderRowFn(t, i)).join('');
+        let offset = INITIAL_COUNT;
+        const appendNext = () => {
+          if (myEpoch !== viewRenderEpoch || !host.isConnected) return;
+          const end = Math.min(offset + CHUNK_SIZE, tracks.length);
+          const html = tracks.slice(offset, end).map((t, i) => renderRowFn(t, offset + i)).join('');
+          if (html) host.insertAdjacentHTML('beforeend', html);
+          offset = end;
+          if (offset < tracks.length) {
+            if (typeof requestIdleCallback === 'function') {
+              requestIdleCallback(() => requestAnimationFrame(appendNext), { timeout: 120 });
+            } else {
+              requestAnimationFrame(appendNext);
+            }
+          } else if (window.lucide && host.querySelector('[data-lucide]')) {
+            lucide.createIcons({ nodes: [host] });
+          }
+        };
+        requestAnimationFrame(appendNext);
+      }
+
       function renderCurrentView() {
+        viewRenderEpoch++;
         const main = document.getElementById('mainContent');
         state.currentViewTrackIds = [];
         updateNavHighlights();
@@ -7174,7 +7792,7 @@
         }
 
         updateSelectionHeader();
-        if (window.lucide) lucide.createIcons({ nodes: [main] });
+        if (window.lucide && main.querySelector('[data-lucide]')) lucide.createIcons({ nodes: [main] });
       }
 
       function renderHomeView(container) {
@@ -7422,7 +8040,7 @@
                     <div class="surface-card rounded-[22px] p-2 space-y-1">
                       ${favTracks.map(t => `
                         <div data-play-track="${escapeHtml(t.id)}" class="flex items-center gap-3 p-2 rounded-xl hover:bg-[var(--surface-inset-hover)] cursor-pointer group transition-colors">
-                          <img src="${t.cover}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0" loading="lazy" />
+                          <img src="${t.cover}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0" loading="lazy" decoding="async" />
                           <div class="min-w-0 flex-1">
                             <div class="text-sm font-semibold truncate group-hover:text-violet-400">${escapeHtml(t.title)}</div>
                             <div class="text-xs text-slate-400 truncate">${escapeHtml(t.artist)}</div>
@@ -7444,13 +8062,13 @@
                       const plays = state.playCounts[t.id] || 0;
                       return `
                         <div data-play-track="${escapeHtml(t.id)}" class="flex items-center gap-3 p-2 rounded-xl hover:bg-[var(--surface-inset-hover)] cursor-pointer group transition-colors">
-                          <img src="${t.cover}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0" loading="lazy" />
+                          <img src="${t.cover}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0" loading="lazy" decoding="async" />
                           <div class="min-w-0 flex-1">
                             <div class="text-sm font-semibold truncate group-hover:text-violet-400">${escapeHtml(t.title)}</div>
                             <div class="text-xs text-slate-400 truncate">${escapeHtml(t.artist)}${plays > 0 ? ` &bull; ${plays} plays` : ''}</div>
                           </div>
                           <span class="w-8 h-8 rounded-full surface-inset flex items-center justify-center text-slate-400 group-hover:text-violet-400 shrink-0">
-                            <i data-lucide="play" class="w-3.5 h-3.5 fill-current ml-0.5"></i>
+                            ${iconSvg('play', 'w-3.5 h-3.5 fill-current ml-0.5')}
                           </span>
                         </div>
                       `;
@@ -7544,12 +8162,11 @@
                   : `<button data-lib-filter="all" class="surface-elevated hover:border-[var(--border-strong)] px-5 py-2.5 rounded-full text-sm font-semibold cursor-pointer">Show All Tracks</button>`}
               </div>
             ` : `
-              <div class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}">
-                ${tracks.map((t, i) => renderTrackRow(t, i)).join('')}
-              </div>
+              <div id="allSongsTrackList" class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}"></div>
             `}
           </div>
         `;
+        if (tracks.length > 0) mountProgressiveTrackList('allSongsTrackList', tracks, (t, i) => renderTrackRow(t, i));
       }
 
       const APP_SEARCH_FEATURES = [
@@ -7834,13 +8451,12 @@
                     <span>Songs</span>
                   </div>
                 ` : ''}
-                <div class="surface-card rounded-[26px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}">
-                  ${tracks.map((t, i) => renderTrackRow(t, i)).join('')}
-                </div>
+                <div id="searchTrackList" class="surface-card rounded-[26px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}"></div>
               </div>
             `}
           </div>
         `;
+        if (tracks.length > 0) mountProgressiveTrackList('searchTrackList', tracks, (t, i) => renderTrackRow(t, i));
       }
 
       function renderAlbumsView(container) {
@@ -7910,12 +8526,11 @@
                 <button data-nav="albums" class="mt-4 lumen-btn-primary px-5 py-2 rounded-full text-xs font-semibold cursor-pointer">Browse Albums</button>
               </div>
             ` : `
-              <div class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}">
-                ${tracks.map((t, i) => renderTrackRow(t, i)).join('')}
-              </div>
+              <div id="albumTrackList" class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}"></div>
             `}
           </div>
         `;
+        if (tracks.length > 0) mountProgressiveTrackList('albumTrackList', tracks, (t, i) => renderTrackRow(t, i));
       }
 
       function renderArtistsView(container) {
@@ -7982,12 +8597,11 @@
                 <button data-nav="artists" class="mt-4 lumen-btn-primary px-5 py-2 rounded-full text-xs font-semibold cursor-pointer">Browse Artists</button>
               </div>
             ` : `
-              <div class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}">
-                ${tracks.map((t, i) => renderTrackRow(t, i)).join('')}
-              </div>
+              <div id="artistTrackList" class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}"></div>
             `}
           </div>
         `;
+        if (tracks.length > 0) mountProgressiveTrackList('artistTrackList', tracks, (t, i) => renderTrackRow(t, i));
       }
 
       // =========================================================================
@@ -8025,7 +8639,7 @@
 
       async function getMashupTrackSrc(track) {
         if (!track) return null;
-        let src = state.localObjectUrls.get(track.id) || null;
+        let src = (await getOrCreateLocalTrackUrl(track.id)) || null;
         if (!src && track.sourceType === 'cloud' && track.cloudPath && navigator.onLine) {
           src = await getPlayableCloudUrl(track, false);
         }
@@ -8350,7 +8964,7 @@
                 <div class="w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${picked ? 'bg-gradient-to-br from-pink-500 to-violet-500 border-transparent' : 'border-slate-400/60'}">
                   ${picked ? `<svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>` : ''}
                 </div>
-                <img src="${t.cover}" alt="" class="w-10 h-10 rounded-xl object-cover shrink-0 border border-white/10" loading="lazy" />
+                <img src="${t.cover}" alt="" class="w-10 h-10 rounded-xl object-cover shrink-0 border border-white/10" loading="lazy" decoding="async" />
                 <div class="min-w-0 flex-1">
                   <div class="text-sm font-semibold truncate ${picked ? 'text-pink-400' : 'text-[var(--text-primary)]'}">${escapeHtml(t.title)}</div>
                   <div class="text-xs text-slate-400 truncate">${escapeHtml(t.artist)} &bull; ${formatTime(t.duration)}</div>
@@ -8509,13 +9123,17 @@
           renderMashupView(main); if (window.lucide) lucide.createIcons({ nodes: [main] });
           showToast(`Selected ${mashupState.selectedIds.length} songs for your Mashup!`, 'success', 2000);
         });
+        let mashupSearchTimer = null;
         document.getElementById('mashupSearchInput')?.addEventListener('input', (e) => {
           mashupState.searchQuery = e.target.value;
-          const listEl = document.getElementById('mashupTrackList');
-          if (listEl) {
-            listEl.innerHTML = renderMashupSongRowsHtml();
-            bindMashupSongRowToggles();
-          }
+          clearTimeout(mashupSearchTimer);
+          mashupSearchTimer = setTimeout(() => {
+            const listEl = document.getElementById('mashupTrackList');
+            if (listEl) {
+              listEl.innerHTML = renderMashupSongRowsHtml();
+              bindMashupSongRowToggles();
+            }
+          }, 100);
         });
       }
 
@@ -8801,12 +9419,11 @@
                 <button data-nav="songs" class="mt-4 lumen-btn-primary px-5 py-2.5 rounded-full text-xs font-semibold cursor-pointer">Browse Songs</button>
               </div>
             ` : `
-              <div class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}">
-                ${tracks.map((t, i) => renderTrackRow(t, i, pl.id)).join('')}
-              </div>
+              <div id="playlistTrackList" class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}"></div>
             `}
           </div>
         `;
+        if (tracks.length > 0) mountProgressiveTrackList('playlistTrackList', tracks, (t, i) => renderTrackRow(t, i, pl.id));
       }
 
       function renderFavoritesView(container) {
@@ -8833,12 +9450,11 @@
                 <p class="text-xs text-slate-400 mt-1">Tap the heart icon on any song to save it here.</p>
               </div>
             ` : `
-              <div class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}">
-                ${tracks.map((t, i) => renderTrackRow(t, i)).join('')}
-              </div>
+              <div id="favoritesTrackList" class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}"></div>
             `}
           </div>
         `;
+        if (tracks.length > 0) mountProgressiveTrackList('favoritesTrackList', tracks, (t, i) => renderTrackRow(t, i));
       }
 
       function renderRecentlyPlayedView(container) {
@@ -8865,12 +9481,11 @@
                 <p class="text-xs text-slate-400 mt-1">Songs you play will automatically appear here.</p>
               </div>
             ` : `
-              <div class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}">
-                ${tracks.map((t, i) => renderTrackRow(t, i)).join('')}
-              </div>
+              <div id="recentTrackList" class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}"></div>
             `}
           </div>
         `;
+        if (tracks.length > 0) mountProgressiveTrackList('recentTrackList', tracks, (t, i) => renderTrackRow(t, i));
       }
 
       function renderMostPlayedView(container) {
@@ -8900,34 +9515,60 @@
                 <p class="text-xs text-slate-400 mt-1">Start listening to build your personal chart.</p>
               </div>
             ` : `
-              <div class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}">
-                ${tracks.map((t, i) => {
-                  const cnt = state.playCounts[t.id] || 0;
-                  const pill = `<span class="text-[11px] font-semibold tabular-nums px-2.5 py-0.5 rounded-full bg-violet-500/15 text-violet-400 border border-violet-500/25 shrink-0">${cnt} play${cnt === 1 ? '' : 's'}</span>`;
-                  return renderTrackRow(t, i, null, pill);
-                }).join('')}
-              </div>
+              <div id="mostPlayedTrackList" class="surface-card rounded-[24px] p-2 sm:p-3 space-y-1 ${state.selectionMode ? 'selection-mode-list' : ''}"></div>
             `}
           </div>
         `;
+        if (tracks.length > 0) {
+          mountProgressiveTrackList('mostPlayedTrackList', tracks, (t, i) => {
+            const cnt = state.playCounts[t.id] || 0;
+            const pill = `<span class="text-[11px] font-semibold tabular-nums px-2.5 py-0.5 rounded-full bg-violet-500/15 text-violet-400 border border-violet-500/25 shrink-0">${cnt} play${cnt === 1 ? '' : 's'}</span>`;
+            return renderTrackRow(t, i, null, pill);
+          });
+        }
       }
 
       // =========================================================================
       // 16. MODALS & CONTEXT MENUS
       // =========================================================================
+      let modalAnimToken = 0;
+      let ctxMenuAnimToken = 0;
+
       function openModal(html) {
+        modalAnimToken++;
         const backdrop = document.getElementById('modalBackdrop');
         const inner = document.getElementById('modalScroll') || document.getElementById('modalBox');
         inner.innerHTML = html;
         backdrop.classList.remove('hidden');
         backdrop.classList.add('flex');
+        requestAnimationFrame(() => {
+          backdrop.classList.add('is-open');
+        });
         if (window.lucide) lucide.createIcons({ nodes: [inner] });
       }
 
       function closeModal() {
         const backdrop = document.getElementById('modalBackdrop');
-        backdrop.classList.add('hidden');
-        backdrop.classList.remove('flex');
+        if (!backdrop || backdrop.classList.contains('hidden')) return;
+        const token = ++modalAnimToken;
+        backdrop.classList.remove('is-open');
+        const delay = (window.__LUMEN_PERF && window.__LUMEN_PERF.isLow()) ? 140 : 210;
+        setTimeout(() => {
+          if (modalAnimToken !== token) return;
+          backdrop.classList.add('hidden');
+          backdrop.classList.remove('flex');
+        }, delay);
+      }
+
+      function hideContextMenu() {
+        const menu = document.getElementById('contextMenu');
+        if (!menu || menu.classList.contains('hidden')) return;
+        const token = ++ctxMenuAnimToken;
+        menu.classList.remove('is-open');
+        setTimeout(() => {
+          if (ctxMenuAnimToken !== token) return;
+          menu.classList.add('hidden');
+        }, 160);
       }
 
       function openCatalogTrackModal(track) {
@@ -9283,6 +9924,81 @@
               <button id="dupKeepAllBtn" type="button" class="px-3.5 py-2 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold cursor-pointer whitespace-nowrap">Keep All</button>
               ${extraCopiesCount > 0 ? `<button id="dupDeleteExtrasBtn" type="button" class="px-3.5 py-2 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-400 text-xs font-semibold cursor-pointer whitespace-nowrap">Delete Extra (${extraCopiesCount})</button>` : ''}
             </div>
+          </div>
+        `);
+
+        document.querySelectorAll('[data-dup-keep]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.dupKeep;
+            keptIds.add(id);
+            openDuplicateSongsModal(filterKeys, keptIds);
+          });
+        });
+
+        const originalIds = new Set(groups.map(g => g.tracks[0]?.id).filter(Boolean));
+        document.querySelectorAll('[data-dup-del]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.dataset.dupDel;
+            if (originalIds.has(id)) {
+              showToast('Original song is protected and cannot be deleted here.', 'warning', 3000);
+              return;
+            }
+            btn.disabled = true;
+            btn.textContent = '...';
+            await deleteLocalTrack(id, true);
+            keptIds.delete(id);
+            openDuplicateSongsModal(filterKeys, keptIds);
+          });
+        });
+
+        const keepAllBtn = document.getElementById('dupKeepAllBtn');
+        if (keepAllBtn) {
+          keepAllBtn.addEventListener('click', () => {
+            closeModal();
+            showToast('Kept all songs in your library.', 'info', 2500);
+          });
+        }
+
+        const deleteExtrasBtn = document.getElementById('dupDeleteExtrasBtn');
+        if (deleteExtrasBtn) {
+          deleteExtrasBtn.addEventListener('click', async () => {
+            deleteExtrasBtn.disabled = true;
+            deleteExtrasBtn.textContent = 'Deleting...';
+            const extras = [];
+            for (const g of groups) {
+              // Keep the oldest original copy (index 0) and any copy explicitly marked "Kept"
+              for (let i = 1; i < g.tracks.length; i++) {
+                if (!keptIds.has(g.tracks[i].id)) extras.push(g.tracks[i]);
+              }
+            }
+            if (extras.length === 0) {
+              closeModal();
+              return;
+            }
+            await deleteSelectedTracks(extras, deleteExtrasBtn, true);
+            closeModal();
+          });
+        }
+      }
+
+      function openSongDetailsModal(trackId) {
+        const t = getTrackById(trackId || state.currentTrackId);
+        if (!t) return;
+        openModal(`
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold">Song Details</h3>
+            <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <div class="flex items-center gap-4 mb-5">
+            <img src="${t.cover}" alt="" class="w-20 h-20 rounded-2xl object-cover shadow-lg border border-white/10" />
+            <div class="min-w-0">
+              <div class="font-bold text-lg truncate">${escapeHtml(t.title)}</div>
+              <div class="text-sm text-slate-400 truncate">${escapeHtml(t.artist)}</div>
+            </div>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <div class="flex justify-between p-3 rounded-xl surface-elevated"><span class="text-slate-400">Album</span><span class="font-semibold">${escapeHtml(t.album)}</span></div>
+            <div class="flex justify-between p-3 rounded-xl surface-elevated"><span class="text-slate-400">Genre</span><span class="font-semibold">${escapeHtml(t.genre || 'Audio')}</span></div>
             <div class="flex justify-between p-3 rounded-xl surface-elevated"><span class="text-slate-400">Duration</span><span class="font-semibold">${formatTime(t.duration)}</span></div>
             <div class="flex justify-between p-3 rounded-xl surface-elevated"><span class="text-slate-400">Play Count</span><span class="font-semibold">${state.playCounts[t.id] || 0}</span></div>
             <div class="flex justify-between p-3 rounded-xl surface-elevated"><span class="text-slate-400">Source / License</span><span class="font-semibold text-right max-w-[60%]">${escapeHtml(t.license || 'Lumen Library')}</span></div>
@@ -9334,7 +10050,7 @@
       async function openSettingsModal() {
         const localTracks = state.tracks.filter(t => t.sourceType === 'local');
         const sharedTracks = state.tracks.filter(t => t.sourceType === 'cloud');
-        const offlineSharedCount = sharedTracks.filter(t => state.localObjectUrls.has(t.id)).length;
+        const offlineSharedCount = sharedTracks.filter(t => isTrackSavedOffline(t.id)).length;
         const missingOfflineCount = sharedTracks.length - offlineSharedCount;
         const totalLocalBytes = localTracks.reduce((sum, t) => sum + (t.size || 0), 0);
         let quotaNote = '';
@@ -9505,13 +10221,39 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.4 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.5 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                 <span>Update App</span>
               </button>
             </div>
+
+            ${state.isPermanentAdmin ? `
+              <div id="adminPreloadCard" class="p-3.5 rounded-2xl surface-elevated border border-cyan-500/30 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                    <i data-lucide="zap" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                    <span class="truncate">Global App Preload</span>
+                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
+                  </div>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-500 dark:text-emerald-300 text-[10px] font-bold shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>Default Auto ON</span>
+                  </span>
+                </div>
+                <div id="adminPreloadLastLabel" class="text-[11px] text-slate-400 leading-snug">
+                  ${state.preload && state.preload.triggeredAt ? `Last broadcast: ${new Date(state.preload.triggeredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(state.preload.triggeredBy || 'Admin')})` : 'Default background preload active &bull; Push anytime to warm all devices'}
+                </div>
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                  <span class="text-[10.5px] text-slate-400">Speeds up mobile open &amp; song playback</span>
+                  <button id="adminGlobalPreloadBtn" type="button" class="px-4 py-1.5 rounded-full lumen-btn-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                    <span>Preload All Users</span>
+                  </button>
+                </div>
+              </div>
+            ` : ''}
 
             ${state.isPermanentAdmin ? `
               <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated border border-amber-500/25">
@@ -9735,7 +10477,33 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.4_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.5_' + Date.now().toString(36));
+            }
+          });
+        }
+
+        const adminGlobalPreloadBtn = document.getElementById('adminGlobalPreloadBtn');
+        if (adminGlobalPreloadBtn && state.isPermanentAdmin) {
+          lumenApi('preload-status', { deviceKey: getOrCreateDeviceKey() }).then((st) => {
+            if (st && st.preloadSignal) handleServerPreloadSignal(st.preloadSignal);
+          }).catch(() => {});
+          adminGlobalPreloadBtn.addEventListener('click', async () => {
+            adminGlobalPreloadBtn.disabled = true;
+            adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
+            if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
+            try {
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.5';
+              const res = await lumenApi('trigger-global-preload', {
+                deviceKey: getOrCreateDeviceKey(),
+                version: ver
+              });
+              if (res && res.preloadSignal) handleServerPreloadSignal(res.preloadSignal);
+              await runFullBackgroundPreload(true, 'admin-push');
+              showToast('Global preload triggered! Sabhi users ke devices background me auto-preload kar lenge.', 'success', 4500);
+            } catch (err) {
+              showToast(err && err.message ? err.message : 'Could not trigger global preload.', 'error');
+            } finally {
+              updateAdminPreloadUI();
             }
           });
         }
@@ -9858,16 +10626,15 @@
               state.currentTrackId = null;
             }
             for (const id of localIds) {
-              const url = state.localObjectUrls.get(id);
-              if (url) {
-                URL.revokeObjectURL(url);
-                state.localObjectUrls.delete(id);
-              }
+              revokeTrackObjectUrl(id);
+              state.offlineTrackIds.delete(id);
               await dbDelete('userTracks', id);
               state.favorites.delete(id);
               state.selectedTrackIds.delete(id);
             }
             state.tracks = state.tracks.filter(t => !removedSet.has(t.id));
+            rebuildTrackIndex();
+            scheduleMetadataCacheSave();
             state.queue = state.queue.filter(id => !removedSet.has(id));
             state.recentlyPlayed = state.recentlyPlayed.filter(id => !removedSet.has(id));
             state.queueIndex = state.currentTrackId ? Math.max(0, state.queue.indexOf(state.currentTrackId)) : -1;
@@ -10048,14 +10815,16 @@
         const top = Math.min(window.innerHeight - 240, rect.bottom + 6);
         menu.style.left = `${left}px`;
         menu.style.top = `${top}px`;
+        ctxMenuAnimToken++;
         menu.classList.remove('hidden');
+        requestAnimationFrame(() => menu.classList.add('is-open'));
         if (window.lucide) lucide.createIcons({ nodes: [menu] });
 
         menu.onclick = async (e) => {
           const item = e.target.closest('[data-ctx]');
           if (!item) return;
           const action = item.dataset.ctx;
-          menu.classList.add('hidden');
+          hideContextMenu();
           if (action === 'select-track') enterSelectionMode(trackId);
           else if (action === 'play-next') addToQueue(trackId, true);
           else if (action === 'add-queue') addToQueue(trackId, false);
@@ -10115,8 +10884,12 @@
         document.addEventListener('visibilitychange', () => {
           if (!document.hidden) startVisualizerLoop();
         });
+        let vizResizeTimer = null;
         window.addEventListener('resize', () => {
-          if (state.isPlaying && state.visualizerEnabled) startVisualizerLoop();
+          clearTimeout(vizResizeTimer);
+          vizResizeTimer = setTimeout(() => {
+            if (state.isPlaying && state.visualizerEnabled) startVisualizerLoop();
+          }, 120);
         }, { passive: true });
 
         audioEl.addEventListener('ended', () => playNextTrack(true));
@@ -10134,7 +10907,7 @@
           if (!track) return;
           try {
             await hydrateSavedOfflineTracksFromIdb();
-            let healedUrl = state.localObjectUrls.get(track.id) || '';
+            let healedUrl = (await getOrCreateLocalTrackUrl(track.id)) || '';
             if (!healedUrl && track.sourceType === 'cloud' && track.cloudPath && navigator.onLine) {
               healedUrl = await getPlayableCloudUrl(track, true);
             }
@@ -10206,22 +10979,35 @@
           document.getElementById(id).addEventListener('click', () => toggleFavorite(state.currentTrackId));
         });
 
-        // Expand / Collapse Now Playing
+        // Expand / Collapse Now Playing with Apple Music spring sheet & swipe-down gesture
         let expandedHistoryPushed = false;
+        let expandedAnimToken = 0;
+        const expandedEl = document.getElementById('expandedPlayer');
+        const expandedScrollEl = document.getElementById('expandedScroll');
+
         const openExpanded = () => {
-          const el = document.getElementById('expandedPlayer');
-          el.classList.remove('hidden');
+          const el = expandedEl;
+          if (!el) return;
+          expandedAnimToken++;
+          el.style.transform = '';
+          el.style.opacity = '';
+          el.style.borderRadius = '';
+          el.classList.remove('hidden', 'is-dragging');
           el.classList.add('flex');
           el.classList.toggle('xl:right-[320px]', state.rightPanelOpen);
           el.classList.toggle('xl:right-0', !state.rightPanelOpen);
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              el.classList.add('is-open');
+            });
+          });
           if (!expandedHistoryPushed) {
             try {
               history.pushState({ ...(history.state || {}), lumenExpanded: true }, '');
               expandedHistoryPushed = true;
             } catch {}
           }
-          const sc = document.getElementById('expandedScroll');
-          if (sc) sc.scrollTop = 0;
+          if (expandedScrollEl) expandedScrollEl.scrollTop = 0;
           const cur = audioEl.currentTime || 0;
           const dur = audioEl.duration || 0;
           const slider = document.getElementById('expandedSeekSlider');
@@ -10235,22 +11021,106 @@
           startVisualizerLoop();
         };
         const closeExpanded = (fromPopState = false) => {
-          const el = document.getElementById('expandedPlayer');
+          const el = expandedEl;
           const wasOpen = el && !el.classList.contains('hidden');
-          if (el) {
-            el.classList.add('hidden');
-            el.classList.remove('flex');
-          }
+          if (!wasOpen) return;
+          const token = ++expandedAnimToken;
+          el.classList.remove('is-open', 'is-dragging');
+          el.style.transform = '';
+          el.style.opacity = '';
+          el.style.borderRadius = '';
           if (fromPopState) {
             expandedHistoryPushed = false;
-          } else if (wasOpen && expandedHistoryPushed) {
+          } else if (expandedHistoryPushed) {
             expandedHistoryPushed = false;
             try {
               if (history.state && history.state.lumenExpanded) history.back();
             } catch {}
           }
-          startVisualizerLoop();
+          const delay = (window.__LUMEN_PERF && window.__LUMEN_PERF.isLow()) ? 190 : 310;
+          setTimeout(() => {
+            if (expandedAnimToken !== token) return;
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+            startVisualizerLoop();
+          }, delay);
         };
+
+        // Interactive Apple Music swipe-down-to-dismiss gesture on Now Playing sheet
+        if (expandedEl) {
+          let dragActive = false;
+          let dragEngaged = false;
+          let dragPointerId = null;
+          let dragStartX = 0;
+          let dragStartY = 0;
+          let dragStartTime = 0;
+          let dragDy = 0;
+
+          expandedEl.addEventListener('pointerdown', (e) => {
+            if (expandedEl.classList.contains('hidden')) return;
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            if (e.target.closest('input, select, textarea')) return;
+            if (expandedScrollEl && expandedScrollEl.scrollTop > 4 && !e.target.closest('.expanded-topbar')) return;
+            dragActive = true;
+            dragEngaged = false;
+            dragPointerId = e.pointerId;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            dragStartTime = performance.now();
+            dragDy = 0;
+          }, { passive: true });
+
+          expandedEl.addEventListener('pointermove', (e) => {
+            if (!dragActive || e.pointerId !== dragPointerId) return;
+            const dx = e.clientX - dragStartX;
+            const dy = e.clientY - dragStartY;
+            if (!dragEngaged) {
+              if (dy > 10 && dy > Math.abs(dx) * 1.25 && (!expandedScrollEl || expandedScrollEl.scrollTop <= 4 || e.target.closest('.expanded-topbar'))) {
+                dragEngaged = true;
+                expandedEl.classList.add('is-dragging');
+                try { expandedEl.setPointerCapture(dragPointerId); } catch {}
+              } else if (Math.abs(dx) > 14 || dy < -10) {
+                dragActive = false;
+                return;
+              } else {
+                return;
+              }
+            }
+            if (e.cancelable) e.preventDefault();
+            dragDy = Math.max(0, dy);
+            const fade = Math.max(0.55, 1 - dragDy / 950);
+            expandedEl.style.transform = `translate3d(0, ${dragDy}px, 0)`;
+            expandedEl.style.opacity = String(fade);
+            if (window.innerWidth < 1024) {
+              expandedEl.style.borderRadius = `${Math.min(28, dragDy * 0.16)}px`;
+            }
+          });
+
+          const finishDrag = (e) => {
+            if (!dragActive || (e && e.pointerId !== dragPointerId)) return;
+            const wasEngaged = dragEngaged;
+            dragActive = false;
+            dragEngaged = false;
+            if (wasEngaged) {
+              try { expandedEl.releasePointerCapture(dragPointerId); } catch {}
+            }
+            dragPointerId = null;
+            if (!wasEngaged) return;
+            const elapsed = Math.max(16, performance.now() - dragStartTime);
+            const vy = dragDy / elapsed;
+            expandedEl.classList.remove('is-dragging');
+            if (dragDy > 115 || vy > 0.52) {
+              closeExpanded(false);
+            } else {
+              expandedEl.style.transform = '';
+              expandedEl.style.opacity = '';
+              expandedEl.style.borderRadius = '';
+            }
+          };
+
+          expandedEl.addEventListener('pointerup', finishDrag);
+          expandedEl.addEventListener('pointercancel', finishDrag);
+        }
         document.getElementById('miniPlayerExpandArea').addEventListener('click', openExpanded);
         document.getElementById('sidePanelArtClick').addEventListener('click', openExpanded);
         document.getElementById('closeExpandedBtn').addEventListener('click', (e) => {
@@ -10317,6 +11187,7 @@
           if (navigator.onLine && typeof isCloudConfigured === 'function' && isCloudConfigured()) {
             lumenApi('check-access', { name: existingName, deviceKey: getOrCreateDeviceKey() })
               .then((res) => {
+                if (res && res.preloadSignal) handleServerPreloadSignal(res.preloadSignal);
                 if (res && res.isAdmin === true) {
                   state.isPermanentAdmin = true;
                   const btn = document.getElementById('profileCircleBtn');
@@ -10372,6 +11243,7 @@
               } else {
                 lumenApi('check-access', { name: getVisitorName(), deviceKey: getOrCreateDeviceKey() })
                   .then((res) => {
+                    if (res && res.preloadSignal) handleServerPreloadSignal(res.preloadSignal);
                     if (res && res.allowed === false) clearLoungeSession('removed');
                   })
                   .catch(() => {});
@@ -10440,23 +11312,8 @@
         scrollAreaEl?.addEventListener('scroll', markScrolling, { passive: true });
         window.addEventListener('scroll', markScrolling, { passive: true });
 
-        // Preload / warm all app shell & UI assets quietly in background for old unlocked users
-        const warmAppAssets = () => {
-          const urls = [
-            './manifest.webmanifest',
-            './icons/icon-192.png',
-            './icons/icon-512.png',
-            './icons/cover-1.jpg',
-            './icons/cover-2.jpg',
-            './icons/cover-3.jpg',
-            './icons/cover-4.jpg',
-            './icons/sagar-profile.jpg',
-            './vendor/lame.min.js'
-          ];
-          urls.forEach((u) => {
-            try { fetch(u, { cache: 'force-cache' }).catch(() => {}); } catch {}
-          });
-        };
+        // Default backend/SW preload keeps shell & core assets fast automatically on idle
+        const warmAppAssets = () => runFullBackgroundPreload(false, 'auto-default');
         if (typeof window.requestIdleCallback === 'function') {
           window.requestIdleCallback(warmAppAssets, { timeout: 1400 });
         } else {
@@ -10505,6 +11362,7 @@
           dragCounter++;
           dropOverlay.classList.remove('hidden');
           dropOverlay.classList.add('flex');
+          if (window.lucide && dropOverlay.querySelector('[data-lucide]')) lucide.createIcons({ nodes: [dropOverlay] });
         });
         window.addEventListener('dragleave', () => {
           dragCounter--;
@@ -10525,27 +11383,73 @@
           }
         });
 
-        // Search
+        // Search (debounced for 60fps typing on low-RAM phones; flushes instantly on clear or Enter)
         const searchInput = document.getElementById('globalSearchInput');
         const clearBtn = document.getElementById('clearSearchBtn');
+        let searchDebounceTimer = null;
         searchInput.addEventListener('input', () => {
-          state.searchQuery = searchInput.value;
-          clearBtn.classList.toggle('hidden', !state.searchQuery);
-          renderCurrentView();
+          const val = searchInput.value;
+          state.searchQuery = val;
+          clearBtn.classList.toggle('hidden', !val);
+          clearTimeout(searchDebounceTimer);
+          if (!val.trim()) {
+            renderCurrentView();
+            return;
+          }
+          searchDebounceTimer = setTimeout(() => renderCurrentView(), 110);
+        });
+        searchInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            clearTimeout(searchDebounceTimer);
+            state.searchQuery = searchInput.value;
+            renderCurrentView();
+          }
         });
         clearBtn.addEventListener('click', () => {
+          clearTimeout(searchDebounceTimer);
           state.searchQuery = '';
           searchInput.value = '';
           clearBtn.classList.add('hidden');
           renderCurrentView();
         });
 
+        // Smooth open/close helpers for Dev Modal & Photo Lightbox
+        let devModalAnimToken = 0;
+        let devLbAnimToken = 0;
+        const setAnimatedOverlay = (el, open, tokenRef) => {
+          if (!el) return;
+          if (open) {
+            const nextToken = ++tokenRef.v;
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+            requestAnimationFrame(() => {
+              if (tokenRef.v === nextToken) el.classList.add('is-open');
+            });
+            if (window.lucide) lucide.createIcons({ nodes: [el] });
+          } else if (!el.classList.contains('hidden')) {
+            const nextToken = ++tokenRef.v;
+            el.classList.remove('is-open');
+            const delay = (window.__LUMEN_PERF && window.__LUMEN_PERF.isLow()) ? 140 : 210;
+            setTimeout(() => {
+              if (tokenRef.v !== nextToken) return;
+              el.classList.add('hidden');
+              el.classList.remove('flex');
+            }, delay);
+          }
+        };
+        const devModalTokenRef = { v: 0 };
+        const devLbTokenRef = { v: 0 };
+        const openDevModal = () => setAnimatedOverlay(document.getElementById('devProfileModal'), true, devModalTokenRef);
+        const closeDevModal = () => setAnimatedOverlay(document.getElementById('devProfileModal'), false, devModalTokenRef);
+        const openDevLightbox = () => setAnimatedOverlay(document.getElementById('devPhotoLightbox'), true, devLbTokenRef);
+        const closeDevLightbox = () => setAnimatedOverlay(document.getElementById('devPhotoLightbox'), false, devLbTokenRef);
+
         // Global Delegated Clicks
         document.addEventListener('click', async (e) => {
           // Close context menu if clicked outside
           const menu = document.getElementById('contextMenu');
           if (!menu.classList.contains('hidden') && !e.target.closest('#contextMenu') && !e.target.closest('[data-menu-track]')) {
-            menu.classList.add('hidden');
+            hideContextMenu();
           }
 
           // Developer profile photo lightbox open / close
@@ -10556,39 +11460,21 @@
           }
 
           if (e.target.closest('#devAvatarZoomBtn')) {
-            const lb = document.getElementById('devPhotoLightbox');
-            if (lb) {
-              lb.classList.remove('hidden');
-              lb.classList.add('flex');
-              if (window.lucide) lucide.createIcons({ nodes: [lb] });
-            }
+            openDevLightbox();
             return;
           }
           if (e.target.closest('#devPhotoLightbox')) {
-            const lb = document.getElementById('devPhotoLightbox');
-            if (lb) {
-              lb.classList.add('hidden');
-              lb.classList.remove('flex');
-            }
+            closeDevLightbox();
             return;
           }
 
           // Developer profile modal open / close
           if (e.target.closest('[data-open-dev-modal]')) {
-            const devModal = document.getElementById('devProfileModal');
-            if (devModal) {
-              devModal.classList.remove('hidden');
-              devModal.classList.add('flex');
-              if (window.lucide) lucide.createIcons({ nodes: [devModal] });
-            }
+            openDevModal();
             return;
           }
           if (e.target.id === 'devProfileModal' || e.target.closest('#closeDevModalBtn')) {
-            const devModal = document.getElementById('devProfileModal');
-            if (devModal) {
-              devModal.classList.add('hidden');
-              devModal.classList.remove('flex');
-            }
+            closeDevModal();
             return;
           }
 
@@ -10901,17 +11787,13 @@
           } else if (e.key === 'Escape') {
             const lb = document.getElementById('devPhotoLightbox');
             if (lb && !lb.classList.contains('hidden')) {
-              lb.classList.add('hidden');
-              lb.classList.remove('flex');
+              closeDevLightbox();
               return;
             }
             if (!state.isBulkDeleting) closeModal();
             closeExpanded();
-            const devModal = document.getElementById('devProfileModal');
-            if (devModal) {
-              devModal.classList.add('hidden');
-              devModal.classList.remove('flex');
-            }
+            closeDevModal();
+            hideContextMenu();
             if (state.selectionMode && !state.isBulkDeleting && !isCachingOffline) {
               exitSelectionMode();
             }
@@ -10998,19 +11880,52 @@
       }
 
       // =========================================================================
-      // 18. INITIALIZATION
+      // 18. INITIALIZATION (INSTANT ZERO-WAIT BOOT + NON-BLOCKING IDB HYDRATE)
       // =========================================================================
       async function boot() {
         const hideSplash = () => {
           const splash = document.getElementById('splashScreen');
           if (splash) splash.classList.add('hidden-splash');
         };
-        const splashGuard = setTimeout(hideSplash, 850);
+        const splashGuard = setTimeout(hideSplash, 700);
         document.documentElement.style.visibility = '';
 
-        // Verify session token in background so app opens instantaneously (<150ms) on every device
+        // 1. Paint shell + cached track snapshot synchronously in <50ms (zero wait for IDB/network)
+        setupPWA();
+        bindEvents();
+        loadCachedSnapshotSync();
+
+        const syncBtn = document.getElementById('syncCloudBtn');
+        if (syncBtn && isCloudConfigured()) {
+          syncBtn.classList.remove('hidden');
+          syncBtn.classList.add('flex');
+        }
+        updatePlayerUI();
+        renderSideQueue();
+        renderCurrentView();
+        startVisualizerLoop();
+
+        if (window.lucide) {
+          const shellRoots = [
+            document.querySelector('aside'),
+            document.getElementById('defaultHeader'),
+            document.getElementById('selectionHeader'),
+            document.getElementById('mobilePillStrip'),
+            document.getElementById('desktopRightPanel'),
+            document.getElementById('miniPlayer'),
+            document.querySelector('nav'),
+            document.getElementById('expandedPlayer')
+          ].filter(Boolean);
+          if (shellRoots.length > 0) lucide.createIcons({ nodes: shellRoots });
+        }
+
+        clearTimeout(splashGuard);
+        requestAnimationFrame(() => setTimeout(hideSplash, 90));
+
+        // 2. Verify session token & check server preload broadcast in background
         if (navigator.onLine && isCloudConfigured()) {
           lumenApi('verify').then((v) => {
+            if (v && v.preloadSignal) handleServerPreloadSignal(v.preloadSignal);
             if (v && v.expiresAt) {
               try {
                 if (sessionStorage.getItem(LOUNGE_TOKEN_KEY)) sessionStorage.setItem(LOUNGE_EXP_KEY, String(v.expiresAt));
@@ -11024,28 +11939,20 @@
           });
         }
 
-        setupPWA();
-        bindEvents();
-        try {
-          await loadPersistentData();
-        } catch (err) {
+        // 3. Hydrate full IndexedDB playlists/offline markers quietly right after first paint
+        loadPersistentData().then(() => {
+          updatePlayerUI();
+          renderSideQueue();
+          renderCurrentView();
+          if (syncBtn && isCloudConfigured()) {
+            syncBtn.classList.remove('hidden');
+            syncBtn.classList.add('flex');
+          }
+        }).catch((err) => {
           console.error('Startup data load failed:', err);
-        }
-        const syncBtn = document.getElementById('syncCloudBtn');
-        if (syncBtn && isCloudConfigured()) {
-          syncBtn.classList.remove('hidden');
-          syncBtn.classList.add('flex');
-        }
-        updatePlayerUI();
-        renderSideQueue();
-        renderCurrentView();
-        startVisualizerLoop();
-        if (window.lucide) lucide.createIcons();
+        });
 
-        clearTimeout(splashGuard);
-        setTimeout(hideSplash, 260);
-
-        // Sync shared cloud library & activate Background Auto-Push Agent
+        // 4. Sync shared cloud library & activate Background Auto-Push + Default Auto-Preload
         bindSwBgDownloadListeners();
         syncAgentAuthToSw();
         try {
@@ -11055,7 +11962,7 @@
           }
         } catch {}
         registerBgPushSchedules();
-        setTimeout(() => { pushDeviceAutoDownloads(false); }, 1800);
+        setTimeout(() => { pushDeviceAutoDownloads(false); }, 1600);
         if (isCloudConfigured()) {
           syncSharedLibrary(false).catch(() => {});
         }
@@ -11072,15 +11979,16 @@
   </script>
 
   <script>
-    // Antigravity Cursor-Reactive Particle Field (player background)
+    // Antigravity Cursor-Reactive Particle Field (player background, high-tier only)
     (function () {
       var canvas = document.getElementById('antigravityCanvas');
       if (!canvas) return;
       var ctx = canvas.getContext('2d');
       if (!ctx) return;
-      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      var isLowSpec = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || window.innerWidth < 1024;
-      if (isLowSpec || reduceMotion) { canvas.style.display = 'none'; return; }
+      var perf = window.__LUMEN_PERF;
+      var reduceMotion = perf ? perf.reduceMotion : Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      var isHighTier = perf ? perf.isHigh() : !((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || window.innerWidth < 1024);
+      if (!isHighTier || reduceMotion) { canvas.style.display = 'none'; return; }
       var w = 0, h = 0, dpr = 1;
       var particles = [];
       var pointer = { x: -9999, y: -9999, tx: -9999, ty: -9999, active: false, lastMove: 0 };
@@ -11116,16 +12024,17 @@
       }
 
       function buildGrid() {
+        if (perf && !perf.isHigh()) { canvas.style.display = 'none'; rafId = null; return; }
         w = window.innerWidth;
         h = window.innerHeight;
-        var lowMode = isLowSpec || w < 640;
+        var lowMode = w < 640;
         dpr = lowMode ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-        minInterval = lowMode ? 33 : 16;
+        minInterval = lowMode ? 33 : 20;
         canvas.width = Math.floor(w * dpr);
         canvas.height = Math.floor(h * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        var step = lowMode ? 68 : 58;
+        var step = lowMode ? 68 : 60;
         var cols = Math.ceil(w / step) + 1;
         var rows = Math.ceil(h / step) + 1;
         particles = [];
@@ -11135,11 +12044,13 @@
             var jy = ((Math.sin(row * 39.3468 + col * 11.135) * 24634.6345) % 1) * step * 0.42;
             var bx = col * step + jx;
             var by = row * step + jy;
+            var pnx = Math.max(0, Math.min(1, bx / Math.max(1, w)));
+            var pny = Math.max(0, Math.min(1, by / Math.max(1, h)));
             particles.push({
               bx: bx,
               by: by,
-              nx: Math.max(0, Math.min(1, bx / Math.max(1, w))),
-              ny: Math.max(0, Math.min(1, by / Math.max(1, h))),
+              rgbDark: colorAt(pnx, pny, true),
+              rgbLight: colorAt(pnx, pny, false),
               phase: (row * 0.57 + col * 0.83) % (Math.PI * 2),
               size: 0.85 + Math.abs(Math.sin(row * 3.1 + col * 1.7)) * 0.5
             });
@@ -11148,14 +12059,26 @@
       }
 
       function drawFrame(now) {
+        if (perf && !perf.isHigh()) {
+          canvas.style.display = 'none';
+          rafId = null;
+          return;
+        }
         if (document.hidden || isOverlayOpen()) {
           rafId = null;
           return;
         }
-        if (!reduceMotion && ((now - lastFrameTime) < minInterval || shouldThrottleBgCanvas())) {
+        if (shouldThrottleBgCanvas()) {
+          lastFrameTime = now;
           rafId = requestAnimationFrame(drawFrame);
           return;
         }
+        var dt = lastFrameTime > 0 ? (now - lastFrameTime) : 0;
+        if (dt > 0 && dt < minInterval) {
+          rafId = requestAnimationFrame(drawFrame);
+          return;
+        }
+        if (dt > 0 && perf) perf.reportFrame(dt);
         lastFrameTime = now;
         var t = now * 0.001;
         var isDark = document.documentElement.classList.contains('dark');
@@ -11201,7 +12124,7 @@
           var baseAlpha = isDark ? 0.16 : 0.20;
           var alpha = Math.min(isDark ? 0.72 : 0.78, baseAlpha + influence * (isDark ? 0.52 : 0.56));
 
-          ctx.strokeStyle = 'rgba(' + colorAt(p.nx, p.ny, isDark) + ',' + alpha.toFixed(3) + ')';
+          ctx.strokeStyle = 'rgba(' + (isDark ? p.rgbDark : p.rgbLight) + ',' + alpha.toFixed(3) + ')';
           ctx.lineWidth = thick;
           ctx.beginPath();
           var half = len * 0.5;
@@ -11246,6 +12169,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.4"></script>
+  <script src="./update-overlay.js?v=1.2.5"></script>
 </body>
 </html>

@@ -1,8 +1,13 @@
 {
-  "version": "1.2.4",
-  "minVersion": "1.2.4",
-  "updatedAt": "2026-12-26T11:39:00+05:00",
+  "version": "1.2.5",
+  "minVersion": "1.2.5",
+  "updatedAt": "2026-12-26T13:55:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.5",
+      "title": "iOS ProMotion Smoothness, Low-RAM Optimization & Global Preload",
+      "note": "Fixed slow/stuck mobile opens after updates (persistent vendor cache + smart navigation guard + instant <120ms snapshot boot), added Apple iOS spring sheets & toggles, O(1) track indexing, default backend auto-preload, and Admin 'Preload All Users' trigger."
+    },
     {
       "version": "1.2.4",
       "title": "Keep Animations Running Smoothly While Scrolling",

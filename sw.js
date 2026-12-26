@@ -1,26 +1,31 @@
-const CACHE_NAME = 'lumen-music-shell-v1.2.4';
-const CRITICAL_ASSETS = [
+const CACHE_NAME = 'lumen-music-shell-v1.2.5';
+const VENDOR_CACHE_NAME = 'lumen-vendor-v1';
+const SHELL_ASSETS = [
   './',
   './player',
-  './update-overlay.js',
+  './update-overlay.js'
+];
+const VENDOR_ASSETS = [
   './manifest.webmanifest',
   './vendor/tailwind.min.js',
-  './vendor/lucide.min.js'
-];
-const STATIC_ASSETS = [
+  './vendor/lucide.min.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
+  './icons/sagar-profile.jpg',
+  './icons/icon-192.svg',
+  './icons/icon-512.svg'
+];
+const LAZY_PRELOAD_ASSETS = [
   './icons/cover-1.jpg',
   './icons/cover-2.jpg',
   './icons/cover-3.jpg',
   './icons/cover-4.jpg',
-  './icons/sagar-profile.jpg',
-  './icons/icon-192.svg',
-  './icons/icon-512.svg',
   './vendor/lame.min.js'
 ];
+const CRITICAL_ASSETS = [...SHELL_ASSETS, './manifest.webmanifest', './vendor/tailwind.min.js', './vendor/lucide.min.js'];
+const STATIC_ASSETS = [...VENDOR_ASSETS, ...LAZY_PRELOAD_ASSETS];
 
 // Single unified notification tag across the entire app (never 2 download notification bars)
 const DL_NOTIF_TAG = 'lumen-offline-sync';
@@ -39,20 +44,71 @@ async function stripRedirect(resp) {
   });
 }
 
-async function cacheFreshUrl(cache, url) {
-  const resp = await fetch(url, { cache: 'no-store', redirect: 'follow' });
+async function cacheFreshUrl(cache, url, bypassHttpCache = true) {
+  const resp = await fetch(url, { cache: bypassHttpCache ? 'no-store' : 'default', redirect: 'follow' });
   const clean = await stripRedirect(resp);
   if (clean && clean.status === 200) {
     await cache.put(url, clean);
+    return true;
   }
+  return false;
+}
+
+async function ensureAssetCached(cache, url, forceRefresh = false) {
+  if (!forceRefresh) {
+    const hit = await cache.match(url, { ignoreSearch: true });
+    if (hit) return true;
+  }
+  return cacheFreshUrl(cache, url, forceRefresh);
+}
+
+let swPreloadInFlight = null;
+async function runSwPreloadAll(forceShellRefresh = false) {
+  if (swPreloadInFlight) return swPreloadInFlight;
+  swPreloadInFlight = (async () => {
+    let okCount = 0;
+    try {
+      const [shellCache, vendorCache] = await Promise.all([
+        caches.open(CACHE_NAME),
+        caches.open(VENDOR_CACHE_NAME)
+      ]);
+      const shellRes = await Promise.allSettled(
+        SHELL_ASSETS.map((u) => ensureAssetCached(shellCache, u, forceShellRefresh))
+      );
+      shellRes.forEach((r) => { if (r.status === 'fulfilled' && r.value) okCount++; });
+      const vendorRes = await Promise.allSettled(
+        VENDOR_ASSETS.map((u) => ensureAssetCached(vendorCache, u, false))
+      );
+      vendorRes.forEach((r) => { if (r.status === 'fulfilled' && r.value) okCount++; });
+      // Lazy covers & lamejs warm softly after critical vendor & shell are safe
+      const conn = self.navigator && self.navigator.connection;
+      if (!conn || !conn.saveData) {
+        const lazyRes = await Promise.allSettled(
+          LAZY_PRELOAD_ASSETS.map((u) => ensureAssetCached(vendorCache, u, false))
+        );
+        lazyRes.forEach((r) => { if (r.status === 'fulfilled' && r.value) okCount++; });
+      }
+      await postToClients({ type: 'SW_PRELOAD_DONE', okCount, ts: Date.now(), cache: CACHE_NAME });
+    } catch {} finally {
+      swPreloadInFlight = null;
+    }
+    return okCount;
+  })();
+  return swPreloadInFlight;
 }
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    // Warm critical assets quickly with a 6s cap so slow mobile connections never stall SW activation
+    const [shellCache, vendorCache] = await Promise.all([
+      caches.open(CACHE_NAME),
+      caches.open(VENDOR_CACHE_NAME)
+    ]);
+    // Preload shell fresh + ensure vendor libs if missing (already cached across versions!)
     await Promise.race([
-      Promise.allSettled(CRITICAL_ASSETS.map((u) => cacheFreshUrl(cache, u))),
+      Promise.allSettled([
+        ...SHELL_ASSETS.map((u) => cacheFreshUrl(shellCache, u, true)),
+        ...['./manifest.webmanifest', './vendor/tailwind.min.js', './vendor/lucide.min.js'].map((u) => ensureAssetCached(vendorCache, u, false))
+      ]),
       new Promise((resolve) => setTimeout(resolve, 6000))
     ]);
     await self.skipWaiting();
@@ -61,9 +117,13 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    // Only clear old caches when a NEW version SW activates
+    // Only delete outdated shell caches — preserve VENDOR_CACHE_NAME (763KB+ vendor libs stay instant!)
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+    await Promise.all(
+      keys
+        .filter((k) => k !== CACHE_NAME && k !== VENDOR_CACHE_NAME)
+        .map((k) => caches.delete(k))
+    );
     await self.clients.claim();
     try {
       const clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -71,9 +131,8 @@ self.addEventListener('activate', (event) => {
         try { cl.postMessage({ type: 'SW_ACTIVATED_NEW_VERSION', cache: CACHE_NAME }); } catch {}
       });
     } catch {}
-    caches.open(CACHE_NAME).then((cache) => {
-      Promise.allSettled([...CRITICAL_ASSETS, ...STATIC_ASSETS].map((u) => cacheFreshUrl(cache, u))).catch(() => {});
-    }).catch(() => {});
+    // Auto-preload remaining vendor/icons quietly in background by default
+    runSwPreloadAll(false).catch(() => {});
     await cleanupLegacyNotifsAndFetches();
     try {
       const q = await loadBgQueue();
@@ -612,15 +671,26 @@ self.addEventListener('message', (event) => {
   const type = event.data.type;
   if (type === 'SKIP_WAITING') {
     self.skipWaiting();
+  } else if (type === 'PRELOAD_APP_ALL') {
+    event.waitUntil(runSwPreloadAll(Boolean(event.data.forceRefresh)));
   } else if (type === 'PRUNE_OLD_CACHES') {
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== VENDOR_CACHE_NAME).map((k) => caches.delete(k)))
     ).catch(() => {});
   } else if (type === 'CLEAR_ALL_CACHES' || type === 'PURGE_FOR_UPDATE') {
     event.waitUntil((async () => {
       try {
         const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
+        // Purge shell caches cleanly while keeping static vendor cache fast across mobile updates
+        await Promise.all(keys.filter((k) => k !== VENDOR_CACHE_NAME).map((k) => caches.delete(k)));
+      } catch {}
+      // Re-warm new shell immediately so reload opens instantly without stalling on mobile
+      try {
+        const shellCache = await caches.open(CACHE_NAME);
+        await Promise.race([
+          Promise.allSettled(SHELL_ASSETS.map((u) => cacheFreshUrl(shellCache, u, true))),
+          new Promise((resolve) => setTimeout(resolve, 3500))
+        ]);
       } catch {}
       if (event.ports && event.ports[0]) {
         try { event.ports[0].postMessage({ ok: true, cache: CACHE_NAME }); } catch {}
@@ -684,11 +754,33 @@ self.addEventListener('fetch', (event) => {
   const p = reqUrl.pathname;
   if (p.endsWith('/version.json')) return;
   if (event.request.mode === 'navigate' && reqUrl.searchParams.has('_u')) {
-    event.waitUntil((async () => {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ac ? setTimeout(() => ac.abort(), 9000) : null;
       try {
-        const cache = await caches.open(CACHE_NAME);
-        await Promise.allSettled([cacheFreshUrl(cache, './'), cacheFreshUrl(cache, './player'), cacheFreshUrl(cache, './update-overlay.js')]);
-      } catch {}
+        const netResp = await fetch(event.request.url, {
+          cache: 'no-store',
+          redirect: 'follow',
+          signal: ac ? ac.signal : undefined
+        });
+        const clean = await stripRedirect(netResp);
+        if (clean && clean.status === 200) {
+          cache.put(reqUrl.pathname, clean.clone()).catch(() => {});
+          // Quietly warm other shell files after post-update page loads
+          runSwPreloadAll(false).catch(() => {});
+          return clean;
+        }
+        return clean;
+      } catch {
+        const cachedFallback = await cache.match(reqUrl.pathname, { ignoreSearch: true })
+          || await caches.match('./player', { ignoreSearch: true })
+          || await caches.match('./', { ignoreSearch: true });
+        if (cachedFallback) return await stripRedirect(cachedFallback);
+        return new Response('Connection slow — please refresh.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     })());
     return;
   }
@@ -765,12 +857,15 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(event.request).then((cached) => {
+    caches.match(event.request, { ignoreSearch: p.indexOf('/vendor/') === 0 || p.indexOf('/icons/') === 0 }).then((cached) => {
       if (cached) return cached;
       return fetch(event.request).then((resp) => {
         if (resp && resp.status === 200 && resp.type === 'basic') {
           const clone = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+          const targetCache = (p.indexOf('/vendor/') === 0 || p.indexOf('/icons/') === 0 || p.endsWith('.webmanifest'))
+            ? VENDOR_CACHE_NAME
+            : CACHE_NAME;
+          caches.open(targetCache).then((cache) => cache.put(event.request, clone)).catch(() => {});
         }
         return resp;
       }).catch(() => caches.match('./'));

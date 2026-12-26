@@ -1,4 +1,4 @@
-﻿// deno-lint-ignore-file
+// deno-lint-ignore-file
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const BUCKET = (Deno.env.get('BUCKET_NAME') || 'lumen-songs').trim();
@@ -376,6 +376,39 @@ async function recordVisitorLocked(admin: any, rawDeviceKey: unknown, rawName: u
   } catch { return { ok: true }; }
 }
 
+const DEFAULT_PRELOAD_SIGNAL = {
+  preloadEpoch: 1,
+  autoPreloadDefault: true,
+  triggeredAt: null as string | null,
+  triggeredBy: 'System Default',
+  version: '1.2.5',
+};
+let cachedPreloadSignal: { value: typeof DEFAULT_PRELOAD_SIGNAL; at: number } | null = null;
+
+async function getPreloadSignal(admin: any, bypassCache = false) {
+  const now = Date.now();
+  if (!bypassCache && cachedPreloadSignal && (now - cachedPreloadSignal.at) < 10000) {
+    return cachedPreloadSignal.value;
+  }
+  try {
+    const { data } = await admin.from('lumen_runtime_config').select('value, updated_at').eq('key', 'preload_config').maybeSingle();
+    if (data && data.value) {
+      const parsed = JSON.parse(data.value);
+      const val = {
+        preloadEpoch: Number(parsed.preloadEpoch) || 1,
+        autoPreloadDefault: parsed.autoPreloadDefault !== false,
+        triggeredAt: typeof parsed.triggeredAt === 'string' ? parsed.triggeredAt : (data.updated_at || null),
+        triggeredBy: cleanText(parsed.triggeredBy, 'Admin', 48),
+        version: cleanText(parsed.version, '1.2.5', 24),
+      };
+      cachedPreloadSignal = { value: val, at: now };
+      return val;
+    }
+  } catch {}
+  cachedPreloadSignal = { value: DEFAULT_PRELOAD_SIGNAL, at: now };
+  return DEFAULT_PRELOAD_SIGNAL;
+}
+
 async function parseJsonBody(req: Request): Promise<Record<string, unknown> | null> {
   if (Number(req.headers.get('content-length') || 0) > MAX_BODY_BYTES) return null;
   const raw = await req.text(); if (raw.length > MAX_BODY_BYTES) return null; if (!raw.trim()) return {};
@@ -396,9 +429,12 @@ Deno.serve(async (req: Request) => {
   if (action === 'check-device-gate') {
     const dk = sanitizeDeviceKey(body.deviceKey);
     const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    const adminCheck = await verifyPermanentAdmin(dbAdmin, dk);
+    const [adminCheck, preloadSignal] = await Promise.all([
+      verifyPermanentAdmin(dbAdmin, dk),
+      getPreloadSignal(dbAdmin),
+    ]);
     if (adminCheck.ok) {
-      return jsonResp(200, { ok: true, mode: 'admin-password', isAdminDevice: true, name: adminCheck.name || 'Sagar Khatri' }, cors);
+      return jsonResp(200, { ok: true, mode: 'admin-password', isAdminDevice: true, name: adminCheck.name || 'Sagar Khatri', preloadSignal }, cors);
     }
     if (dk && dk.length >= 8) {
       const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin, admin_locked, admin_failed_attempts').eq('device_key', dk).maybeSingle();
@@ -406,12 +442,12 @@ Deno.serve(async (req: Request) => {
         const exName = String(ex.name || '').trim();
         const isPending = exName.startsWith('__pending_normal_');
         if (!isPending && !ex.is_admin) {
-          return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: exName, adminLocked: Boolean(ex.admin_locked) }, cors);
+          return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: exName, adminLocked: Boolean(ex.admin_locked), preloadSignal }, cors);
         }
-        return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: Boolean(ex.admin_locked), attemptsRemaining: Math.max(0, 3 - Number(ex.admin_failed_attempts || 0)) }, cors);
+        return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: Boolean(ex.admin_locked), attemptsRemaining: Math.max(0, 3 - Number(ex.admin_failed_attempts || 0)), preloadSignal }, cors);
       }
     }
-    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: false, attemptsRemaining: 3 }, cors);
+    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: false, attemptsRemaining: 3, preloadSignal }, cors);
   }
 
   if (action === 'auto-enter-existing') {
@@ -624,7 +660,6 @@ Deno.serve(async (req: Request) => {
 
   const auth = await verifySessionToken(req);
   if (!auth.ok) return jsonResp(401, { error: 'Session invalid or expired. Please unlock again.' }, cors);
-  if (action === 'verify') return jsonResp(200, { ok: true, expiresAt: auth.expiresAt }, cors);
   if (action === 'verify-delete-pin') {
     const pin = typeof body.pin === 'string' ? body.pin.trim() : '';
     if (!pin || pin.length > 32 || !(await verifyDeletePinConstantTime(pin))) return jsonResp(403, { error: 'Incorrect password.' }, cors);
@@ -633,11 +668,43 @@ Deno.serve(async (req: Request) => {
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
+  if (action === 'verify') {
+    const preloadSignal = await getPreloadSignal(admin);
+    return jsonResp(200, { ok: true, expiresAt: auth.expiresAt, preloadSignal }, cors);
+  }
+
+  if (action === 'preload-status') {
+    const preloadSignal = await getPreloadSignal(admin, true);
+    return jsonResp(200, { ok: true, preloadSignal }, cors);
+  }
+
+  if (action === 'trigger-global-preload') {
+    const adm = await verifyPermanentAdmin(admin, body.deviceKey);
+    if (!adm.ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
+    const nowIso = new Date().toISOString();
+    const signal = {
+      preloadEpoch: Date.now(),
+      autoPreloadDefault: true,
+      triggeredAt: nowIso,
+      triggeredBy: adm.name || 'Sagar Khatri',
+      version: cleanText(body.version, '1.2.5', 24),
+    };
+    const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
+      key: 'preload_config',
+      value: JSON.stringify(signal),
+      updated_at: nowIso,
+    }, { onConflict: 'key' });
+    if (upErr) return jsonResp(502, { error: 'Could not save global preload trigger.' }, cors);
+    cachedPreloadSignal = { value: signal, at: Date.now() };
+    return jsonResp(200, { ok: true, preloadSignal: signal }, cors);
+  }
+
   if (action === 'agent-health') {
-    const [dbRes, storeRes, b2Res] = await Promise.all([
+    const [dbRes, storeRes, b2Res, preloadSignal] = await Promise.all([
       admin.from('lumen_visitors').select('id').limit(1),
       admin.storage.from(BUCKET).list('', { limit: 1 }),
       isBackupS3Configured() ? checkBackupS3Ping() : Promise.resolve({ ok: false, error: 'Not configured' }),
+      getPreloadSignal(admin),
     ]);
     const dbOk = !dbRes.error;
     const storageOk = !storeRes.error;
@@ -645,7 +712,7 @@ Deno.serve(async (req: Request) => {
     return jsonResp(200, {
       ok: dbOk && storageOk,
       agentOnline: true,
-      version: '46',
+      version: '47',
       checks: {
         dbOk,
         storageOk,
@@ -653,6 +720,7 @@ Deno.serve(async (req: Request) => {
         backupOk: b2Res.ok,
         backupError: b2Res.error,
       },
+      preloadSignal,
       serverTime: Date.now(),
     }, cors);
   }
@@ -686,13 +754,16 @@ Deno.serve(async (req: Request) => {
 
   if (action === 'check-access') {
     const dk = sanitizeDeviceKey(body.deviceKey);
-    const ar = await verifyPermanentAdmin(admin, dk);
-    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri' }, cors);
-    if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify' }, cors);
+    const [ar, preloadSignal] = await Promise.all([
+      verifyPermanentAdmin(admin, dk),
+      getPreloadSignal(admin),
+    ]);
+    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri', preloadSignal }, cors);
+    if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal }, cors);
     const { data: vr } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
     const vrName = vr ? String(vr.name || '').trim() : '';
-    if (!vr || typeof vr.id !== 'number' || vrName.startsWith('__pending_normal_')) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify' }, cors);
-    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean((vr.is_admin === true || Number(vr.id) === 1) && vr.admin_locked !== true), name: vrName, nameLocked: true }, cors);
+    if (!vr || typeof vr.id !== 'number' || vrName.startsWith('__pending_normal_')) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal }, cors);
+    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean((vr.is_admin === true || Number(vr.id) === 1) && vr.admin_locked !== true), name: vrName, nameLocked: true, preloadSignal }, cors);
   }
 
   if (action === 'save-shifted-father-name') {
@@ -818,7 +889,8 @@ Deno.serve(async (req: Request) => {
       await Promise.all(bWorkers);
     }
 
-    return jsonResp(200, { ok: true, tracks: [...enrichedSupa, ...enrichedBackup], expiresAt: auth.expiresAt }, cors);
+    const preloadSignal = await getPreloadSignal(admin);
+    return jsonResp(200, { ok: true, tracks: [...enrichedSupa, ...enrichedBackup], expiresAt: auth.expiresAt, preloadSignal }, cors);
   }
 
   if (action === 'sign-read') {

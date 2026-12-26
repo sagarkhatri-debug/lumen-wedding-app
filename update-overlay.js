@@ -1,8 +1,8 @@
-/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.2.4) */
+/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.2.5) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.2.4';
+  var APP_VERSION = '1.2.5';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -10,8 +10,8 @@
   var ACKED_VER_KEY = 'lumen_acked_version_v1';
   var SESSION_TOKEN_KEY = 'lumen_lounge_token';
   var SESSION_EXP_KEY = 'lumen_lounge_exp';
-  var MIN_SHOW_MS = 900;
-  var MAX_WAIT_MS = 9500;
+  var MIN_SHOW_MS = 650;
+  var MAX_WAIT_MS = 11500;
   var COOLDOWN_MS = 4000;
 
   var isShowing = false;
@@ -131,7 +131,10 @@
     if ('caches' in window) {
       tasks.push(
         caches.keys().then(function (keys) {
-          return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          // Keep static vendor libs cached so budget phones don't cold-fetch 900KB+ again after every update
+          return Promise.all(keys.filter(function (k) {
+            return String(k).indexOf('lumen-vendor-') !== 0;
+          }).map(function (k) { return caches.delete(k); }));
         }).catch(function () {})
       );
     }
@@ -154,7 +157,7 @@
                   try {
                     navigator.serviceWorker.addEventListener('controllerchange', finish, { once: true });
                   } catch (e) {}
-                  setTimeout(finish, 1400);
+                  setTimeout(finish, 1800);
                 });
               }
             });
@@ -162,9 +165,13 @@
         }).catch(function () {})
       );
     }
+    // Pre-fetch fresh entry shell into HTTP cache so next navigation opens right away on mobile
+    ['./player', './'].forEach(function (u) {
+      try { fetch(u, { cache: 'reload' }).catch(function () {}); } catch (e) {}
+    });
     return Promise.race([
       Promise.all(tasks),
-      new Promise(function (resolve) { setTimeout(resolve, 3200); })
+      new Promise(function (resolve) { setTimeout(resolve, 3400); })
     ]);
   }
 
@@ -487,6 +494,13 @@
     var elapsed = Date.now() - shownAt;
     var waitMore = Math.max(380, MIN_SHOW_MS - elapsed);
 
+    var didLeavePage = false;
+    var markLeft = function () { didLeavePage = true; };
+    try {
+      window.addEventListener('pagehide', markLeft, { once: true });
+      window.addEventListener('beforeunload', markLeft, { once: true });
+    } catch (e) {}
+
     setTimeout(function () {
       if (window.__lumenLockingOut) return;
       var base = unlocked ? './player' : './';
@@ -496,23 +510,23 @@
       } catch (e) {
         location.href = nextUrl;
       }
-      // Watchdog: if SPA/PWA navigation stalls on mobile or laptop, force reload & clear overlay
+      // Safe mobile watchdog: only recover after 7.5s if page did NOT start unloading cleanly
       setTimeout(function () {
-        if (!window.__lumenLockingOut) {
+        if (!didLeavePage && !window.__lumenLockingOut && document.visibilityState === 'visible') {
           try { location.href = nextUrl; } catch (e) {}
         }
-      }, 2500);
+      }, 7500);
       setTimeout(function () {
-        if (!window.__lumenLockingOut) {
-          try { location.reload(); } catch (e) {}
+        if (!didLeavePage && !window.__lumenLockingOut) {
           try {
             var ov = document.getElementById(OVERLAY_ID);
             if (ov) ov.remove();
             document.documentElement.style.overflow = '';
             document.body.style.overflow = '';
           } catch (e) {}
+          try { location.reload(); } catch (e) {}
         }
-      }, 5000);
+      }, 11500);
     }, waitMore);
   }
 
@@ -564,6 +578,12 @@
           var fromVer = (ackedVer && compareVer(ackedVer, remoteVer) < 0)
             ? ackedVer
             : APP_VERSION;
+          // Quietly pre-warm fresh update shell in background while user reads changelog so Update tap finishes fast!
+          try {
+            ['./player', './'].forEach(function (u) {
+              fetch(u, { cache: 'reload' }).catch(function () {});
+            });
+          } catch (e) {}
           showMandatoryUpdateGate(remoteVer, data && data.changelog, fromVer);
           return { updated: false, gateShown: true, version: remoteVer };
         }
@@ -698,7 +718,22 @@
     showGate: showMandatoryUpdateGate,
     hasValidSession: hasValidSession,
     checkUpdate: function () { return runVersionCheck(false); },
-    forceCheckAndUpdate: function () { return runVersionCheck(true); }
+    forceCheckAndUpdate: function () { return runVersionCheck(true); },
+    preloadAppShell: function (forceRefresh) {
+      var sent = false;
+      try {
+        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.controller.postMessage({ type: 'PRELOAD_APP_ALL', forceRefresh: Boolean(forceRefresh) });
+          sent = true;
+        }
+      } catch (e) {}
+      if (!sent) {
+        ['./', './player', './vendor/tailwind.min.js', './vendor/lucide.min.js'].forEach(function (u) {
+          try { fetch(u, { cache: forceRefresh ? 'reload' : 'force-cache' }).catch(function () {}); } catch (e) {}
+        });
+      }
+      return Promise.resolve(true);
+    }
   };
 
   init();
