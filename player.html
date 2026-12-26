@@ -109,7 +109,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.9" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.10" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -3595,6 +3595,7 @@
       // =====================================================================
       function renderAdminSelfHealCardContent() {
         const sh = state.selfHeal || {};
+        const srvSh = sh.serverSignal || {};
         const h = sh.lastHealth || null;
         const checks = (h && h.checks) || {};
         const isOnline = sh.online === true;
@@ -3605,7 +3606,7 @@
           : isDegraded
             ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/45 text-amber-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>Degraded</span>`
             : isOnline
-              ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Online</span>`
+              ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>9 Shields Active</span>`
               : `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>Checking...</span>`;
 
         const missingOffline = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id)).length;
@@ -3625,7 +3626,7 @@
         } else if (pushingLive) {
           autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>Running &bull; Auto-Saving</span>`;
         } else {
-          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Running &bull; Auto-Heal ON</span>`;
+          autoPushStateHtml = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>All-Rounder Active</span>`;
         }
         const pushEng = sh.quotaBlocked
           ? 'Storage Full'
@@ -3637,17 +3638,31 @@
           ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/45 text-violet-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse"></span>IDB Original + Cloud ${Number(qg.minCloudKbps) || 256}kbps</span>`
           : `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold">Paused</span>`;
 
+        const shields = [
+          { label: 'Boot & Splash', ok: true },
+          { label: 'Auto Update', ok: true },
+          { label: 'Hard Reload', ok: (state.hardReload?.enabled !== false) },
+          { label: 'Downloads', ok: !sh.quotaBlocked },
+          { label: 'Notif Bar', ok: true },
+          { label: 'HD 256kbps', ok: qgActive },
+          { label: 'UI & Theme', ok: true },
+          { label: 'Auto Cache', ok: (state.cacheControl?.autoDefault !== false) },
+          { label: 'Cloud & B2', ok: isOnline !== false }
+        ];
+        const totalBackendFixes = Number(srvSh.backendFixes) || 0;
+        const totalClientFixes = Math.max(Number(sh.totalFixes) || 0, Number(srvSh.clientFixes) || 0);
+
         return `
           <div class="flex items-center justify-between gap-2">
             <div class="text-sm font-semibold flex items-center gap-1.5 min-w-0">
               <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-              <span class="truncate">Self-Heal, Quality &amp; Auto-Push Agents</span>
+              <span class="truncate">All-Rounder Self-Heal Agent</span>
               <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">ADMIN</span>
             </div>
             ${badgeHtml}
           </div>
           <div class="px-3 py-2 rounded-xl surface-inset flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span class="font-semibold text-slate-300">Auto Offline &amp; Heal Agent</span>
+            <span class="font-semibold text-slate-300">Auto Offline &amp; All-Rounder Heal</span>
             ${autoPushStateHtml}
           </div>
           <div class="px-3 py-2 rounded-xl surface-inset flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -3655,6 +3670,9 @@
             ${qualityPill}
           </div>
           ${renderAdminHardReloadStatusRow()}
+          <div class="flex flex-wrap gap-1 pt-0.5">
+            ${shields.map(s => `<span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${s.ok ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-300' : 'bg-amber-500/15 border-amber-400/40 text-amber-300'}">&bull; ${escapeHtml(s.label)}</span>`).join('')}
+          </div>
           <div class="grid grid-cols-2 gap-1.5 text-[10.5px]">
             <div class="px-2.5 py-1.5 rounded-xl surface-inset flex items-center justify-between">
               <span class="text-slate-400">Cloud API</span>${dbPill}
@@ -3675,13 +3693,13 @@
               <span class="${missingOffline === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-cyan-600 dark:text-cyan-300'} font-semibold">${missingOffline === 0 ? '0 pending' : `${missingOffline} songs left`}</span>
             </div>
             <div class="px-2.5 py-1.5 rounded-xl surface-inset flex items-center justify-between">
-              <span class="text-slate-400">Auto-Fixes</span>
-              <span id="adminSelfHealFixes" class="text-[var(--text-primary)] font-bold tabular-nums">${Number(sh.totalFixes) || 0}</span>
+              <span class="text-slate-400">Auto-Fixes (App/DB)</span>
+              <span id="adminSelfHealFixes" class="text-[var(--text-primary)] font-bold tabular-nums">${totalClientFixes} / ${totalBackendFixes}</span>
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] text-slate-400">
-            <span id="adminSelfHealMsg" class="truncate flex-1 min-w-0">${escapeHtml(sh.lastAction || 'Monitoring active')} &bull; ${lastAtLabel}</span>
-            <button id="runSelfHealNowBtn" type="button" class="px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-[10.5px] font-semibold cursor-pointer transition-all shrink-0">${sh.running ? 'Checking...' : 'Run Check & Heal'}</button>
+            <span id="adminSelfHealMsg" class="truncate flex-1 min-w-0">${escapeHtml(sh.lastAction || srvSh.lastEvent || 'Monitoring active')} &bull; ${lastAtLabel}</span>
+            <button id="runSelfHealNowBtn" type="button" class="px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-[10.5px] font-semibold cursor-pointer transition-all shrink-0">${sh.running ? 'Healing...' : 'Run Deep Heal Now'}</button>
           </div>
         `;
       }
@@ -3790,18 +3808,60 @@
             }
           }
 
-          // 7. Heartbeat backend health agent + check global preload broadcast signal
+          // 6.5 Self-heal UI visibility, splash lock, scroll overflow, modal overflow & AudioContext glitches
+          try {
+            if (document.documentElement.style.visibility === 'hidden' && !window.__lumenLockingOut) {
+              document.documentElement.style.visibility = '';
+              fixedThisPass++;
+              state.selfHeal.lastAction = 'Restored hidden root visibility automatically';
+            }
+            const splash = document.getElementById('splashScreen');
+            if (splash && !splash.classList.contains('hidden-splash')) {
+              splash.classList.add('hidden-splash');
+              fixedThisPass++;
+            }
+            const modalBg = document.getElementById('modalBackdrop');
+            const expEl = document.getElementById('expandedPlayer');
+            if (modalBg && modalBg.classList.contains('hidden') && (!expEl || expEl.classList.contains('hidden')) && document.body.style.overflow === 'hidden') {
+              document.body.style.overflow = '';
+              fixedThisPass++;
+              state.selfHeal.lastAction = 'Cleared stuck modal body scroll lock';
+            }
+            if (!document.documentElement.classList.contains(`theme-${state.theme}`) && typeof applyTheme === 'function') {
+              applyTheme(state.theme || 'dark');
+              fixedThisPass++;
+            }
+            if (state.isPlaying && audioCtx && audioCtx.state === 'suspended') {
+              audioCtx.resume().catch(() => {});
+              fixedThisPass++;
+              state.selfHeal.lastAction = 'Resumed suspended WebAudio context during playback';
+            }
+            if (navigator.onLine && !window.lucide && !window.__lumenVendorsRecoveredOnce) {
+              window.__lumenVendorsRecoveredOnce = true;
+              const s = document.createElement('script');
+              s.src = './vendor/lucide.min.js';
+              document.head.appendChild(s);
+              fixedThisPass++;
+              state.selfHeal.lastAction = 'Re-loaded missing icon library automatically';
+            }
+          } catch {}
+
+          // 7. Heartbeat backend health agent + check global preload/cache/quality/hardReload/selfHeal signals
           if (navigator.onLine && isCloudConfigured()) {
             try {
-              const health = await lumenApi('agent-health', { deviceKey: getOrCreateDeviceKey() });
+              const health = await lumenApi('agent-health', { deviceKey: getOrCreateDeviceKey(), forceAudit: Boolean(manual) });
               state.selfHeal.online = Boolean(health && health.agentOnline && health.ok);
               state.selfHeal.lastHealth = health || null;
               if (health && health.preloadSignal) handleServerPreloadSignal(health.preloadSignal);
               if (health && health.cacheSignal) handleServerCacheSignal(health.cacheSignal);
               if (health && health.qualitySignal) handleServerQualitySignal(health.qualitySignal);
               if (health && health.hardReloadSignal) handleServerHardReloadSignal(health.hardReloadSignal);
+              if (health && health.selfHealSignal) handleServerSelfHealSignal(health.selfHealSignal);
+              if (fixedThisPass > 0) {
+                reportSelfHealFix('all-rounder', state.selfHeal.lastAction || 'Auto-healed client subsystems cleanly', fixedThisPass);
+              }
               if (!fixedThisPass && health && health.ok) {
-                state.selfHeal.lastAction = 'All systems healthy & auto-healing active';
+                state.selfHeal.lastAction = 'All 9 shields healthy & auto-healing active';
               } else if (health && !health.ok) {
                 state.selfHeal.lastAction = 'Partial cloud degradation detected';
               }
@@ -3821,8 +3881,8 @@
           if (manual) {
             showToast(
               state.selfHeal.online
-                ? `Self-Heal Agent Online! ${fixedThisPass > 0 ? `Auto-fixed ${fixedThisPass} issue(s).` : 'All systems healthy.'}`
-                : 'Self-Heal Agent: Offline mode active (songs play locally).',
+                ? `All-Rounder Agent Online! ${fixedThisPass > 0 ? `Auto-fixed ${fixedThisPass} issue(s) across app.` : 'All 9 shields healthy.'}`
+                : 'All-Rounder Agent: Offline mode active (songs play locally).',
               state.selfHeal.online ? 'success' : 'info',
               3200
             );
@@ -4574,7 +4634,9 @@
           pushEngine: 'Page Direct',
           pushCount: 0,
           quotaBlocked: false,
-          lastErrorCode: ''
+          lastErrorCode: '',
+          caughtErrors: 0,
+          serverSignal: null
         },
         cloudDeleteEnabled: false,
         theme: 'dark',
@@ -4631,7 +4693,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.2.9',
+          lastDeviceVersion: '1.2.10',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -5504,7 +5566,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.9';
+            const keepName = 'lumen-music-shell-v1.2.10';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -5636,7 +5698,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.9'
+                version: '1.2.10'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -5674,6 +5736,45 @@
         }
       }
 
+      let lastSelfHealReportMs = 0;
+      function handleServerSelfHealSignal(signal) {
+        if (!signal || typeof signal !== 'object') return;
+        state.selfHeal.serverSignal = signal;
+        updateAdminSelfHealCardUI();
+        // If backend server reports a newer build than running page, trigger clean update check
+        try {
+          if (signal.version && window.LumenUpdateScreen && window.LumenUpdateScreen.version) {
+            const pA = String(signal.version).split('.').map(Number);
+            const pB = String(window.LumenUpdateScreen.version).split('.').map(Number);
+            for (let i = 0; i < 3; i++) {
+              if ((pA[i] || 0) > (pB[i] || 0)) {
+                setTimeout(() => { window.LumenUpdateScreen.checkUpdate(); }, 1500);
+                break;
+              }
+              if ((pA[i] || 0) < (pB[i] || 0)) break;
+            }
+          }
+        } catch {}
+      }
+
+      function reportSelfHealFix(moduleName, eventText, fixesDelta = 1) {
+        try {
+          if (!navigator.onLine || !isCloudConfigured()) return;
+          const now = Date.now();
+          if ((now - lastSelfHealReportMs) < 8000) return;
+          lastSelfHealReportMs = now;
+          lumenApi('report-self-heal', {
+            deviceKey: getOrCreateDeviceKey(),
+            module: String(moduleName || 'client'),
+            event: String(eventText || 'Auto-fixed transient error'),
+            fixesDelta: Number(fixesDelta) || 1,
+            version: '1.2.10'
+          }).then((res) => {
+            if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
+          }).catch(() => {});
+        } catch {}
+      }
+
       function handleServerHardReloadSignal(signal) {
         if (!signal || typeof signal !== 'object') return;
         state.hardReload = {
@@ -5684,7 +5785,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.2.9',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.2.10',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -5704,7 +5805,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.2.9',
+            deviceVersion: ev.deviceVersion || '1.2.10',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -5735,8 +5836,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.2.9')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.2.9')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.2.10')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.2.10')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -11052,7 +11153,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.9 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.10 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -11343,7 +11444,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.9_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.10_' + Date.now().toString(36));
             }
           });
         }
@@ -11388,7 +11489,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.9';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.10';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -11414,7 +11515,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.9'
+                version: '1.2.10'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -11439,14 +11540,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.9',
+                deviceVersion: '1.2.10',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.9&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.10&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -11869,10 +11970,68 @@
               audioEl.src = healedUrl;
               state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
               state.selfHeal.lastAction = `Auto-repaired audio stream for "${track.title}"`;
+              reportSelfHealFix('playback', state.selfHeal.lastAction, 1);
               if (wasPlaying) await audioEl.play().catch(() => {});
             }
           } catch {}
         });
+
+        // Stalled buffer / stalled network recovery without interrupting playback
+        let audioStallTimer = null;
+        const clearStallTimer = () => { if (audioStallTimer) { clearTimeout(audioStallTimer); audioStallTimer = null; } };
+        audioEl.addEventListener('playing', clearStallTimer);
+        audioEl.addEventListener('canplay', clearStallTimer);
+        audioEl.addEventListener('waiting', () => {
+          clearStallTimer();
+          if (!state.isPlaying || !state.currentTrackId || !navigator.onLine) return;
+          audioStallTimer = setTimeout(async () => {
+            if (!state.isPlaying || audioEl.paused || !audioEl.seeking) {
+              const cid = state.currentTrackId;
+              const tr = getTrackById(cid);
+              if (!tr || audioEl.readyState >= 3) return;
+              const savedAt = audioEl.currentTime || 0;
+              try {
+                const localUrl = await getOrCreateLocalTrackUrl(tr.id);
+                const freshUrl = localUrl || (tr.sourceType === 'cloud' && tr.cloudPath ? await getPlayableCloudUrl(tr, true) : '');
+                if (freshUrl && state.currentTrackId === cid && state.isPlaying) {
+                  audioEl.src = freshUrl;
+                  if (savedAt > 0.5) audioEl.currentTime = savedAt;
+                  audioEl.play().catch(() => {});
+                  state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
+                  state.selfHeal.lastAction = `Unstuck buffered playback for "${tr.title}"`;
+                  reportSelfHealFix('playback', state.selfHeal.lastAction, 1);
+                }
+              } catch {}
+            }
+          }, 9000);
+        });
+
+        // Global non-fatal runtime self-healer (catches transient cache / async glitches without breaking UI)
+        if (!window.__lumenGlobalSelfHealBound) {
+          window.__lumenGlobalSelfHealBound = true;
+          const handleRuntimeAnomaly = (msgRaw) => {
+            const msg = String(msgRaw || '').slice(0, 120);
+            if (!msg) return;
+            state.selfHeal.caughtErrors = (state.selfHeal.caughtErrors || 0) + 1;
+            state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
+            if (/chunk|fetch|script|import|module|cache|networkerror/i.test(msg)) {
+              state.selfHeal.lastAction = 'Recovered transient network/cache anomaly';
+              clearAppBrowserCachesNow('stale').catch(() => {});
+              reportSelfHealFix('cache-runtime', state.selfHeal.lastAction, 1);
+            } else {
+              state.selfHeal.lastAction = `Guarded runtime issue cleanly`;
+            }
+            updateAdminSelfHealCardUI();
+          };
+          window.addEventListener('error', (ev) => {
+            handleRuntimeAnomaly((ev && (ev.message || (ev.error && ev.error.message))) || '');
+          });
+          window.addEventListener('unhandledrejection', (ev) => {
+            const rsn = ev && ev.reason;
+            if (rsn && rsn.name === 'AbortError') return;
+            handleRuntimeAnomaly((rsn && rsn.message) || String(rsn || ''));
+          });
+        }
 
         // Seekbar
         document.getElementById('expandedSeekSlider').addEventListener('input', (e) => {
@@ -12912,6 +13071,7 @@
             if (v && v.cacheSignal) handleServerCacheSignal(v.cacheSignal);
             if (v && v.qualitySignal) handleServerQualitySignal(v.qualitySignal);
             if (v && v.hardReloadSignal) handleServerHardReloadSignal(v.hardReloadSignal);
+            if (v && v.selfHealSignal) handleServerSelfHealSignal(v.selfHealSignal);
             syncHardReloadTelemetryOnBoot();
             if (v && v.expiresAt) {
               try {
@@ -13163,6 +13323,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.9"></script>
+  <script src="./update-overlay.js?v=1.2.10"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
-/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.2.9) */
+/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.2.10) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.2.9';
+  var APP_VERSION = '1.2.10';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -821,6 +821,18 @@
 
   function init() {
     verifyHardReloadOnBoot();
+    // Self-heal guard: never let page stay trapped invisible / black screen after boot
+    setTimeout(function () {
+      try {
+        if (document.documentElement.style.visibility === 'hidden' && !window.__lumenLockingOut) {
+          document.documentElement.style.visibility = '';
+        }
+        var sp = document.getElementById('splashScreen');
+        if (sp && !sp.classList.contains('hidden-splash')) {
+          sp.classList.add('hidden-splash');
+        }
+      } catch (e) {}
+    }, 3200);
     // Check version.json IMMEDIATELY (don't wait for slow mobile window.load!)
     if (navigator.onLine) {
       runVersionCheck(false);

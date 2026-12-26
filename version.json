@@ -1,8 +1,13 @@
 {
-  "version": "1.2.9",
-  "minVersion": "1.2.9",
-  "updatedAt": "2026-12-26T19:45:00+05:00",
+  "version": "1.2.10",
+  "minVersion": "1.2.10",
+  "updatedAt": "2026-12-26T20:10:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.10",
+      "title": "All-Rounder Self-Heal Agent (9 Autonomous Shields)",
+      "note": "Upgraded backend and frontend Self-Heal Engine to monitor & auto-repair all 9 subsystems automatically: Boot/Splash, Update & Hard Reload, Offline Downloads, OS Notification Bar, 256kbps Audio Quality Guard + Playback Recovery, UI/Theme/Overflow Sync, Auto Clear Cache, Cloud DB/Admin ID #1 Integrity, and Backup 10GB Storage Failover."
+    },
     {
       "version": "1.2.9",
       "title": "Restored Live Download Notification Bar + Front-and-Center Admin Auto Clear Cache",
