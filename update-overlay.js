@@ -1,8 +1,8 @@
-/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.1.0) */
+/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler (v1.1.1) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.1.0';
+  var APP_VERSION = '1.1.1';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -24,6 +24,7 @@
   var safetyTimer = null;
   var currentProgress = 0.14;
   var lastHiddenAt = 0;
+  var lastCheckAt = 0;
   var versionCheckInFlight = false;
 
   // Clean one-time ?_u=<ver> cache-bust param from address bar after reloading
@@ -507,6 +508,7 @@
       return Promise.resolve({ updated: false, version: APP_VERSION });
     }
     versionCheckInFlight = true;
+    lastCheckAt = Date.now();
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var fetchTimer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 5000) : null;
     return fetch('./version.json?t=' + Date.now(), ctrl ? { cache: 'no-store', signal: ctrl.signal } : { cache: 'no-store' })
@@ -584,9 +586,43 @@
       runVersionCheck(false);
     }
 
+    // Global focus/visibility/interval checks (independent of Service Worker registration timing)
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        lastHiddenAt = Date.now();
+        return;
+      }
+      if (
+        document.visibilityState === 'visible' &&
+        navigator.onLine &&
+        !window.__lumenLockingOut &&
+        ((Date.now() - lastHiddenAt) > 1500 || (Date.now() - lastCheckAt) > 12000)
+      ) {
+        runVersionCheck(false);
+      }
+    });
+    window.addEventListener('focus', function () {
+      if (navigator.onLine && !window.__lumenLockingOut && (Date.now() - lastCheckAt) > 15000) {
+        runVersionCheck(false);
+      }
+    });
+    setInterval(function () {
+      if (navigator.onLine && !document.hidden && !isShowing && !isGateOpen && !window.__lumenLockingOut) {
+        runVersionCheck(false);
+      }
+    }, 35000);
+
     if (!('serviceWorker' in navigator)) return;
     var okProto = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     if (!okProto) return;
+
+    try {
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (navigator.onLine && !isShowing && !isGateOpen && !window.__lumenLockingOut) {
+          runVersionCheck(false);
+        }
+      });
+    } catch (e) {}
 
     function checkAndRegister() {
       if (window.__lumenLockingOut) return;
@@ -597,21 +633,6 @@
             reg.update().catch(function () {});
             runVersionCheck(false);
           }
-          document.addEventListener('visibilitychange', function () {
-            if (document.visibilityState === 'hidden') {
-              lastHiddenAt = Date.now();
-              return;
-            }
-            if (
-              document.visibilityState === 'visible' &&
-              navigator.onLine &&
-              !window.__lumenLockingOut &&
-              (Date.now() - lastHiddenAt) > 3000
-            ) {
-              reg.update().catch(function () {});
-              runVersionCheck(false);
-            }
-          });
           window.addEventListener('pageshow', function () {
             if (navigator.onLine && !window.__lumenLockingOut) {
               reg.update().catch(function () {});
@@ -624,12 +645,6 @@
               runVersionCheck(false);
             }
           });
-          setInterval(function () {
-            if (navigator.onLine && !document.hidden && !isShowing && !isGateOpen && !window.__lumenLockingOut) {
-              reg.update().catch(function () {});
-              runVersionCheck(false);
-            }
-          }, 60000);
         })
         .catch(function () {
           runVersionCheck(false);

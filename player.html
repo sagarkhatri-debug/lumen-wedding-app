@@ -50,7 +50,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.1.0" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.1.1" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -867,25 +867,25 @@
       opacity: 0.36;
     }
     .dj-beam-1 {
-      background: conic-gradient(from calc(18deg + var(--dj-rot)) at 12% 8%, rgba(139, 92, 246, 0.42) 0deg, transparent 28deg, rgba(34, 211, 238, 0.28) 54deg, transparent 86deg, transparent 360deg);
-      opacity: calc(0.22 + var(--dj-bass) * 0.58);
+      background: conic-gradient(from calc(18deg + var(--dj-rot)) at 12% 8%, rgba(139, 92, 246, 0.56) 0deg, transparent 30deg, rgba(34, 211, 238, 0.40) 58deg, transparent 90deg, transparent 360deg);
+      opacity: calc(0.32 + var(--dj-bass) * 0.65);
     }
     .dj-beam-2 {
-      background: conic-gradient(from calc(195deg - var(--dj-rot) * 1.15) at 88% 10%, rgba(236, 72, 153, 0.38) 0deg, transparent 26deg, rgba(99, 102, 241, 0.32) 52deg, transparent 84deg, transparent 360deg);
-      opacity: calc(0.20 + var(--dj-mid) * 0.56);
+      background: conic-gradient(from calc(195deg - var(--dj-rot) * 1.15) at 88% 10%, rgba(236, 72, 153, 0.52) 0deg, transparent 28deg, rgba(99, 102, 241, 0.44) 56deg, transparent 88deg, transparent 360deg);
+      opacity: calc(0.30 + var(--dj-mid) * 0.65);
     }
     .dj-beam-3 {
-      background: radial-gradient(circle at 50% 96%, rgba(34, 211, 238, 0.34), rgba(139, 92, 246, 0.14) 36%, transparent 66%);
-      opacity: calc(0.18 + var(--dj-bass) * 0.62);
-      transform: scale(calc(0.95 + var(--dj-bass) * 0.12));
+      background: radial-gradient(circle at 50% 96%, rgba(34, 211, 238, 0.46), rgba(139, 92, 246, 0.22) 38%, transparent 68%);
+      opacity: calc(0.28 + var(--dj-bass) * 0.70);
+      transform: scale(calc(0.95 + var(--dj-bass) * 0.14));
     }
     .dj-edge-pulse {
       position: absolute;
       inset: 0;
       box-shadow:
-        inset 0 0 calc(28px + var(--dj-bass) * 58px) rgba(139, 92, 246, 0.34),
-        inset 0 0 calc(16px + var(--dj-high) * 34px) rgba(34, 211, 238, 0.26);
-      opacity: calc(0.32 + var(--dj-bass) * 0.68);
+        inset 0 0 calc(34px + var(--dj-bass) * 72px) rgba(139, 92, 246, 0.44),
+        inset 0 0 calc(20px + var(--dj-high) * 44px) rgba(34, 211, 238, 0.36);
+      opacity: calc(0.42 + var(--dj-bass) * 0.58);
     }
     html.low-ram .dj-beam-1,
     html.low-ram .dj-beam-2 { display: none; }
@@ -1102,8 +1102,9 @@
             <i data-lucide="refresh-cw" class="w-4 h-4 text-cyan-400"></i>
           </button>
 
-          <button id="djLightsToggleBtn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-cyan-400 transition-all cursor-pointer shrink-0" title="Toggle Full-Screen DJ Lights" aria-label="Toggle DJ Lights">
-            <i id="djLightsIcon" data-lucide="sparkles" class="w-4 h-4"></i>
+          <button id="djLightsToggleBtn" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center gap-1.5 text-cyan-400 transition-all cursor-pointer shrink-0" title="Toggle Full-Screen DJ Lights" aria-label="Toggle DJ Lights">
+            <i id="djLightsIcon" data-lucide="sparkles" class="w-4 h-4 shrink-0"></i>
+            <span class="hidden md:inline text-xs font-semibold whitespace-nowrap">DJ Lights</span>
           </button>
 
           <button id="themeToggleBtn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">
@@ -8261,6 +8262,10 @@
                 <button id="mashupShuffleBtn" type="button" class="px-3 py-1.5 rounded-full border font-semibold cursor-pointer transition-all ${mashupState.shuffleMix ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-400' : 'surface-elevated border-[var(--border-subtle)] text-slate-400'}">
                   Shuffle: ${mashupState.shuffleMix ? 'ON' : 'OFF'}
                 </button>
+                <button id="mashupDjLightsBtn" type="button" class="px-3 py-1.5 rounded-full border font-semibold cursor-pointer transition-all inline-flex items-center gap-1.5 ${state.djLightsEnabled ? 'bg-cyan-500/15 border-cyan-500/45 text-cyan-400' : 'surface-elevated border-[var(--border-subtle)] text-slate-400'}">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                  <span>DJ Lights: ${state.djLightsEnabled ? 'ON' : 'OFF'}</span>
+                </button>
               </div>
             </div>
 
@@ -8307,6 +8312,14 @@
         bindMashupSongRowToggles();
 
         document.getElementById('mashupStartBtn')?.addEventListener('click', startMashup);
+        document.getElementById('mashupDjLightsBtn')?.addEventListener('click', () => {
+          state.djLightsEnabled = !state.djLightsEnabled;
+          savePreferences();
+          startVisualizerLoop();
+          renderMashupView(main);
+          if (window.lucide) lucide.createIcons({ nodes: [main] });
+          showToast(state.djLightsEnabled ? 'Full-Screen DJ Lights ON!' : 'Full-Screen DJ Lights OFF', state.djLightsEnabled ? 'success' : 'info', 1800);
+        });
         document.getElementById('mashupPauseBtn')?.addEventListener('click', pauseResumeMashup);
         document.getElementById('mashupMixNextBtn')?.addEventListener('click', () => triggerMashupCrossfade());
         document.getElementById('mashupStopBtn')?.addEventListener('click', () => stopMashup(false));
@@ -8376,6 +8389,16 @@
                 >
                   <i data-lucide="power" class="w-3.5 h-3.5"></i>
                   <span>${fx.enabled ? 'FX ON' : 'FX OFF'}</span>
+                </button>
+                <button
+                  id="fxDjLightsBtn"
+                  type="button"
+                  role="switch"
+                  aria-checked="${state.djLightsEnabled ? 'true' : 'false'}"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-bold cursor-pointer transition-all ${state.djLightsEnabled ? 'border-violet-500/50 bg-violet-500/15 text-violet-300' : 'surface-elevated border-[var(--border-subtle)] text-slate-400'}"
+                >
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                  <span>DJ Lights: ${state.djLightsEnabled ? 'ON' : 'OFF'}</span>
                 </button>
                 <button
                   id="fxPitchLockBtn"
@@ -8519,6 +8542,18 @@
             renderDjFxView(main);
             if (window.lucide) lucide.createIcons({ nodes: [main] });
             showToast(`DJ & Bass FX ${state.fx.enabled ? 'enabled' : 'bypassed (clean original)'}`, 'info', 2000);
+          });
+        }
+
+        const fxDjLightsBtn = document.getElementById('fxDjLightsBtn');
+        if (fxDjLightsBtn) {
+          fxDjLightsBtn.addEventListener('click', () => {
+            state.djLightsEnabled = !state.djLightsEnabled;
+            savePreferences();
+            startVisualizerLoop();
+            renderDjFxView(main);
+            if (window.lucide) lucide.createIcons({ nodes: [main] });
+            showToast(state.djLightsEnabled ? 'Full-Screen DJ Lights ON!' : 'Full-Screen DJ Lights OFF', state.djLightsEnabled ? 'success' : 'info', 1800);
           });
         }
 
@@ -9297,7 +9332,15 @@
                 <div class="text-sm font-semibold">Live Audio Visualizer</div>
                 <div class="text-xs text-slate-400">Web Audio API frequency spectrum</div>
               </div>
-              <button id="settingsVizBtn" class="px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${state.visualizerEnabled ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'surface-card text-slate-400'}">${state.visualizerEnabled ? 'Enabled' : 'Disabled'}</button>
+              <button id="settingsVizBtn" class="px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${state.visualizerEnabled ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border border-cyan-500/40' : 'surface-card text-slate-400'}">${state.visualizerEnabled ? 'Enabled' : 'Disabled'}</button>
+            </div>
+
+            <div class="flex items-center justify-between p-3.5 rounded-2xl surface-elevated">
+              <div>
+                <div class="text-sm font-semibold">Full-Screen DJ Stage Lights</div>
+                <div class="text-xs text-slate-400">Beat-reactive ambient beams across screen</div>
+              </div>
+              <button id="settingsDjLightsBtn" class="px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${state.djLightsEnabled ? 'bg-violet-500/20 text-violet-600 dark:text-violet-300 border border-violet-500/40' : 'surface-card text-slate-400'}">${state.djLightsEnabled ? 'Enabled' : 'Disabled'}</button>
             </div>
 
             <div class="p-4 rounded-2xl surface-elevated space-y-2.5">
@@ -9305,15 +9348,15 @@
                 <div class="text-sm font-semibold">Shared Cloud Music</div>
                 <span class="text-xs font-semibold ${isCloudConfigured() ? 'text-emerald-400' : 'text-amber-400'}">${isCloudConfigured() ? 'Connected' : 'Not configured'}</span>
               </div>
-              <div class="text-xs text-slate-400">${sharedTracks.length} shared song${sharedTracks.length === 1 ? '' : 's'} available &bull; <strong class="${offlineSharedCount === sharedTracks.length && sharedTracks.length > 0 ? 'text-emerald-400' : 'text-cyan-300'}">${offlineSharedCount}/${sharedTracks.length} saved offline</strong> on this device.</div>
+              <div class="text-xs text-slate-400">${sharedTracks.length} shared song${sharedTracks.length === 1 ? '' : 's'} available &bull; <strong class="${offlineSharedCount === sharedTracks.length && sharedTracks.length > 0 ? 'text-emerald-400' : 'text-cyan-600 dark:text-cyan-300'}">${offlineSharedCount}/${sharedTracks.length} saved offline</strong> on this device.</div>
               <div class="text-xs text-slate-400">${isCloudConfigured() ? 'New uploads are shared with every phone using this website.' : 'To enable cross-device songs, configure CLOUD_CONFIG in player.html and deploy lumen-api on Supabase.'}</div>
               ${isCloudConfigured() ? `
                 <div class="flex flex-wrap items-center gap-2 pt-1">
-                  <button id="settingsSyncCloudBtn" class="px-3.5 py-1.5 rounded-full surface-card hover:border-cyan-500/40 text-xs font-semibold text-cyan-300 cursor-pointer">Sync Now</button>
-                  <button id="settingsFindDupsBtn" type="button" class="px-3.5 py-1.5 rounded-full surface-card hover:border-amber-500/45 text-xs font-semibold text-amber-400 inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Find Duplicates</span></button>
+                  <button id="settingsSyncCloudBtn" class="px-3.5 py-1.5 rounded-full surface-card hover:border-cyan-500/40 text-xs font-semibold text-cyan-600 dark:text-cyan-300 cursor-pointer">Sync Now</button>
+                  <button id="settingsFindDupsBtn" type="button" class="px-3.5 py-1.5 rounded-full surface-card hover:border-amber-500/45 text-xs font-semibold text-amber-500 dark:text-amber-400 inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Find Duplicates</span></button>
                   ${sharedTracks.length > 0 ? (missingOfflineCount > 0
-                    ? `<button id="settingsSaveOfflineBtn" class="px-3.5 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-semibold text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="download-cloud" class="w-3.5 h-3.5"></i><span>Save ${missingOfflineCount === sharedTracks.length ? 'All' : missingOfflineCount} Offline</span></button>`
-                    : `<span class="px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-300 inline-flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span>All Saved Offline</span></span>`)
+                    ? `<button id="settingsSaveOfflineBtn" class="px-3.5 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-semibold text-emerald-600 dark:text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="download-cloud" class="w-3.5 h-3.5"></i><span>Save ${missingOfflineCount === sharedTracks.length ? 'All' : missingOfflineCount} Offline</span></button>`
+                    : `<span class="px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-600 dark:text-emerald-300 inline-flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span>All Saved Offline</span></span>`)
                     : ''}
                   <button
                     id="settingsAutoOfflineToggle"
@@ -9322,7 +9365,7 @@
                     aria-checked="${state.autoOfflineSave ? 'true' : 'false'}"
                     class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full surface-card border ${state.autoOfflineSave ? 'border-cyan-500/50 bg-cyan-500/10' : 'border-[var(--border-subtle)]'} text-xs font-semibold cursor-pointer transition-all"
                   >
-                    <span class="${state.autoOfflineSave ? 'text-cyan-300' : 'text-slate-300'} whitespace-nowrap">Auto Offline Save</span>
+                    <span class="${state.autoOfflineSave ? 'text-cyan-600 dark:text-cyan-300' : 'text-slate-400'} whitespace-nowrap">Auto Offline Save</span>
                     <span class="relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${state.autoOfflineSave ? 'bg-gradient-to-r from-violet-500 to-cyan-400' : 'bg-slate-600/70'}">
                       <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${state.autoOfflineSave ? 'translate-x-4' : 'translate-x-0'}"></span>
                     </span>
@@ -9336,7 +9379,7 @@
                     title="When OFF, Delete only removes your local offline copy. PIN required to enable Supabase delete."
                   >
                     <i data-lucide="${state.cloudDeleteEnabled ? 'unlock' : 'lock'}" class="w-3.5 h-3.5 ${state.cloudDeleteEnabled ? 'text-rose-400' : 'text-slate-400'}"></i>
-                    <span class="${state.cloudDeleteEnabled ? 'text-rose-300' : 'text-slate-300'} whitespace-nowrap">Cloud Delete</span>
+                    <span class="${state.cloudDeleteEnabled ? 'text-rose-500 dark:text-rose-300' : 'text-slate-400'} whitespace-nowrap">Cloud Delete</span>
                     <span class="relative inline-flex w-9 h-5 rounded-full transition-colors duration-200 ${state.cloudDeleteEnabled ? 'bg-gradient-to-r from-rose-500 to-orange-400' : 'bg-slate-600/70'}">
                       <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${state.cloudDeleteEnabled ? 'translate-x-4' : 'translate-x-0'}"></span>
                     </span>
@@ -9379,6 +9422,13 @@
                 <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${state.isInstalled ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : (state.deferredPrompt || earlyDeferredPrompt || window.__lumenDeferredPrompt) ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/35' : 'bg-violet-500/15 text-violet-300 border border-violet-500/30'}">${state.isInstalled ? 'Installed' : (state.deferredPrompt || earlyDeferredPrompt || window.__lumenDeferredPrompt) ? '1-Tap Ready' : 'PWA Link'}</span>
               </div>
               <div class="text-xs text-slate-400 leading-relaxed">
+                Share this link so friends open the direct app install prompt instead of the regular web page.
+              </div>
+              <div class="flex items-center gap-2 p-2 rounded-xl surface-inset">
+                <input id="settingsInstallLinkInput" type="text" readonly value="${escapeHtml(getAppInstallUrl())}" class="w-full bg-transparent text-[11px] font-mono text-slate-300 outline-none select-all px-1" aria-label="Direct app install link" />
+              </div>
+              <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                <button id="settingsCopyAppLinkBtn" type="button" class="px-3.5 py-1.5 rounded-full surface-card hover:border-violet-500/40 text-xs font-semibold text-violet-300 inline-flex items-center gap-1.5 cursor-pointer">
                   <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                   <span>Copy Link</span>
                 </button>
@@ -9403,7 +9453,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.1.0 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.1.1 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9587,9 +9637,16 @@
           toggleThemePicker(e.currentTarget);
         });
 
-        document.getElementById('settingsVizBtn').addEventListener('click', () => {
+        document.getElementById('settingsVizBtn')?.addEventListener('click', () => {
           state.visualizerEnabled = !state.visualizerEnabled;
           savePreferences();
+          startVisualizerLoop();
+          openSettingsModal();
+        });
+        document.getElementById('settingsDjLightsBtn')?.addEventListener('click', () => {
+          state.djLightsEnabled = !state.djLightsEnabled;
+          savePreferences();
+          startVisualizerLoop();
           openSettingsModal();
         });
 
@@ -9632,7 +9689,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.1.0_' + Date.now().toString(36));
+              location.replace('./player?_u=1.1.1_' + Date.now().toString(36));
             }
           });
         }
@@ -11113,6 +11170,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.1.0"></script>
+  <script src="./update-overlay.js?v=1.1.1"></script>
 </body>
 </html>
