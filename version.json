@@ -1,8 +1,13 @@
 {
-  "version": "1.2.6",
-  "minVersion": "1.2.6",
-  "updatedAt": "2026-12-26T18:18:00+05:00",
+  "version": "1.2.7",
+  "minVersion": "1.2.7",
+  "updatedAt": "2026-12-26T19:05:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.7",
+      "title": "Crystal-Clear Audio Quality, Smooth Background Playback & Zero-Hang GPU Motion",
+      "note": "Eliminated destructive 80kbps re-compression crackling (original HD audio upload by default + 192kbps true-peak normalized video/large audio conversion), switched WebAudio to hardware offload when Flat + playback-buffered AudioContext for clean background sound, removed heavy 4-sided canvas equalizer & per-frame CSS style recalcs causing page hangs, and added pure GPU-composited halo & artwork motion."
+    },
     {
       "version": "1.2.6",
       "title": "Auto-Download Dual Engine & Autonomous Self-Heal Agent v2",

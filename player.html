@@ -109,7 +109,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.6" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.7" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -958,7 +958,9 @@
     html.low-ram #devPhotoLightbox { transition-duration: 0.14s !important; }
     html.low-ram #modalBox,
     html.low-ram .dev-modal-card-anim { transition-duration: 0.18s !important; }
-    html.low-ram body.is-dj-dancing #sidePanelArtClick { box-shadow: none !important; }
+    html.low-ram body.is-dj-dancing #sidePanelArtClick,
+    html.low-ram body.is-dj-dancing #expandedArtworkBox { animation: none !important; box-shadow: none !important; }
+    html.low-ram .expanded-gpu-halo { display: none !important; }
     html.low-ram [data-track-row],
     html.low-ram button { transition-duration: 0.12s !important; }
     html.low-ram[data-theme="liquid-glass"] body::before { animation: none !important; }
@@ -1039,27 +1041,72 @@
     html[data-theme="liquid-glass"] .expanded-scrim {
       background: linear-gradient(180deg, rgba(11, 16, 36, 0.34) 0%, rgba(11, 16, 36, 0.68) 55%, rgba(11, 16, 36, 0.88) 100%);
     }
+    @keyframes lumenArtGpuPulse {
+      0%, 100% { transform: scale3d(1, 1, 1); }
+      50% { transform: scale3d(1.022, 1.022, 1); }
+    }
+    @keyframes lumenHaloGpuBreathe {
+      0%, 100% { transform: scale3d(0.985, 0.985, 1); opacity: 0.42; }
+      50% { transform: scale3d(1.045, 1.045, 1); opacity: 0.78; }
+    }
+    .expanded-gpu-halo {
+      position: absolute;
+      inset: -10px;
+      border-radius: 34px;
+      pointer-events: none;
+      background: conic-gradient(
+        from 0deg,
+        color-mix(in srgb, var(--accent-cyan) 42%, transparent),
+        color-mix(in srgb, var(--accent-purple) 48%, transparent),
+        color-mix(in srgb, var(--accent-blue) 42%, transparent),
+        rgba(236, 72, 153, 0.36),
+        color-mix(in srgb, var(--accent-cyan) 42%, transparent)
+      );
+      opacity: 0;
+      transform: translate3d(0, 0, 0) scale3d(0.96, 0.96, 1);
+      transition: opacity 0.32s ease, transform 0.32s var(--ios-spring);
+      will-change: transform, opacity;
+      z-index: 10;
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      padding: 2.5px;
+    }
     #expandedArtworkBox {
-      scale: var(--exp-art-scale, 0.94);
-      will-change: scale;
+      transform: translate3d(0, 0, 0) scale3d(0.95, 0.95, 1);
+      transition: transform 0.34s var(--ios-spring);
+      will-change: transform;
+    }
+    body.is-dj-dancing #expandedArtworkBox {
+      transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+      animation: lumenArtGpuPulse 1.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    }
+    body.is-dj-dancing .expanded-gpu-halo {
+      opacity: 0.68;
+      animation: lumenHaloGpuBreathe 1.9s ease-in-out infinite;
     }
     #expandedArtGlow {
-      opacity: var(--exp-glow-op, 0.58);
+      opacity: 0.45;
+      transition: opacity 0.35s ease;
+    }
+    body.is-dj-dancing #expandedArtGlow {
+      opacity: 0.72;
     }
 
-    /* Artwork-Only iPhone Spring Beat Pinch-Out (zero clutter on buttons/topbar/hero) */
-    #sidePanelArtClick,
-    #expandedArtworkBox {
-      transition: scale 0.32s var(--ios-spring), translate 0.28s var(--ios-spring), box-shadow 0.24s ease;
-    }
-    body.is-dj-dancing :where(#sidePanelArtClick, #expandedArtworkBox) {
-      transition: box-shadow 0.14s ease;
-      will-change: scale, translate;
+    /* Artwork-Only Pure GPU Compositor Motion (zero main-thread style recalc, 0% hang) */
+    #sidePanelArtClick {
+      transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+      transition: transform 0.32s var(--ios-spring), box-shadow 0.24s ease;
+      will-change: transform;
     }
     body.is-dj-dancing #sidePanelArtClick {
-      scale: var(--dj-art-scale, 1);
-      translate: 0 var(--dj-art-y, 0px);
-      box-shadow: 0 18px calc(36px + var(--dj-beat-glow, 0) * 24px) -10px var(--glow-purple);
+      animation: lumenArtGpuPulse 1.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+      box-shadow: 0 18px 42px -12px var(--glow-purple);
+    }
+    body.is-scrolling #sidePanelArtClick,
+    body.is-scrolling #expandedArtworkBox,
+    body.is-scrolling .expanded-gpu-halo {
+      animation-play-state: paused !important;
     }
     html.reduced-motion *,
     html.reduced-motion *::before,
@@ -1068,9 +1115,9 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
-    html.reduced-motion body.is-dj-dancing * { scale: 1 !important; translate: 0 !important; }
+    html.reduced-motion body.is-dj-dancing * { animation: none !important; transform: none !important; }
     @media (prefers-reduced-motion: reduce) {
-      body.is-dj-dancing * { scale: 1 !important; translate: 0 !important; }
+      body.is-dj-dancing * { animation: none !important; transform: none !important; }
     }
     html.low-ram .artwork-aura,
     html.low-ram .dev-avatar-ring,
@@ -1111,7 +1158,7 @@
         <i data-lucide="upload-cloud" class="w-8 h-8"></i>
       </div>
       <h3 class="text-xl font-bold text-white">Drop Audio or Video Songs</h3>
-      <p class="text-sm text-slate-400 mt-2">MP3, M4A, AAC, WAV, OGG, FLAC, or MP4/MOV video songs (max 20 MB — auto-converted &amp; compressed to MP3).</p>
+      <p class="text-sm text-slate-400 mt-2">MP3, M4A, AAC, WAV, OGG, FLAC, or MP4/MOV video songs (original HD audio preserved; videos convert to clean 192 kbps MP3).</p>
     </div>
   </div>
 
@@ -1507,11 +1554,11 @@
         </div>
         </div>
 
-      <!-- Center: Sculpted Artwork + 4-Sided Radial Equalizer Frame + Visualizer + Track Meta -->
+      <!-- Center: Sculpted Artwork + Pure GPU Aurora Halo + Smooth Visualizer + Track Meta -->
       <div class="my-4 sm:my-6 flex flex-col items-center">
         <div id="expandedArtworkWrap" class="relative w-60 h-60 sm:w-72 sm:h-72 md:w-80 md:h-80 mb-5 flex items-center justify-center">
           <div id="expandedArtGlow" class="expanded-art-glow absolute -inset-7 rounded-[44px] pointer-events-none artwork-aura"></div>
-          <canvas id="expandedArtEqCanvas" width="380" height="380" class="absolute -inset-6 sm:-inset-7 w-[calc(100%+3rem)] sm:w-[calc(100%+3.5rem)] h-[calc(100%+3rem)] sm:h-[calc(100%+3.5rem)] pointer-events-none z-10"></canvas>
+          <div id="expandedGpuRing" class="expanded-gpu-halo pointer-events-none" aria-hidden="true"></div>
           <div id="expandedArtworkBox" class="relative z-20 w-full h-full rounded-[28px] overflow-hidden border border-[var(--border-subtle)] shadow-[0_28px_70px_-14px_rgba(0,0,0,0.45)]">
             <img id="expandedArt" src="" alt="Album artwork" class="w-full h-full object-cover" />
           </div>
@@ -2194,13 +2241,28 @@
         return lameLoadPromise;
       }
 
-      function floatTo16BitPCM(floatArr) {
+      function floatTo16BitPCM(floatArr, gainScale = 1) {
         const out = new Int16Array(floatArr.length);
+        const s = Math.min(1, Math.max(0.1, Number(gainScale) || 1));
         for (let i = 0; i < floatArr.length; i++) {
-          const v = Math.max(-1, Math.min(1, floatArr[i]));
+          const v = Math.max(-1, Math.min(1, floatArr[i] * s));
           out[i] = v < 0 ? v * 0x8000 : v * 0x7FFF;
         }
         return out;
+      }
+
+      function computePeakScale(audioBuf) {
+        let peak = 0;
+        const chs = Math.min(2, audioBuf.numberOfChannels || 1);
+        for (let c = 0; c < chs; c++) {
+          const data = audioBuf.getChannelData(c);
+          for (let i = 0; i < data.length; i += 2) {
+            const a = Math.abs(data[i]);
+            if (a > peak) peak = a;
+          }
+        }
+        // Leave -0.6 dB true-peak headroom so MP3 encoder never clips ("kich kich" crackles)
+        return peak > 0.93 ? (0.93 / peak) : 1.0;
       }
 
       const MPEG_SAMPLE_RATES = new Set([8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000]);
@@ -2227,8 +2289,8 @@
 
       async function compressAudioFileForCloud(file, onProgress = null, forceConvert = false) {
         if (!file || (!forceConvert && !state.autoCompressUploads)) return { file, compressed: false, originalSize: file ? file.size : 0 };
-        // Already tiny (< 1.2 MB) — skip compression unless forcing video -> audio conversion
-        if (!forceConvert && file.size < 1.2 * 1024 * 1024) {
+        // Preserve original studio quality for compressed audio uploads under 9 MB
+        if (!forceConvert && file.size < 9 * 1024 * 1024) {
           return { file, compressed: false, originalSize: file.size };
         }
         const ok = await ensureLameLoaded();
@@ -2254,11 +2316,12 @@
             }
           }
           const sampleRate = MPEG_SAMPLE_RATES.has(audioBuf.sampleRate) ? audioBuf.sampleRate : 44100;
-          // 80 kbps stereo / 64 kbps mono — crisp wedding sound, ~65-72% smaller than 256-320 kbps MP3s
-          const targetKbps = channels === 1 ? 64 : 80;
+          // 192 kbps stereo / 128 kbps mono — transparent studio clarity with zero crackling or metallic distortion
+          const targetKbps = channels === 1 ? 128 : 192;
+          const peakScale = computePeakScale(audioBuf);
           const encoder = new window.lamejs.Mp3Encoder(channels, sampleRate, targetKbps);
-          const left = floatTo16BitPCM(audioBuf.getChannelData(0));
-          const right = channels > 1 ? floatTo16BitPCM(audioBuf.getChannelData(1)) : null;
+          const left = floatTo16BitPCM(audioBuf.getChannelData(0), peakScale);
+          const right = channels > 1 ? floatTo16BitPCM(audioBuf.getChannelData(1), peakScale) : null;
 
           const chunkSize = 1152;
           const totalSamples = left.length;
@@ -2272,9 +2335,9 @@
               : encoder.encodeBuffer(lChunk);
             if (buf && buf.length > 0) mp3Parts.push(new Int8Array(buf));
             step++;
-            if (step % 40 === 0) {
+            if (step % 16 === 0) {
               if (onProgress) onProgress(Math.min(99, Math.round((i / totalSamples) * 100)));
-              await new Promise(r => setTimeout(r, 0));
+              await new Promise(r => setTimeout(r, 4));
             }
           }
           const flushBuf = encoder.flush();
@@ -2283,8 +2346,8 @@
 
           const blob = new Blob(mp3Parts, { type: 'audio/mpeg' });
           const durSec = Math.max(0, Math.round(audioBuf.duration || 0));
-          // For videos always keep the extracted MP3; for audio only keep if >= 10% smaller
-          if (blob.size > 0 && (forceConvert || blob.size < file.size * 0.90)) {
+          // For videos always keep the extracted HQ MP3; for audio only replace if clearly smaller (>15% saved)
+          if (blob.size > 0 && (forceConvert || blob.size < file.size * 0.85)) {
             const baseName = String(file.name || 'song').replace(/\.[^.]+$/, '');
             const compressedFile = new File([blob], `${baseName}.mp3`, { type: 'audio/mpeg', lastModified: Date.now() });
             return { file: compressedFile, compressed: true, originalSize: file.size, duration: durSec };
@@ -4407,7 +4470,7 @@
         muted: false,
         visualizerEnabled: true,
         autoOfflineSave: true,
-        autoCompressUploads: true,
+        autoCompressUploads: false,
         selfHeal: {
           online: null,
           running: false,
@@ -4555,6 +4618,12 @@
         return impulse;
       }
 
+      function ensureAudioGraphForPlayback() {
+        if (audioCtx || isFxModified()) {
+          initWebAudioVisualizer();
+        }
+      }
+
       function initWebAudioVisualizer() {
         if (audioCtx) {
           if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
@@ -4564,11 +4633,20 @@
         try {
           const AC = window.AudioContext || window.webkitAudioContext;
           if (!AC) return;
-          audioCtx = new AC();
+          // Use 'playback' buffer sizing so Android/iOS background audio never starves or crackles ("kich kich")
+          try {
+            audioCtx = new AC({ latencyHint: 'playback' });
+          } catch {
+            audioCtx = new AC();
+          }
           analyser = audioCtx.createAnalyser();
           analyser.fftSize = 128;
           analyser.smoothingTimeConstant = 0.82;
           sourceNode = audioCtx.createMediaElementSource(audioEl);
+
+          // Pre-EQ headroom gain prevents heavy bass boosts from digitally clipping
+          const preGain = audioCtx.createGain();
+          preGain.gain.value = 1;
 
           // Real 6-band EQ chain
           const subBass = audioCtx.createBiquadFilter();
@@ -4599,13 +4677,13 @@
           treble.type = 'highshelf';
           treble.frequency.value = 10000;
 
-          // Parallel DJ Hall Reverb (ConvolverNode)
+          // Parallel DJ Hall Reverb (connected on demand only when reverb > 0!)
           const reverbConvolver = audioCtx.createConvolver();
           reverbConvolver.buffer = createImpulseBuffer(audioCtx, 1.25, 2.6);
           const reverbWet = audioCtx.createGain();
           reverbWet.gain.value = 0;
 
-          // Parallel DJ Echo / Delay (DelayNode + Feedback)
+          // Parallel DJ Echo / Delay (connected on demand only when delay > 0!)
           const delayNode = audioCtx.createDelay(1.0);
           delayNode.delayTime.value = 0.28;
           const delayFeedback = audioCtx.createGain();
@@ -4616,35 +4694,34 @@
           const delayWet = audioCtx.createGain();
           delayWet.gain.value = 0;
 
-          // Dry + Master + Anti-clipping Limiter
+          // Dry + Master + Transparent Ceiling Safety Limiter (no harsh pumping/squashing)
           const dryGain = audioCtx.createGain();
           dryGain.gain.value = 1;
           const masterGain = audioCtx.createGain();
           masterGain.gain.value = 1;
           const limiter = audioCtx.createDynamicsCompressor();
-          limiter.threshold.value = -2.5;
-          limiter.knee.value = 12;
-          limiter.ratio.value = 10;
+          limiter.threshold.value = -0.6;
+          limiter.knee.value = 6;
+          limiter.ratio.value = 3.2;
           limiter.attack.value = 0.004;
-          limiter.release.value = 0.14;
+          limiter.release.value = 0.12;
 
           // Wire EQ series
-          sourceNode.connect(subBass);
+          sourceNode.connect(preGain);
+          preGain.connect(subBass);
           subBass.connect(punchBass);
           punchBass.connect(lowMid);
           lowMid.connect(mid);
           mid.connect(presence);
           presence.connect(treble);
 
-          // Split to Dry, Reverb, and Echo buses -> Master -> Limiter -> Analyser -> Speakers
+          // Dry bus always connected; Reverb & Delay buses connect ONLY when > 0 to eliminate background CPU waste
           treble.connect(dryGain);
           dryGain.connect(masterGain);
 
-          treble.connect(reverbConvolver);
           reverbConvolver.connect(reverbWet);
           reverbWet.connect(masterGain);
 
-          treble.connect(delayNode);
           delayNode.connect(delayFilter);
           delayFilter.connect(delayFeedback);
           delayFeedback.connect(delayNode);
@@ -4655,7 +4732,11 @@
           limiter.connect(analyser);
           analyser.connect(audioCtx.destination);
 
-          fxNodes = { subBass, punchBass, lowMid, mid, presence, treble, reverbWet, delayWet, delayFeedback, dryGain, masterGain };
+          fxNodes = {
+            preGain, subBass, punchBass, lowMid, mid, presence, treble,
+            reverbConvolver, reverbWet, delayNode, delayWet, delayFeedback,
+            dryGain, masterGain, reverbConnected: false, delayConnected: false
+          };
           freqData = new Uint8Array(analyser.frequencyBinCount);
           applyFxToAudioGraph();
           connectMashupDecksToGraph();
@@ -4727,6 +4808,28 @@
         const delNorm = on ? Math.max(0, Math.min(1, (Number(fx.delay) || 0) / 100)) : 0;
         const masterNorm = on ? Math.max(0, Math.min(1.5, (Number(fx.master) ?? 100) / 100)) : 1.0;
 
+        // Dynamically engage Convolver/Delay CPU only when slider > 0
+        try {
+          if (revNorm > 0.005 && !fxNodes.reverbConnected) {
+            fxNodes.treble.connect(fxNodes.reverbConvolver);
+            fxNodes.reverbConnected = true;
+          } else if (revNorm <= 0.005 && fxNodes.reverbConnected) {
+            fxNodes.treble.disconnect(fxNodes.reverbConvolver);
+            fxNodes.reverbConnected = false;
+          }
+          if (delNorm > 0.005 && !fxNodes.delayConnected) {
+            fxNodes.treble.connect(fxNodes.delayNode);
+            fxNodes.delayConnected = true;
+          } else if (delNorm <= 0.005 && fxNodes.delayConnected) {
+            fxNodes.treble.disconnect(fxNodes.delayNode);
+            fxNodes.delayConnected = false;
+          }
+        } catch {}
+
+        const maxBoost = on ? Math.max(0, Number(fx.subBass) || 0, Number(fx.punchBass) || 0, Number(fx.treble) || 0) : 0;
+        const preGainVal = maxBoost > 4 ? Math.max(0.66, 1 - (maxBoost - 4) * 0.022) : 1.0;
+        if (fxNodes.preGain) fxNodes.preGain.gain.setTargetAtTime(preGainVal, t, smooth);
+
         fxNodes.subBass.gain.setTargetAtTime(on ? Number(fx.subBass) || 0 : 0, t, smooth);
         fxNodes.punchBass.gain.setTargetAtTime(on ? Number(fx.punchBass) || 0 : 0, t, smooth);
         fxNodes.lowMid.gain.setTargetAtTime(on ? Number(fx.lowMid) || 0 : 0, t, smooth);
@@ -4736,7 +4839,6 @@
         fxNodes.reverbWet.gain.setTargetAtTime(revNorm * 0.85, t, smooth);
         fxNodes.delayWet.gain.setTargetAtTime(delNorm * 0.58, t, smooth);
         fxNodes.delayFeedback.gain.setTargetAtTime(0.22 + delNorm * 0.36, t, smooth);
-        // Gentle dry dip only when heavy reverb is pushed high so output stays clean & punchy
         fxNodes.dryGain.gain.setTargetAtTime(1 - revNorm * 0.25, t, smooth);
         fxNodes.masterGain.gain.setTargetAtTime(masterNorm, t, smooth);
       }
@@ -4775,6 +4877,7 @@
       }
 
       let cachedAccents = null;
+      const cachedBarGradients = new Map();
       function getThemeAccents() {
         if (cachedAccents) return cachedAccents;
         const cs = getComputedStyle(document.documentElement);
@@ -4786,7 +4889,15 @@
         return cachedAccents;
       }
 
-      const peakCapsMain = [];
+      function getCachedCanvasGradient(ctx, key, x0, y0, x1, y1, stops) {
+        let entry = cachedBarGradients.get(key);
+        if (entry) return entry;
+        const g = ctx.createLinearGradient(x0, y0, x1, y1);
+        stops.forEach(([pos, col]) => g.addColorStop(pos, col));
+        cachedBarGradients.set(key, g);
+        return g;
+      }
+
       function drawBarsOnCanvas(canvas, data, barCount) {
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
@@ -4801,80 +4912,33 @@
         const isAnyAudioPlaying = Boolean(state.isPlaying || isMashupLive);
 
         if (isExpanded) {
-          // DJ Stage Bottom Spectrum: Left & Right VU Peak Towers + Mirrored Center Spectrum
-          const towerW = 8;
-          const innerPad = 14;
-          const specW = w - (innerPad * 2);
-          const halfCount = Math.max(12, Math.floor(barCount / 2));
-          const gap = 3;
-          const barW = Math.max(2, (specW / 2 - gap * halfCount) / halfCount);
+          const halfCount = Math.max(10, Math.floor(barCount / 2));
+          const gap = 4;
+          const innerPad = 8;
+          const specW = w - innerPad * 2;
+          const barW = Math.max(3, (specW / 2 - gap * halfCount) / halfCount);
           const midX = w * 0.5;
-
-          const grad = ctx.createLinearGradient(0, h, 0, 2);
-          grad.addColorStop(0, c1);
-          grad.addColorStop(0.55, c2);
-          grad.addColorStop(1, c3);
-
-          // Side VU towers driven by low-bass + mid energy
-          let bassE = 0.16;
-          let trebleE = 0.16;
-          if (isAnyAudioPlaying && state.visualizerEnabled && data) {
-            bassE = Math.min(1, ((data[1] || 0) + (data[3] || 0) + (data[5] || 0)) / (3 * 240));
-            trebleE = Math.min(1, ((data[14] || 0) + (data[18] || 0) + (data[24] || 0)) / (3 * 230));
-          }
-          [[4, bassE], [w - towerW - 4, trebleE]].forEach(([tx, eVal]) => {
-            const tH = Math.max(5, eVal * (h - 6));
-            ctx.fillStyle = 'rgba(255,255,255,0.08)';
-            ctx.fillRect(tx, 3, towerW, h - 6);
-            const tg = ctx.createLinearGradient(0, h, 0, 4);
-            tg.addColorStop(0, '#EC4899');
-            tg.addColorStop(0.55, c1);
-            tg.addColorStop(1, '#22D3EE');
-            ctx.fillStyle = tg;
-            ctx.beginPath();
-            if (ctx.roundRect) ctx.roundRect(tx, h - tH - 3, towerW, tH, 3);
-            else ctx.rect(tx, h - tH - 3, towerW, tH);
-            ctx.fill();
-          });
-
+          const grad = getCachedCanvasGradient(ctx, `main_${w}_${h}`, 0, h, 0, 2, [[0, c1], [0.55, c2], [1, c3]]);
           ctx.fillStyle = grad;
+
           for (let i = 0; i < halfCount; i++) {
-            let val = 0.12 + 0.10 * Math.abs(Math.sin(i * 0.48 + 0.5));
+            let val = 0.14 + 0.10 * Math.abs(Math.sin(i * 0.48 + 0.5));
             if (isAnyAudioPlaying && state.visualizerEnabled && data) {
               const idx = Math.floor((i / halfCount) * (data.length * 0.68));
-              val = Math.max(0.09, data[idx] / 255);
+              val = Math.max(0.10, data[idx] / 255);
             }
-            const barH = Math.max(3, val * (h - 10));
-            if (!peakCapsMain[i] || barH > peakCapsMain[i]) peakCapsMain[i] = barH;
-            else peakCapsMain[i] = Math.max(barH, peakCapsMain[i] - 1.1);
-
+            const barH = Math.max(3, Math.round(val * (h - 6)));
             const offset = i * (barW + gap) + gap * 0.5;
-            const xr = midX + offset;
-            const xl = midX - offset - barW;
-            const y = h - barH - 3;
-
-            ctx.fillStyle = grad;
-            [xr, xl].forEach((bx) => {
-              ctx.beginPath();
-              if (ctx.roundRect) ctx.roundRect(bx, y, barW, barH, 3);
-              else ctx.rect(bx, y, barW, barH);
-              ctx.fill();
-              // Glowing floating cap
-              const capY = Math.max(2, h - peakCapsMain[i] - 6);
-              ctx.fillStyle = 'rgba(255,255,255,0.75)';
-              ctx.fillRect(bx, capY, barW, 2);
-              ctx.fillStyle = grad;
-            });
+            const y = h - barH - 2;
+            ctx.fillRect(midX + offset, y, barW, barH);
+            ctx.fillRect(midX - offset - barW, y, barW, barH);
           }
           return;
         }
 
-        const gap = 3;
-        const barW = Math.max(2, (w - gap * (barCount - 1)) / barCount);
-        const grad = ctx.createLinearGradient(0, h, w, 0);
-        grad.addColorStop(0, c1);
-        grad.addColorStop(0.55, c2);
-        grad.addColorStop(1, c3);
+        const gap = 4;
+        const barW = Math.max(3, (w - gap * (barCount - 1)) / barCount);
+        const grad = getCachedCanvasGradient(ctx, `side_${w}_${h}`, 0, h, w, 0, [[0, c1], [0.55, c2], [1, c3]]);
         ctx.fillStyle = grad;
 
         for (let i = 0; i < barCount; i++) {
@@ -4883,13 +4947,10 @@
             const idx = Math.floor((i / barCount) * (data.length * 0.78));
             val = Math.max(0.10, data[idx] / 255);
           }
-          const barH = Math.max(3, val * (h - 6));
+          const barH = Math.max(3, Math.round(val * (h - 6)));
           const x = i * (barW + gap);
           const y = h - barH - 2;
-          ctx.beginPath();
-          if (ctx.roundRect) ctx.roundRect(x, y, barW, barH, 3);
-          else ctx.rect(x, y, barW, barH);
-          ctx.fill();
+          ctx.fillRect(x, y, barW, barH);
         }
       }
 
@@ -4909,106 +4970,57 @@
         }
       }
 
-      let djPrevBass = 0;
-      let djAvgBass = 0.35;
-      let djAvgHigh = 0.28;
-      let djKickLevel = 0;
-      let djPhase = 0;
-
-      function drawExpandedArtEq(artEqCanvas, data, kick, isPlaying) {
-        if (!artEqCanvas) return;
-        const { c1: cPurple, c2: cBlue, c3: cCyan } = getThemeAccents();
-        const perf = window.__LUMEN_PERF;
-        const isLow = perf ? perf.isLow() : document.documentElement.classList.contains('low-ram');
-        const isMid = perf ? perf.isMid() : false;
-        const isMobile = window.innerWidth < 1024;
-        const actx = artEqCanvas.getContext('2d');
-        if (!actx) return;
-        const cw = artEqCanvas.width;
-        const ch = artEqCanvas.height;
-        actx.clearRect(0, 0, cw, ch);
-        const pad = 28;
-        const boxW = cw - pad * 2;
-        const boxH = ch - pad * 2;
-        const perSide = isLow ? 10 : ((isMid || isMobile) ? 14 : 20);
-        const usableLen = boxW - 44;
-        const startOffset = pad + 22;
-        const barThickness = isLow ? 6 : ((isMid || isMobile) ? 5 : 4);
-
-        const eqGrad = actx.createLinearGradient(0, 0, cw, ch);
-        eqGrad.addColorStop(0, cCyan);
-        eqGrad.addColorStop(0.28, cBlue);
-        eqGrad.addColorStop(0.55, cPurple);
-        eqGrad.addColorStop(0.78, '#EC4899');
-        eqGrad.addColorStop(1, '#FACC15');
-        actx.fillStyle = eqGrad;
-
-        for (let i = 0; i < perSide; i++) {
-          const symIdx = Math.abs(i - (perSide - 1) / 2) / ((perSide - 1) / 2);
-          const binIdx = Math.floor((1 - symIdx * 0.72) * (data ? data.length * 0.52 : 24));
-          let energy = isPlaying && data ? ((data[binIdx] || 0) / 255) : 0.10;
-          energy = Math.max(0.10, energy);
-          const len = Math.round(3 + energy * (pad - 5) * (0.82 + kick * 0.35));
-          const along = startOffset + (i / (perSide - 1)) * usableLen - barThickness * 0.5;
-
-          actx.globalAlpha = isPlaying ? (0.58 + energy * 0.42) : 0.24;
-          actx.fillRect(along, pad - len, barThickness, len);
-          actx.fillRect(along, pad + boxH, barThickness, len);
-          actx.fillRect(pad - len, along, len, barThickness);
-          actx.fillRect(pad + boxW, along, len, barThickness);
-        }
-        actx.globalAlpha = 1;
-      }
-
-      let lastVizRenderMs = 0;
       let lastCanvasRenderMs = 0;
-      // Critically-damped iOS Spring states for butter-smooth Now Playing artwork pulse
-      const djSpring = {
-        scale: 1, scaleV: 0,
-        y: 0, yV: 0
-      };
-      function stepSpring(val, vel, target, stiffness, damping, dt) {
-        const force = (target - val) * stiffness - vel * damping;
-        const nextV = vel + force * dt;
-        return [val + nextV * dt, nextV];
-      }
 
       function startVisualizerLoop() {
         if (vizRafId) {
           cancelAnimationFrame(vizRafId);
           vizRafId = null;
         }
-        lastVizRenderMs = 0;
         lastCanvasRenderMs = 0;
         const mainCanvas = document.getElementById('mainVisualizerCanvas');
         const sideCanvas = document.getElementById('sideVisualizerCanvas');
         const expandedEl = document.getElementById('expandedPlayer');
-        const expArtEqCanvas = document.getElementById('expandedArtEqCanvas');
-        const sideArtEl = document.getElementById('sidePanelArtClick');
+
         const tick = (nowMs) => {
           const tNow = nowMs || performance.now();
-          const rawDeltaMs = lastVizRenderMs ? (tNow - lastVizRenderMs) : 16;
-          if (lastVizRenderMs && window.__LUMEN_PERF) {
-            window.__LUMEN_PERF.reportFrame(rawDeltaMs);
-          }
-          const dt = lastVizRenderMs ? Math.min(0.032, Math.max(0.005, rawDeltaMs / 1000)) : 0.016;
-          lastVizRenderMs = tNow;
-
           const perf = window.__LUMEN_PERF;
           const isLow = perf ? perf.isLow() : document.documentElement.classList.contains('low-ram');
-          const isMid = perf ? perf.isMid() : document.documentElement.classList.contains('mid-spec');
+          const isMid = perf ? perf.isMid() : false;
           const reduceMotion = perf ? perf.reduceMotion : (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+          const isMashupLive = Boolean(typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused);
+          const isAnyAudioPlaying = Boolean(state.isPlaying || isMashupLive);
+          const wantDance = Boolean(isAnyAudioPlaying && !document.hidden && !reduceMotion && !isLow);
+
+          // Pure GPU animation class toggled ONLY on play/pause state change (zero per-frame style mutation!)
+          if (wantDance && !document.body.classList.contains('is-dj-dancing')) {
+            document.body.classList.add('is-dj-dancing');
+          } else if (!wantDance && document.body.classList.contains('is-dj-dancing')) {
+            document.body.classList.remove('is-dj-dancing');
+          }
 
           const mainVisible = Boolean(mainCanvas && expandedEl && !expandedEl.classList.contains('hidden'));
           const sideVisible = Boolean(sideCanvas && window.innerWidth >= 1280 && state.rightPanelOpen);
-          const isMashupLive = Boolean(typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused);
-          const isAnyAudioPlaying = Boolean(state.isPlaying || isMashupLive);
-          const wantDance = Boolean(isAnyAudioPlaying && !document.hidden && !reduceMotion);
-          const wantCanvas = Boolean(isAnyAudioPlaying && state.visualizerEnabled && !document.hidden && (mainVisible || sideVisible));
-          const shouldAnimate = Boolean(wantCanvas || wantDance);
+          const isScrolling = document.body.classList.contains('is-scrolling');
+          const wantCanvas = Boolean(isAnyAudioPlaying && state.visualizerEnabled && !document.hidden && !isScrolling && (mainVisible || sideVisible));
 
-          let activeBins = freqData;
-          if (shouldAnimate) {
+          if (!wantCanvas) {
+            if (!isAnyAudioPlaying) {
+              if (mainVisible) drawBarsOnCanvas(mainCanvas, null, isLow ? 16 : 24);
+              if (sideVisible) drawBarsOnCanvas(sideCanvas, null, isLow ? 14 : 20);
+            }
+            vizRafId = null;
+            return;
+          }
+
+          // Smooth ~28fps canvas budget on desktop / ~22fps on mobile/low-ram — zero main-thread stutter!
+          const minStepMs = isLow ? 45 : (isMid || window.innerWidth < 1024 ? 38 : 32);
+          if (lastCanvasRenderMs === 0 || (tNow - lastCanvasRenderMs) >= minStepMs) {
+            if (lastCanvasRenderMs > 0 && perf) perf.reportFrame(tNow - lastCanvasRenderMs);
+            lastCanvasRenderMs = tNow;
+
+            let activeBins = freqData;
             let avgEnergy = 0;
             if (analyser && freqData) {
               analyser.getByteFrequencyData(freqData);
@@ -5023,89 +5035,12 @@
               fillReactiveSpectrum(synthFreqData, phaseSec, Boolean(isMashupLive && mashupState.isCrossfading));
               activeBins = synthFreqData;
             }
+
+            if (mainVisible) drawBarsOnCanvas(mainCanvas, activeBins, isLow ? 16 : (isMid ? 20 : 26));
+            if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, isLow ? 14 : 20);
           }
 
-          let bass = 0, mid = 0, high = 0;
-          if (shouldAnimate && activeBins) {
-            let bSum = 0, mSum = 0, hSum = 0;
-            for (let i = 0; i < 8; i++) bSum += activeBins[i] || 0;
-            for (let i = 8; i < 22; i++) mSum += activeBins[i] || 0;
-            for (let i = 22; i < 40; i++) hSum += activeBins[i] || 0;
-            bass = Math.min(1, (bSum / (8 * 255)) * 1.42);
-            mid = Math.min(1, (mSum / (14 * 255)) * 1.48);
-            high = Math.min(1, (hSum / (18 * 255)) * 1.58);
-            djAvgBass = djAvgBass * 0.86 + bass * 0.14;
-            djAvgHigh = djAvgHigh * 0.84 + high * 0.16;
-            const bassTransient = Math.max(0, bass - djAvgBass) * 6.4;
-            const instantJump = Math.max(0, bass - djPrevBass) * 5.2;
-            const highSnap = Math.max(0, high - djAvgHigh) * 3.8;
-            djPrevBass = bass;
-            djKickLevel = Math.min(1, Math.max(djKickLevel * 0.72, bassTransient, instantJump, highSnap));
-            djPhase += (1.7 + bass * 3.4 + djKickLevel * 2.6) * dt;
-          } else {
-            djKickLevel = 0;
-            djPrevBass = 0;
-          }
-
-          // Artwork-only iOS ProMotion Spring-Physics beat pinch-out (Apple Music paused rest scale 0.935)
-          if (wantDance) {
-            const grooveBreath = Math.sin(djPhase * 1.8) * (0.008 + bass * 0.012);
-            const kickScale = isLow ? 0.022 : 0.036;
-            const targetScale = Math.min(1.048, Math.max(0.988, 1 + grooveBreath + djKickLevel * kickScale + bass * 0.016));
-            const targetY = (1 - targetScale) * 26;
-
-            [djSpring.scale, djSpring.scaleV] = stepSpring(djSpring.scale, djSpring.scaleV, targetScale, 280, 19, dt);
-            [djSpring.y, djSpring.yV] = stepSpring(djSpring.y, djSpring.yV, targetY, 260, 20, dt);
-
-            const artScale = djSpring.scale.toFixed(4);
-            const artY = `${djSpring.y.toFixed(2)}px`;
-            const glowAmt = Math.min(1, bass * 0.65 + djKickLevel * 0.55).toFixed(3);
-
-            if (!document.body.classList.contains('is-dj-dancing')) document.body.classList.add('is-dj-dancing');
-            if (sideArtEl) {
-              sideArtEl.style.setProperty('--dj-art-scale', artScale);
-              sideArtEl.style.setProperty('--dj-art-y', artY);
-              sideArtEl.style.setProperty('--dj-beat-glow', glowAmt);
-            }
-            if (mainVisible && expandedEl) {
-              expandedEl.style.setProperty('--exp-art-scale', artScale);
-              expandedEl.style.setProperty('--exp-glow-op', (0.48 + bass * 0.28 + djKickLevel * 0.24).toFixed(3));
-            }
-          } else {
-            djSpring.scale = 1; djSpring.scaleV = 0;
-            djSpring.y = 0; djSpring.yV = 0;
-            if (document.body.classList.contains('is-dj-dancing')) {
-              document.body.classList.remove('is-dj-dancing');
-              if (sideArtEl) {
-                sideArtEl.style.removeProperty('--dj-art-scale');
-                sideArtEl.style.removeProperty('--dj-art-y');
-                sideArtEl.style.removeProperty('--dj-beat-glow');
-              }
-            }
-            if (expandedEl) {
-              expandedEl.style.setProperty('--exp-art-scale', reduceMotion ? '1' : '0.935');
-              expandedEl.style.removeProperty('--exp-glow-op');
-            }
-          }
-
-          // Adaptive frame pacing: full native ProMotion vsync on high-end, ~55fps on mid, ~28fps on low-RAM
-          const canvasMinMs = lastCanvasRenderMs === 0 ? 0 : (isLow ? 34 : (isMid || window.innerWidth < 1024 ? 18 : 0));
-          if ((tNow - lastCanvasRenderMs) >= canvasMinMs) {
-            lastCanvasRenderMs = tNow;
-            const mainBars = isLow ? 22 : (isMid ? 32 : 42);
-            const sideBars = isLow ? 16 : (isMid ? 22 : 28);
-            if (mainVisible) {
-              drawBarsOnCanvas(mainCanvas, activeBins, mainBars);
-              drawExpandedArtEq(expArtEqCanvas, activeBins, djKickLevel, Boolean(isAnyAudioPlaying && state.visualizerEnabled));
-            }
-            if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, sideBars);
-          }
-
-          if (shouldAnimate) {
-            vizRafId = requestAnimationFrame(tick);
-          } else {
-            vizRafId = null;
-          }
+          vizRafId = requestAnimationFrame(tick);
         };
         tick(performance.now());
       }
@@ -5126,6 +5061,7 @@
           autoOfflineSave: state.autoOfflineSave,
           autoOfflineDefaultV2: true,
           autoCompressUploads: state.autoCompressUploads,
+          autoCompressOptV2: true,
           fx: state.fx,
           activeFxPreset: state.activeFxPreset,
           theme: state.theme
@@ -5184,8 +5120,10 @@
         } else {
           state.autoOfflineSave = true;
         }
-        if (typeof prefs.autoCompressUploads === 'boolean') {
+        if (prefs.autoCompressOptV2 === true && typeof prefs.autoCompressUploads === 'boolean') {
           state.autoCompressUploads = prefs.autoCompressUploads;
+        } else {
+          state.autoCompressUploads = false;
         }
         if (prefs.fx && typeof prefs.fx === 'object') {
           state.fx = { ...DEFAULT_FX, ...prefs.fx };
@@ -6264,7 +6202,7 @@
           return;
         }
 
-        initWebAudioVisualizer();
+        ensureAudioGraphForPlayback();
 
         if (customQueueIds && Array.isArray(customQueueIds)) {
           state.queue = customQueueIds.slice();
@@ -6353,7 +6291,7 @@
           if (!audioEl.src) {
             playTrackById(state.currentTrackId, null, true);
           } else {
-            initWebAudioVisualizer();
+            ensureAudioGraphForPlayback();
             audioEl.play().then(() => {
               state.isPlaying = true;
               startVisualizerLoop();
@@ -6501,13 +6439,13 @@
         }
         if (label) {
           label.textContent = running
-            ? (activeTitle ? `Compressing: ${activeTitle}` : 'Compressing uploads...')
-            : (total > 0 ? 'Background compression complete' : 'Ready — compresses new uploads automatically');
+            ? (activeTitle ? `Optimizing: ${activeTitle}` : 'Processing large audio...')
+            : (total > 0 ? 'Optimization complete' : 'HD Original Quality ON (no crackling compression)');
         }
         if (subEl) {
           subEl.textContent = running
             ? `${bgCompressQueue.length + 1} song${bgCompressQueue.length + 1 === 1 ? '' : 's'} remaining • ${savedMb} MB saved so far`
-            : (total > 0 ? `Saved ${savedMb} MB in Supabase storage this session` : 'New songs upload fast & optimize silently in background.');
+            : (total > 0 ? `Saved ${savedMb} MB in cloud storage` : 'Normal MP3/M4A songs stay lossless original quality; videos convert cleanly at 192 kbps.');
         }
       }
 
@@ -6976,9 +6914,9 @@
                 fallbackDuration = comp.duration || 0;
                 updateUploadProgressBanner(i + 1, total, `Your "${meta.title}" is uploading...`);
               } else {
-                // Upload immediately for fast UX; compress silently in background afterwards
+                // Upload original quality audio as-is; only compress huge >9 MB raw files when enabled
                 updateUploadProgressBanner(i + 1, total, `Your "${meta.title}" is uploading...`);
-                needsBgCompress = Boolean(state.autoCompressUploads && isCloudConfigured() && file.size >= 1.2 * 1024 * 1024);
+                needsBgCompress = Boolean(state.autoCompressUploads && isCloudConfigured() && file.size >= 9 * 1024 * 1024);
               }
               objUrl = URL.createObjectURL(uploadFile);
               const duration = (await readAudioDuration(objUrl)) || fallbackDuration;
@@ -7478,6 +7416,7 @@
 
       function applyTheme(theme) {
         cachedAccents = null;
+        cachedBarGradients.clear();
         const t = getThemeMeta(theme);
         state.theme = t.id;
         const html = document.documentElement;
@@ -9254,7 +9193,7 @@
         inDeck.src = src;
         inDeck.volume = 0;
         inDeck.muted = state.muted;
-        initWebAudioVisualizer();
+        ensureAudioGraphForPlayback();
         startVisualizerLoop();
         try {
           await inDeck.play();
@@ -9325,7 +9264,7 @@
         mashupDeckA.src = src;
         mashupDeckA.volume = state.muted ? 0 : Math.max(0.05, Math.min(1, state.volume));
         mashupDeckA.muted = state.muted;
-        initWebAudioVisualizer();
+        ensureAudioGraphForPlayback();
         try {
           await mashupDeckA.play();
         } catch {
@@ -10650,7 +10589,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.6 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.7 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -10781,8 +10720,8 @@
                     <div id="settingsCompressBar" class="h-full rounded-full bg-gradient-to-r from-violet-500 via-blue-500 to-cyan-400 transition-all duration-300" style="width: 0%"></div>
                   </div>
                   <div class="flex flex-col gap-0.5 text-[11px] text-slate-400">
-                    <span id="settingsCompressLabel" class="truncate text-[var(--text-primary)] font-medium">Ready</span>
-                    <span id="settingsCompressSub">New songs upload fast &amp; optimize silently in background.</span>
+                    <span id="settingsCompressLabel" class="truncate text-[var(--text-primary)] font-medium">HD Original Quality ON</span>
+                    <span id="settingsCompressSub">Normal MP3/M4A files play &amp; upload in original quality; videos convert cleanly at 192 kbps.</span>
                   </div>
                 </div>
 
@@ -10906,7 +10845,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.6_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.7_' + Date.now().toString(36));
             }
           });
         }
@@ -10921,7 +10860,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.6';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.7';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -11311,7 +11250,14 @@
           }
         });
         document.addEventListener('visibilitychange', () => {
-          if (!document.hidden) startVisualizerLoop();
+          if (document.hidden) {
+            if (vizRafId) { cancelAnimationFrame(vizRafId); vizRafId = null; }
+            if (state.isPlaying && audioCtx && audioCtx.state === 'suspended') {
+              audioCtx.resume().catch(() => {});
+            }
+          } else {
+            startVisualizerLoop();
+          }
         });
         let vizResizeTimer = null;
         window.addEventListener('resize', () => {
@@ -11761,6 +11707,8 @@
           clearTimeout(scrollIdleTimer);
           scrollIdleTimer = setTimeout(() => {
             document.body.classList.remove('is-scrolling');
+            startVisualizerLoop();
+            try { window.dispatchEvent(new Event('lumen:bg-resume')); } catch {}
           }, 140);
         };
         scrollAreaEl?.addEventListener('scroll', markScrolling, { passive: true });
@@ -12452,14 +12400,14 @@
       if (!ctx) return;
       var perf = window.__LUMEN_PERF;
       var reduceMotion = perf ? perf.reduceMotion : Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-      var isHighTier = perf ? perf.isHigh() : !((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || window.innerWidth < 1024);
+      var isHighTier = perf ? (perf.isHigh() && window.innerWidth >= 1280) : !((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || window.innerWidth < 1280);
       if (!isHighTier || reduceMotion) { canvas.style.display = 'none'; return; }
       var w = 0, h = 0, dpr = 1;
       var particles = [];
       var pointer = { x: -9999, y: -9999, tx: -9999, ty: -9999, active: false, lastMove: 0 };
       var rafId = null;
       var lastFrameTime = 0;
-      var minInterval = 24;
+      var minInterval = 28;
 
       function isOverlayOpen() {
         var ids = ['expandedPlayer', 'devProfileModal', 'devPhotoLightbox'];
@@ -12470,7 +12418,7 @@
         return false;
       }
       function shouldThrottleBgCanvas() {
-        return document.body.classList.contains('is-scrolling') || document.body.classList.contains('is-dj-dancing');
+        return document.body.classList.contains('is-scrolling');
       }
 
       function colorAt(nx, ny, isDark) {
@@ -12524,18 +12472,13 @@
       }
 
       function drawFrame(now) {
-        if (perf && !perf.isHigh()) {
+        if ((perf && !perf.isHigh()) || window.innerWidth < 1280) {
           canvas.style.display = 'none';
           rafId = null;
           return;
         }
-        if (document.hidden || isOverlayOpen()) {
+        if (document.hidden || isOverlayOpen() || shouldThrottleBgCanvas()) {
           rafId = null;
-          return;
-        }
-        if (shouldThrottleBgCanvas()) {
-          lastFrameTime = now;
-          rafId = requestAnimationFrame(drawFrame);
           return;
         }
         var dt = lastFrameTime > 0 ? (now - lastFrameTime) : 0;
@@ -12622,6 +12565,7 @@
       }, { passive: true });
       window.addEventListener('pointerleave', function () { pointer.active = false; }, { passive: true });
       document.addEventListener('visibilitychange', function () { if (!document.hidden && !reduceMotion) start(); });
+      window.addEventListener('lumen:bg-resume', function () { if (!reduceMotion) start(); });
       if (typeof MutationObserver !== 'undefined') {
         var obs = new MutationObserver(function () {
           if (!isOverlayOpen() && !reduceMotion) start();
@@ -12634,6 +12578,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.6"></script>
+  <script src="./update-overlay.js?v=1.2.7"></script>
 </body>
 </html>
