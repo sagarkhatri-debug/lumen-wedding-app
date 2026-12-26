@@ -109,7 +109,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.10" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.11" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -1147,7 +1147,7 @@
         </div>
       </div>
     </div>
-    <div class="text-xl font-bold tracking-[0.22em] lumen-gradient-text">LUMEN MUSIC</div>
+    <div class="text-xl font-bold tracking-[0.16em] lumen-gradient-text">LUMEN MUSIC PLAYER</div>
     <p class="text-xs text-slate-400 mt-2 tracking-wide">Initializing Audio Engine &amp; Library...</p>
   </div>
 
@@ -1188,7 +1188,7 @@
           </div>
         </div>
         <div class="min-w-0">
-          <div class="font-display font-extrabold tracking-[0.12em] text-sm lumen-gradient-text leading-tight">LUMEN PLAYER</div>
+          <div class="font-display font-extrabold tracking-[0.06em] text-[12.5px] lumen-gradient-text leading-tight truncate">LUMEN MUSIC PLAYER</div>
           <div class="text-[11px] text-slate-400 font-medium tracking-wide">Spatial Studio Audio</div>
         </div>
       </div>
@@ -1298,7 +1298,7 @@
               </svg>
             </div>
           </div>
-          <span class="hidden min-[380px]:inline font-display font-extrabold tracking-[0.12em] text-sm lumen-gradient-text whitespace-nowrap">LUMEN</span>
+          <span class="hidden min-[380px]:inline font-display font-extrabold tracking-[0.1em] text-[13px] lumen-gradient-text whitespace-nowrap">LUMEN MUSIC</span>
         </div>
 
         <!-- Search Bar -->
@@ -1415,7 +1415,7 @@
       <div class="flex items-start justify-between gap-2 mb-3 shrink-0">
         <div class="min-w-0">
           <div id="sidePanelTitle" class="font-display font-bold text-base truncate">Select a Track</div>
-          <div id="sidePanelArtist" class="text-xs text-slate-400 truncate mt-0.5">Lumen Player Library</div>
+          <div id="sidePanelArtist" class="text-xs text-slate-400 truncate mt-0.5">Lumen Music Player Library</div>
         </div>
         <button id="sidePanelFavBtn" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 transition-colors cursor-pointer shrink-0" aria-label="Toggle Favorite">
           <i data-lucide="heart" class="w-4 h-4"></i>
@@ -2917,7 +2917,7 @@
         const bar = '█'.repeat(filled) + '░'.repeat(12 - filled) + ` ${pct}%`;
         const metaStr = `${Math.max(0, Number(remainingCount) || 0)} remaining • ${mbLeft} MB left${etaText ? ` • ${etaText}` : ''}`;
         showBgDownloadNotification(
-          `LUMEN MUSIC — Downloading Offline (${safeDone}/${safeTotal})`,
+          `Lumen Music Player — Downloading Offline (${safeDone}/${safeTotal})`,
           `${bar}\n${title ? `${title} • ` : ''}${metaStr}`,
           forceShow
         );
@@ -4186,14 +4186,14 @@
             if (isManual) {
               showToast('Device storage is full — free up phone storage so offline downloads can continue.', 'warning', 5500);
             }
-            showBgDownloadNotification('LUMEN MUSIC — Device Storage Full', 'Free up storage so offline downloads can continue.', true);
+            showBgDownloadNotification('Lumen Music Player — Device Storage Full', 'Free up storage so offline downloads can continue.', true);
           } else if (saved === targets.length) {
             const extra = alreadyOffline > 0 ? ` (${alreadyOffline} already offline)` : '';
             state.selfHeal.pushEngine = 'Monitoring (All Saved)';
             if (isManual) {
               showToast(`Saved ${saved} song${saved === 1 ? '' : 's'} offline! Works without internet now.${extra}`, 'success');
             }
-            showBgDownloadNotification('LUMEN MUSIC — All Songs Saved Offline!', `${saved} song${saved === 1 ? '' : 's'} ready for offline playback.`, true);
+            showBgDownloadNotification('Lumen Music Player — All Songs Saved Offline!', `${saved} song${saved === 1 ? '' : 's'} ready for offline playback.`, true);
             if (!document.hidden) {
               setTimeout(() => {
                 if (!isCachingOffline && !isSwDownloading) closeBgDownloadNotification();
@@ -4212,7 +4212,7 @@
               state.selfHeal.lastAction = 'Auto-refreshing expired song download links';
               setTimeout(() => { runSelfHealCycle(false).catch(() => {}); }, 800);
             } else if (saved > 0) {
-              showBgDownloadNotification('LUMEN MUSIC — Offline Sync Paused', `Saved ${saved}/${targets.length} songs. Reopen app to resume.`, true);
+              showBgDownloadNotification('Lumen Music Player — Offline Sync Paused', `Saved ${saved}/${targets.length} songs. Reopen app to resume.`, true);
             }
           }
           return { saved, failed: failedIds.size, failedIds, alreadyOffline };
@@ -4693,7 +4693,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.2.10',
+          lastDeviceVersion: '1.2.11',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -4745,8 +4745,8 @@
           label: 'Flat',
           values: { master: 100, subBass: 0, punchBass: 0, lowMid: 0, mid: 0, presence: 0, treble: 0, speed: 1.0, reverb: 0, delay: 0, preservesPitch: true }
         },
-        weddingBass: {
-          label: 'Wedding Bass',
+        lumenBass: {
+          label: 'Lumen Deep Bass',
           values: { master: 112, subBass: 11, punchBass: 8, lowMid: 1, mid: 0, presence: 3, treble: 5, speed: 1.0, reverb: 12, delay: 0, preservesPitch: true }
         },
         clubDj: {
@@ -4776,7 +4776,7 @@
         { key: 'presence',  label: 'Presence / Crisp', sub: '3.5 kHz vocal edge & snap',  min: -12,  max: 12,   step: 0.5,  fmt: v => `${v > 0 ? '+' : ''}${Number(v).toFixed(1).replace(/\.0$/, '')} dB`, icon: 'sparkles', accent: '#0EA5E9' },
         { key: 'treble',    label: 'Treble / Sparkle', sub: '10 kHz air & hi-hats',       min: -12,  max: 15,   step: 0.5,  fmt: v => `${v > 0 ? '+' : ''}${Number(v).toFixed(1).replace(/\.0$/, '')} dB`, icon: 'sun', accent: '#22D3EE' },
         { key: 'speed',     label: 'DJ Speed / Tempo', sub: 'Slow-mo or fast club remix', min: 0.75, max: 1.35, step: 0.01, fmt: v => `${Number(v).toFixed(2)}x`, icon: 'gauge', accent: '#EC4899' },
-        { key: 'reverb',    label: 'Hall 3D Reverb',   sub: 'Wedding hall spacious echo', min: 0,    max: 100,  step: 1,    fmt: v => `${Math.round(v)}%`, icon: 'radio', accent: '#10B981' },
+        { key: 'reverb',    label: 'Hall 3D Reverb',   sub: 'Concert hall spacious echo', min: 0,    max: 100,  step: 1,    fmt: v => `${Math.round(v)}%`, icon: 'radio', accent: '#10B981' },
         { key: 'delay',     label: 'DJ Remix Echo',    sub: 'Rhythmic club bounce delay', min: 0,    max: 100,  step: 1,    fmt: v => `${Math.round(v)}%`, icon: 'repeat', accent: '#F59E0B' }
       ];
 
@@ -5315,8 +5315,9 @@
         if (prefs.fx && typeof prefs.fx === 'object') {
           state.fx = { ...DEFAULT_FX, ...prefs.fx };
         }
-        if (typeof prefs.activeFxPreset === 'string' && FX_PRESETS[prefs.activeFxPreset]) {
-          state.activeFxPreset = prefs.activeFxPreset;
+        if (typeof prefs.activeFxPreset === 'string') {
+          const normPreset = prefs.activeFxPreset === 'weddingBass' ? 'lumenBass' : prefs.activeFxPreset;
+          if (FX_PRESETS[normPreset]) state.activeFxPreset = normPreset;
         }
         if (prefs.theme) state.theme = prefs.theme;
         if (prefs.currentTrackId && getTrackById(prefs.currentTrackId)) {
@@ -5566,7 +5567,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.10';
+            const keepName = 'lumen-music-shell-v1.2.11';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -5698,7 +5699,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.10'
+                version: '1.2.11'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -5722,7 +5723,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.9'
+                version: '1.2.11'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -5768,7 +5769,7 @@
             module: String(moduleName || 'client'),
             event: String(eventText || 'Auto-fixed transient error'),
             fixesDelta: Number(fixesDelta) || 1,
-            version: '1.2.10'
+            version: '1.2.11'
           }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -5785,7 +5786,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.2.10',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.2.11',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -5805,7 +5806,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.2.10',
+            deviceVersion: ev.deviceVersion || '1.2.11',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -5836,8 +5837,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.2.10')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.2.10')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.2.11')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.2.11')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -7286,7 +7287,7 @@
               </div>
               <div class="flex items-start gap-2.5">
                 <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-                <span class="text-slate-300">Tap <strong>Share &rarr; LUMEN MUSIC</strong> (or tap Upload below). It auto-uploads, compresses &amp; notifies Admin with your name &amp; app source!</span>
+                <span class="text-slate-300">Tap <strong>Share &rarr; Lumen Music Player</strong> (or tap Upload below). It auto-uploads, saves HD fidelity &amp; notifies Admin with your name &amp; app source!</span>
               </div>
             </div>
 
@@ -7305,7 +7306,7 @@
               <span>Pick Downloaded Song &amp; Upload</span>
             </button>
             <div class="text-[10.5px] text-slate-500 text-center leading-snug px-1">
-              Tip: If LUMEN MUSIC doesn't show in your phone's Share menu yet, reinstall / re-add the app from Chrome once.
+              Tip: If Lumen Music Player doesn't show in your phone's Share menu yet, reinstall / re-add the app from Chrome once.
             </div>
           </div>
         `);
@@ -7968,7 +7969,7 @@
         { id: 'midnight-gold', name: 'Royal Gold', subtitle: 'Luxury Amber', mode: 'dark', meta: '#0B0907', bg: '#0B0907', swatch: 'linear-gradient(135deg,#FDE68A,#F59E0B,#FB7185)' },
         { id: 'cyber-emerald', name: 'Emerald', subtitle: 'Cyber Mint', mode: 'dark', meta: '#060D0B', bg: '#060D0B', swatch: 'linear-gradient(135deg,#10B981,#14B8A6,#22D3EE)' },
         { id: 'light', name: 'Pearl', subtitle: 'Clean Daylight', mode: 'light', meta: '#F4F5FA', bg: '#F4F5FA', swatch: 'linear-gradient(135deg,#7C3AED,#4F46E5,#0284C7)' },
-        { id: 'rose-blush', name: 'Rose Blush', subtitle: 'Wedding Pink', mode: 'light', meta: '#FDF4F7', bg: '#FDF4F7', swatch: 'linear-gradient(135deg,#E11D48,#EC4899,#F97316)' },
+        { id: 'rose-blush', name: 'Rose Blush', subtitle: 'Velvet Pink', mode: 'light', meta: '#FDF4F7', bg: '#FDF4F7', swatch: 'linear-gradient(135deg,#E11D48,#EC4899,#F97316)' },
         { id: 'sky-frost', name: 'Sky Frost', subtitle: 'Ocean Air', mode: 'light', meta: '#EEF6FF', bg: '#EEF6FF', swatch: 'linear-gradient(135deg,#0284C7,#2563EB,#4F46E5)' }
       ];
 
@@ -8179,7 +8180,7 @@
           state.deferredPrompt = null;
           state.isInstalled = true;
           updateInstallButtonState();
-          showToast('LUMEN MUSIC installed! Check your home screen / desktop.', 'success');
+          showToast('Lumen Music Player installed! Check your home screen / desktop.', 'success');
         });
 
         // Handle direct app install link (?install=1)
@@ -8201,7 +8202,7 @@
         if (pendingInstall) {
           setTimeout(() => {
             if (state.isInstalled) {
-              showToast('LUMEN MUSIC is already installed on this device!', 'info');
+              showToast('Lumen Music Player is already installed on this device!', 'info');
             } else {
               openDirectInstallPromptModal();
             }
@@ -8212,10 +8213,10 @@
       function getAppInstallUrl() {
         try {
           if (location.protocol === 'http:' || location.protocol === 'https:') {
-            return new URL('./?install=1', window.location.href).href;
+            return new URL('./install', window.location.href).href;
           }
         } catch {}
-        return 'index.html?install=1';
+        return 'install.html';
       }
 
       async function copyTextToClipboard(text) {
@@ -8248,8 +8249,8 @@
         if (navigator.share) {
           try {
             await navigator.share({
-              title: 'LUMEN MUSIC — Install App',
-              text: 'Tap this link to install the LUMEN MUSIC app directly on your device:',
+              title: 'Lumen Music Player — Install App',
+              text: 'Install App to dive into the premium unique features of Lumen Music Player:',
               url
             });
             return;
@@ -8263,7 +8264,7 @@
 
       function openDirectInstallPromptModal() {
         if (state.isInstalled) {
-          showToast('LUMEN MUSIC is already installed on this device!', 'info');
+          showToast('Lumen Music Player is already installed on this device!', 'info');
           return;
         }
         const promptEvent = state.deferredPrompt || earlyDeferredPrompt || window.__lumenDeferredPrompt;
@@ -8274,9 +8275,9 @@
         openModal(`
           <div class="flex items-center justify-between mb-5">
             <div class="flex items-center gap-3.5">
-              <img src="./icons/icon-192.png" alt="LUMEN MUSIC" class="w-14 h-14 rounded-2xl shadow-xl border border-white/10 shrink-0" />
+              <img src="./icons/icon-192.png" alt="Lumen Music Player" class="w-14 h-14 rounded-2xl shadow-xl border border-white/10 shrink-0" />
               <div>
-                <h3 class="text-lg font-bold leading-tight">Install LUMEN MUSIC</h3>
+                <h3 class="text-lg font-bold leading-tight">Install Lumen Music Player</h3>
                 <p class="text-xs text-cyan-400 font-medium">Direct App Installation</p>
                 <p class="text-[11px] text-slate-400 mt-0.5">Fast &bull; Offline Ready &bull; No App Store Needed</p>
               </div>
@@ -8284,7 +8285,7 @@
             <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
           <p class="text-xs text-slate-400 leading-relaxed mb-5">
-            Add <strong>LUMEN MUSIC</strong> directly to your home screen / desktop for instant launch, full-screen playback, and offline song access.
+            Install <strong>Lumen Music Player</strong> to dive into studio-grade spatial audio, 10-band DJ &amp; Bass FX, live Mashup Mix, and automatic offline song sync.
           </p>
           <div class="flex items-center justify-end gap-2">
             <button data-close-modal class="px-4 py-2.5 rounded-full surface-elevated hover:bg-white/10 text-xs font-semibold cursor-pointer">Not Now</button>
@@ -8322,7 +8323,7 @@
 
       async function handleInstallClick() {
         if (state.isInstalled) {
-          showToast('LUMEN MUSIC is already installed as an app.', 'info');
+          showToast('Lumen Music Player is already installed as an app.', 'info');
           return;
         }
         const promptEvent = state.deferredPrompt || earlyDeferredPrompt || window.__lumenDeferredPrompt;
@@ -8331,7 +8332,7 @@
             promptEvent.prompt();
             const choice = await promptEvent.userChoice;
             if (choice.outcome === 'accepted') {
-              showToast('Installing LUMEN MUSIC to your device...', 'success');
+              showToast('Installing Lumen Music Player to your device...', 'success');
             } else {
               showToast('Install cancelled. You can tap Install App anytime.', 'info');
             }
@@ -8362,9 +8363,9 @@
         openModal(`
           <div class="flex items-center justify-between mb-5">
             <div class="flex items-center gap-3.5">
-              <img src="./icons/icon-192.png" alt="LUMEN MUSIC" class="w-14 h-14 rounded-2xl shadow-xl border border-white/10 shrink-0" />
+              <img src="./icons/icon-192.png" alt="Lumen Music Player" class="w-14 h-14 rounded-2xl shadow-xl border border-white/10 shrink-0" />
               <div>
-                <h3 class="text-lg font-bold leading-tight">LUMEN MUSIC</h3>
+                <h3 class="text-lg font-bold leading-tight">Lumen Music Player</h3>
                 <p class="text-xs text-cyan-400 font-medium">Shared Cloud Audio Player</p>
                 <p class="text-[11px] text-slate-400 mt-0.5">Free &bull; No Ads &bull; Fast App</p>
               </div>
@@ -8448,7 +8449,7 @@
         const cover = track ? track.cover : fallbackCover;
         const title = track ? track.title : 'Select a Track';
         const artist = track ? track.artist : 'Tap any song or + Add Songs';
-        const album = track ? track.album : 'Lumen Music';
+        const album = track ? track.album : 'Lumen Music Player';
         const isFav = track ? state.favorites.has(track.id) : false;
 
         // Mini-player
@@ -8765,7 +8766,7 @@
                   </div>
                   <h1 class="font-display text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight leading-tight">${getGreeting()}</h1>
                   <p class="text-slate-400 text-sm sm:text-[15px] mt-2 max-w-lg leading-relaxed">${isCloudConfigured()
-                    ? 'Your celebration soundtrack stays synced across every phone in studio clarity — ready to mix live or listen offline.'
+                    ? 'Your personal music library stays synced across every phone in studio clarity — ready to mix live or listen offline.'
                     : 'Your personal music studio. Import audio or video songs to organize, customize EQ, and play offline.'}</p>
                   <div class="flex flex-wrap items-center gap-2.5 mt-5">
                     <button id="heroAddSongsBtn" class="lumen-btn-primary px-5 py-2.5 rounded-full text-sm font-semibold inline-flex items-center gap-2 cursor-pointer">
@@ -9109,7 +9110,7 @@
         { id: 'playlists', title: 'Playlists', desc: 'Manage your custom song playlists', icon: 'list-music', accent: 'text-emerald-400 bg-emerald-500/15', keywords: ['playlists', 'playlist', 'folders', 'custom', 'mix'] },
         { id: 'favorites', title: 'Favorites', desc: 'All your hearted / liked tracks', icon: 'heart', accent: 'text-rose-400 bg-rose-500/15', keywords: ['favorites', 'favourites', 'liked', 'heart', 'love', 'saved'] },
         { id: 'recent', title: 'Recently Played', desc: 'Jump back into recent tracks', icon: 'history', accent: 'text-amber-400 bg-amber-500/15', keywords: ['recent', 'recently played', 'history', 'last played'] },
-        { id: 'mostplayed', title: 'Most Played', desc: 'Your top played wedding hits', icon: 'flame', accent: 'text-orange-400 bg-orange-500/15', keywords: ['most played', 'top', 'popular', 'trending', 'hits'] },
+        { id: 'mostplayed', title: 'Most Played', desc: 'Your top played music hits', icon: 'flame', accent: 'text-orange-400 bg-orange-500/15', keywords: ['most played', 'top', 'popular', 'trending', 'hits'] },
         { id: 'add_songs', title: 'Add / Upload Songs', desc: 'Upload up to 25 audio or video songs', icon: 'upload', accent: 'text-cyan-400 bg-cyan-500/15', keywords: ['add', 'upload', 'import', 'video', 'mp4', 'mp3', 'convert', 'file', 'new song'] },
         { id: 'duplicates', title: 'Find Duplicate Songs', desc: 'Scan & delete extra duplicate copies', icon: 'copy', accent: 'text-amber-400 bg-amber-500/15', keywords: ['duplicate', 'duplicates', 'same', 'extra', 'copy', 'clean', 'find', 'scan', 'delete duplicate'] },
         { id: 'settings', title: 'Settings & Storage', desc: 'Cloud space, compression, notifications & link', icon: 'settings', accent: 'text-slate-300 bg-slate-500/20', keywords: ['settings', 'setting', 'storage', 'supabase', 'cloud', 'space', 'mb', 'gb', 'compress', 'compression', 'notification', 'alert', 'pin', 'cloud delete', 'offline', 'auto save', 'config', 'options'] },
@@ -9119,7 +9120,7 @@
         { id: 'toggle_theme', title: 'Dark / Light Theme', desc: 'Switch between dark and light mode', icon: 'sun-moon', accent: 'text-amber-400 bg-amber-500/15', keywords: ['theme', 'dark', 'light', 'mode', 'color', 'white', 'night mode', 'day mode'] },
         { id: 'sync_cloud', title: 'Sync Cloud Songs', desc: 'Refresh shared songs from Supabase', icon: 'refresh-cw', accent: 'text-cyan-400 bg-cyan-500/15', keywords: ['sync', 'refresh', 'cloud', 'update', 'reload', 'supabase', 'fetch'] },
         { id: 'select_mode', title: 'Multi-Select Songs', desc: 'Mark multiple songs to delete or save offline', icon: 'check-square', accent: 'text-violet-400 bg-violet-500/15', keywords: ['select', 'mark', 'bulk', 'multiple', 'multi', 'batch', 'save offline', 'delete'] },
-        { id: 'lock_app', title: 'Lock App', desc: 'Lock private lounge & require password', icon: 'lock', accent: 'text-rose-400 bg-rose-500/15', keywords: ['lock', 'logout', 'password', 'exit', 'sign out', 'secure', 'private'] }
+        { id: 'lock_app', title: 'Lock App', desc: 'Lock Lumen Music Player & require password', icon: 'lock', accent: 'text-rose-400 bg-rose-500/15', keywords: ['lock', 'logout', 'password', 'exit', 'sign out', 'secure', 'private'] }
       ];
 
       function findMatchingAppFeatures(rawQuery) {
@@ -10115,7 +10116,7 @@
               </div>
             </div>
 
-            <!-- 1-Tap Wedding & Club DJ Presets -->
+            <!-- 1-Tap Studio & Club DJ Presets -->
             <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
               ${Object.entries(FX_PRESETS).map(([key, preset]) => {
                 const active = state.activeFxPreset === key;
@@ -10213,7 +10214,8 @@
 
         main.querySelectorAll('[data-fx-preset]').forEach(btn => {
           btn.addEventListener('click', () => {
-            const presetKey = btn.dataset.fxPreset;
+            const rawPresetKey = btn.dataset.fxPreset;
+            const presetKey = rawPresetKey === 'weddingBass' ? 'lumenBass' : rawPresetKey;
             const preset = FX_PRESETS[presetKey];
             if (!preset) return;
             state.fx = { ...state.fx, ...preset.values, enabled: true };
@@ -11122,7 +11124,7 @@
                 <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${state.isInstalled ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : (state.deferredPrompt || earlyDeferredPrompt || window.__lumenDeferredPrompt) ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/35' : 'bg-violet-500/15 text-violet-300 border border-violet-500/30'}">${state.isInstalled ? 'Installed' : (state.deferredPrompt || earlyDeferredPrompt || window.__lumenDeferredPrompt) ? '1-Tap Ready' : 'PWA Link'}</span>
               </div>
               <div class="text-xs text-slate-400 leading-relaxed">
-                Share this link so friends open the direct app install prompt instead of the regular web page.
+                Share this link so friends open the dedicated Lumen Music Player Install Page cleanly on any device.
               </div>
               <div class="flex items-center gap-2 p-2 rounded-xl surface-inset">
                 <input id="settingsInstallLinkInput" type="text" readonly value="${escapeHtml(getAppInstallUrl())}" class="w-full bg-transparent text-[11px] font-mono text-slate-300 outline-none select-all px-1" aria-label="Direct app install link" />
@@ -11153,7 +11155,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.10 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.11 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -11444,7 +11446,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.10_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.11_' + Date.now().toString(36));
             }
           });
         }
@@ -11489,7 +11491,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.10';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.11';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -11515,7 +11517,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.10'
+                version: '1.2.11'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -11540,14 +11542,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.10',
+                deviceVersion: '1.2.11',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.10&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.11&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -13323,6 +13325,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.10"></script>
+  <script src="./update-overlay.js?v=1.2.11"></script>
 </body>
 </html>

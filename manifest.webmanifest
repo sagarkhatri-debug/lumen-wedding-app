@@ -2,8 +2,8 @@
   "id": "/",
   "name": "LUMEN MUSIC PLAYER",
   "short_name": "LUMEN MUSIC",
-  "description": "Upload songs from any phone and play them live across mobile, tablet, and laptop with playlists, favorites, and live visualizer.",
-  "start_url": "/",
+  "description": "Lumen Music Player — Stream shared cloud music, enjoy 10-band DJ & Bass FX, Mashup Mix Studio, lossless offline sync, and live visualizers across every device.",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
@@ -37,14 +37,14 @@
       "sizes": "540x960",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "LUMEN MUSIC on Mobile"
+      "label": "LUMEN MUSIC PLAYER on Mobile"
     },
     {
       "src": "./icons/preview-desktop.png",
       "sizes": "1280x720",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "LUMEN MUSIC on Desktop"
+      "label": "LUMEN MUSIC PLAYER on Desktop"
     }
   ]
 }

@@ -1,8 +1,13 @@
 {
-  "version": "1.2.10",
-  "minVersion": "1.2.10",
-  "updatedAt": "2026-12-26T20:10:00+05:00",
+  "version": "1.2.11",
+  "minVersion": "1.2.11",
+  "updatedAt": "2026-12-26T21:05:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.11",
+      "title": "Dedicated Install App Page & Complete Lumen Music Player Rebrand",
+      "note": "Opening the web link now launches a smooth zero-lag Install App page showcasing all premium unique features of Lumen Music Player with a 1-tap Install button, and replaced all old references with Lumen Music Player across frontend, metadata & backend config."
+    },
     {
       "version": "1.2.10",
       "title": "All-Rounder Self-Heal Agent (9 Autonomous Shields)",

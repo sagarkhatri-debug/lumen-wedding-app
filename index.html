@@ -15,12 +15,41 @@
   <link rel="prefetch" href="./player" as="document" />
   <link rel="prefetch" href="./vendor/tailwind.min.js" as="script" />
   <link rel="prefetch" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.10" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.11" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <script>
     (function () {
+      var isStandaloneApp = false;
+      try {
+        isStandaloneApp =
+          (window.matchMedia && (
+            window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: minimal-ui)').matches ||
+            window.matchMedia('(display-mode: window-controls-overlay)').matches
+          )) ||
+          window.navigator.standalone === true ||
+          (document.referrer && document.referrer.indexOf('android-app://') === 0);
+      } catch (e) {}
+      var spHead = null;
+      try { spHead = new URLSearchParams(window.location.search || ''); } catch (e) {}
+      var sourceParam = spHead ? (spHead.get('source') || '') : '';
+      var webParam = spHead ? (spHead.get('web') || '') : '';
+      var reasonParam = spHead ? (spHead.get('reason') || '') : '';
+      var installParam = spHead ? (spHead.get('install') || '') : '';
+      var updateParam = spHead ? (spHead.get('_u') || '') : '';
+      var hrParam = spHead ? (spHead.get('_hr') || '') : '';
+      var hasWebBypass = false;
+      try {
+        if (webParam === '1') sessionStorage.setItem('lumen_web_bypass', '1');
+        hasWebBypass = sessionStorage.getItem('lumen_web_bypass') === '1';
+      } catch (e) {}
+      if (!isStandaloneApp && (installParam === '1' || (sourceParam !== 'pwa' && webParam !== '1' && !hasWebBypass && !reasonParam && !updateParam && !hrParam))) {
+        window.location.replace('./install');
+        return;
+      }
+
       var prefs = null;
       try { prefs = JSON.parse(localStorage.getItem('lumen_music_prefs_v1') || 'null'); } catch (e) {}
       if (prefs && (prefs.theme === 'light' || prefs.theme === 'rose-blush' || prefs.theme === 'sky-frost')) {
@@ -1425,15 +1454,15 @@
           </div>
         </div>
         <div>
-          <div class="brand-name lumen-gradient-text">LUMEN MUSIC</div>
-          <div class="brand-sub">Private Audio Experience</div>
+          <div class="brand-name lumen-gradient-text">LUMEN MUSIC PLAYER</div>
+          <div class="brand-sub">Spatial Studio Audio</div>
         </div>
       </div>
 
       <div class="top-actions">
         <div class="status-pill">
           <span class="status-dot" aria-hidden="true"></span>
-          <span>Shared Lounge Ready</span>
+          <span>Music Studio Ready</span>
         </div>
         <button id="themeToggleBtn" type="button" class="icon-btn" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">
           <svg id="themeIconSun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1465,16 +1494,16 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path>
           </svg>
-          <span>Private Celebration Collection</span>
+          <span>Spatial Studio Collection</span>
         </div>
 
         <h1 class="hero-title">
           Your Music.<br />
-          <span class="lumen-gradient-text">One Private Lounge.</span>
+          <span class="lumen-gradient-text">Lumen Music Player.</span>
         </h1>
 
         <p class="hero-sub">
-          Stream curated celebration tracks, upload songs straight from your phone, save favorites offline, and enjoy a live studio visualizer across every device.
+          Stream studio-clarity tracks, upload songs straight from your phone, save favorites offline, and enjoy a live beat-synced visualizer across every device.
         </p>
 
         <div class="feature-row">
@@ -1538,7 +1567,7 @@
               </svg>
               <span>Admin Vault &bull; ID #1</span>
             </div>
-            <h2 id="gateTitle" class="gate-title">Welcome to Lumen Music</h2>
+            <h2 id="gateTitle" class="gate-title">Welcome to Lumen Music Player</h2>
             <p id="gateDesc" class="gate-desc">New visitors: enter your name once to continue</p>
           </div>
         </div>
@@ -1627,7 +1656,7 @@
           </span>
         </span>
       </button>
-      <span>LUMEN MUSIC &bull; Spatial Studio Audio &bull; Private Guest Lounge</span>
+      <span>LUMEN MUSIC PLAYER &bull; Spatial Studio Audio &bull; Shared Cloud Hub</span>
     </footer>
   </div>
 
@@ -2224,7 +2253,7 @@
             return;
           }
           if (gd.mode === 'existing-visitor' && gateReason !== 'removed') {
-            setStatus('Welcome back' + (gd.name ? ', ' + gd.name : '') + '! Entering lounge...', true);
+            setStatus('Welcome back' + (gd.name ? ', ' + gd.name : '') + '! Entering Lumen Music Player...', true);
             unlockBtn.disabled = true;
             unlockBtnText.textContent = 'Entering...';
             var er = await fetch(API_URL, {
@@ -2587,6 +2616,6 @@
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=1.2.10"></script>
+  <script src="./update-overlay.js?v=1.2.11"></script>
 </body>
 </html>

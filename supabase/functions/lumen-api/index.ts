@@ -381,7 +381,7 @@ const DEFAULT_PRELOAD_SIGNAL = {
   autoPreloadDefault: true,
   triggeredAt: null as string | null,
   triggeredBy: 'System Default',
-  version: '1.2.10',
+  version: '1.2.11',
 };
 let cachedPreloadSignal: { value: typeof DEFAULT_PRELOAD_SIGNAL; at: number } | null = null;
 
@@ -399,7 +399,7 @@ async function getPreloadSignal(admin: any, bypassCache = false) {
         autoPreloadDefault: parsed.autoPreloadDefault !== false,
         triggeredAt: typeof parsed.triggeredAt === 'string' ? parsed.triggeredAt : (data.updated_at || null),
         triggeredBy: cleanText(parsed.triggeredBy, 'Admin', 48),
-        version: cleanText(parsed.version, '1.2.10', 24),
+        version: cleanText(parsed.version, '1.2.11', 24),
       };
       cachedPreloadSignal = { value: val, at: now };
       return val;
@@ -409,12 +409,58 @@ async function getPreloadSignal(admin: any, bypassCache = false) {
   return DEFAULT_PRELOAD_SIGNAL;
 }
 
+const DEFAULT_BRAND_SIGNAL = {
+  appName: 'Lumen Music Player',
+  shortName: 'Lumen Music',
+  tagline: 'Spatial Studio Audio & Shared Cloud Player',
+  installPath: '/install',
+  version: '1.2.11',
+};
+let cachedBrandSignal: { value: typeof DEFAULT_BRAND_SIGNAL; at: number } | null = null;
+
+async function getBrandSignal(admin: any, bypassCache = false) {
+  const now = Date.now();
+  if (!bypassCache && cachedBrandSignal && (now - cachedBrandSignal.at) < 30000) {
+    return cachedBrandSignal.value;
+  }
+  try {
+    const { data } = await admin.from('lumen_runtime_config').select('value').eq('key', 'brand_config').maybeSingle();
+    if (data && data.value) {
+      const parsed = JSON.parse(data.value);
+      const val = {
+        appName: cleanText(parsed.appName, 'Lumen Music Player', 64),
+        shortName: cleanText(parsed.shortName, 'Lumen Music', 32),
+        tagline: cleanText(parsed.tagline, 'Spatial Studio Audio & Shared Cloud Player', 120),
+        installPath: cleanText(parsed.installPath, '/install', 48),
+        version: cleanText(parsed.version, '1.2.11', 24),
+      };
+      cachedBrandSignal = { value: val, at: now };
+      return val;
+    }
+  } catch {}
+  cachedBrandSignal = { value: DEFAULT_BRAND_SIGNAL, at: now };
+  return DEFAULT_BRAND_SIGNAL;
+}
+
+const sanitizeBrandField = (val: unknown, fallback: string, max: number) => {
+  const cleaned = cleanText(val, fallback, max);
+  if (/\bwedding\b/i.test(cleaned)) {
+    return cleaned
+      .replace(/\blumen\s+wedding\s*(music\s*)?(player|library|lounge)?\b/gi, 'Lumen Music Player')
+      .replace(/\bwedding\s+music\b/gi, 'Lumen Music')
+      .replace(/\bwedding\b/gi, 'Lumen Music')
+      .trim()
+      .slice(0, max) || fallback;
+  }
+  return cleaned;
+};
+
 const DEFAULT_CACHE_SIGNAL = {
   cacheClearEpoch: 1,
   autoClearCacheDefault: true,
   clearedAt: null as string | null,
   clearedBy: 'System Default',
-  version: '1.2.10',
+  version: '1.2.11',
 };
 let cachedCacheSignal: { value: typeof DEFAULT_CACHE_SIGNAL; at: number } | null = null;
 
@@ -432,7 +478,7 @@ async function getCacheSignal(admin: any, bypassCache = false) {
         autoClearCacheDefault: parsed.autoClearCacheDefault !== false,
         clearedAt: typeof parsed.clearedAt === 'string' ? parsed.clearedAt : (data.updated_at || null),
         clearedBy: cleanText(parsed.clearedBy, 'System Default', 48),
-        version: cleanText(parsed.version, '1.2.10', 24),
+        version: cleanText(parsed.version, '1.2.11', 24),
       };
       cachedCacheSignal = { value: val, at: now };
       return val;
@@ -452,7 +498,7 @@ const DEFAULT_QUALITY_SIGNAL = {
   autoCompressNormalUploads: false,
   maxUncompressedMb: 14,
   status: 'active',
-  version: '1.2.10',
+  version: '1.2.11',
 };
 let cachedQualitySignal: { value: typeof DEFAULT_QUALITY_SIGNAL; at: number } | null = null;
 
@@ -475,7 +521,7 @@ async function getQualitySignal(admin: any, bypassCache = false) {
         autoCompressNormalUploads: parsed.autoCompressNormalUploads === true,
         maxUncompressedMb: Math.max(9, Number(parsed.maxUncompressedMb) || 14),
         status: parsed.agentActive === false ? 'paused' : cleanText(parsed.status, 'active', 24),
-        version: cleanText(parsed.version, '1.2.8', 24),
+        version: cleanText(parsed.version, '1.2.11', 24),
       };
       cachedQualitySignal = { value: val, at: now };
       return val;
@@ -493,11 +539,11 @@ const DEFAULT_HARD_RELOAD_SIGNAL = {
   totalRecovered: 0,
   lastEventType: 'armed',
   lastDeviceName: 'System Default',
-  lastDeviceVersion: '1.2.9',
+  lastDeviceVersion: '1.2.11',
   lastVerifiedAt: null as string | null,
   lastRecoveredAt: null as string | null,
   watchdogMs: 5500,
-  version: '1.2.9',
+  version: '1.2.11',
 };
 let cachedHardReloadSignal: { value: typeof DEFAULT_HARD_RELOAD_SIGNAL; at: number } | null = null;
 
@@ -518,11 +564,11 @@ async function getHardReloadSignal(admin: any, bypassCache = false) {
         totalRecovered: Math.max(0, Number(parsed.totalRecovered) || 0),
         lastEventType: cleanText(parsed.lastEventType, 'armed', 32),
         lastDeviceName: cleanText(parsed.lastDeviceName, 'System Default', 48),
-        lastDeviceVersion: cleanText(parsed.lastDeviceVersion, '1.2.9', 24),
+        lastDeviceVersion: cleanText(parsed.lastDeviceVersion, '1.2.11', 24),
         lastVerifiedAt: typeof parsed.lastVerifiedAt === 'string' ? parsed.lastVerifiedAt : null,
         lastRecoveredAt: typeof parsed.lastRecoveredAt === 'string' ? parsed.lastRecoveredAt : null,
         watchdogMs: Math.max(3000, Math.min(15000, Number(parsed.watchdogMs) || 5500)),
-        version: cleanText(parsed.version, '1.2.9', 24),
+        version: cleanText(parsed.version, '1.2.11', 24),
       };
       cachedHardReloadSignal = { value: val, at: now };
       return val;
@@ -552,7 +598,7 @@ const DEFAULT_SELF_HEAL_SIGNAL = {
     cloudDb: true,
     hardReload: true,
   },
-  version: '1.2.10',
+  version: '1.2.11',
 };
 let cachedSelfHealSignal: { value: typeof DEFAULT_SELF_HEAL_SIGNAL; at: number } | null = null;
 let lastBackendAuditMs = 0;
@@ -586,7 +632,7 @@ async function getSelfHealSignal(admin: any, bypassCache = false) {
           cloudDb: parsed.subsystems?.cloudDb !== false,
           hardReload: parsed.subsystems?.hardReload !== false,
         },
-        version: cleanText(parsed.version, '1.2.10', 24),
+        version: cleanText(parsed.version, '1.2.11', 24),
       };
       cachedSelfHealSignal = { value: val, at: now };
       return val;
@@ -633,6 +679,7 @@ async function runBackendSelfHealAudit(admin: any, force = false) {
   // 3. Ensure all core runtime config keys exist cleanly (self-seed if missing)
   try {
     const defaults: Array<[string, Record<string, unknown>]> = [
+      ['brand_config', DEFAULT_BRAND_SIGNAL],
       ['cache_config', DEFAULT_CACHE_SIGNAL],
       ['quality_config', DEFAULT_QUALITY_SIGNAL],
       ['hard_reload_config', DEFAULT_HARD_RELOAD_SIGNAL],
@@ -660,7 +707,7 @@ async function runBackendSelfHealAudit(admin: any, force = false) {
     lastEvent: notes.length > 0 ? notes[0] : (force ? 'Deep backend self-heal check clean (0 issues)' : prev.lastEvent),
     lastFixedModule: notes.length > 0 ? 'backend' : prev.lastFixedModule,
     lastAuditAt: nowIso,
-    version: '1.2.10',
+    version: '1.2.11',
   };
   try {
     await admin.from('lumen_runtime_config').upsert({
@@ -693,8 +740,9 @@ Deno.serve(async (req: Request) => {
   if (action === 'check-device-gate') {
     const dk = sanitizeDeviceKey(body.deviceKey);
     const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    const [adminCheck, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal] = await Promise.all([
+    const [adminCheck, brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal] = await Promise.all([
       verifyPermanentAdmin(dbAdmin, dk),
+      getBrandSignal(dbAdmin),
       getPreloadSignal(dbAdmin),
       getCacheSignal(dbAdmin),
       getQualitySignal(dbAdmin),
@@ -702,7 +750,7 @@ Deno.serve(async (req: Request) => {
       runBackendSelfHealAudit(dbAdmin, false),
     ]);
     if (adminCheck.ok) {
-      return jsonResp(200, { ok: true, mode: 'admin-password', isAdminDevice: true, name: adminCheck.name || 'Sagar Khatri', preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
+      return jsonResp(200, { ok: true, mode: 'admin-password', isAdminDevice: true, name: adminCheck.name || 'Sagar Khatri', brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
     }
     if (dk && dk.length >= 8) {
       const { data: ex } = await dbAdmin.from('lumen_visitors').select('id, name, is_admin, admin_locked, admin_failed_attempts').eq('device_key', dk).maybeSingle();
@@ -710,12 +758,12 @@ Deno.serve(async (req: Request) => {
         const exName = String(ex.name || '').trim();
         const isPending = exName.startsWith('__pending_normal_');
         if (!isPending && !ex.is_admin) {
-          return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: exName, adminLocked: Boolean(ex.admin_locked), preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
+          return jsonResp(200, { ok: true, mode: 'existing-visitor', isExisting: true, name: exName, adminLocked: Boolean(ex.admin_locked), brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
         }
-        return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: Boolean(ex.admin_locked), attemptsRemaining: Math.max(0, 3 - Number(ex.admin_failed_attempts || 0)), preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
+        return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: Boolean(ex.admin_locked), attemptsRemaining: Math.max(0, 3 - Number(ex.admin_failed_attempts || 0)), brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
       }
     }
-    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: false, attemptsRemaining: 3, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
+    return jsonResp(200, { ok: true, mode: 'new-visitor', isNew: true, adminLocked: false, attemptsRemaining: 3, brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
   }
 
   if (action === 'auto-enter-existing') {
@@ -937,14 +985,15 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === 'verify') {
-    const [preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal] = await Promise.all([
+    const [brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal] = await Promise.all([
+      getBrandSignal(admin),
       getPreloadSignal(admin),
       getCacheSignal(admin),
       getQualitySignal(admin),
       getHardReloadSignal(admin),
       getSelfHealSignal(admin),
     ]);
-    return jsonResp(200, { ok: true, expiresAt: auth.expiresAt, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
+    return jsonResp(200, { ok: true, expiresAt: auth.expiresAt, brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
   }
 
   if (action === 'preload-status') {
@@ -995,7 +1044,7 @@ Deno.serve(async (req: Request) => {
       lastEvent: eventNote,
       lastFixedModule: fixedModule,
       lastAuditAt: nowIso,
-      version: cleanText(body.version, '1.2.10', 24),
+      version: cleanText(body.version, '1.2.11', 24),
     };
     try {
       await admin.from('lumen_runtime_config').upsert({
@@ -1015,7 +1064,7 @@ Deno.serve(async (req: Request) => {
     const isRec = evType === 'recovered' || evType === 'stuck-watchdog' || evType === 'version-mismatch-recovery';
     const isVer = evType === 'verified' || evType === 'manual-test' || isRec;
     const devName = cleanText(body.deviceName, prev.lastDeviceName || 'User Device', 48);
-    const devVer = cleanText(body.deviceVersion, '1.2.9', 24);
+    const devVer = cleanText(body.deviceVersion, '1.2.11', 24);
     const signal = {
       enabled: prev.enabled !== false,
       working: true,
@@ -1054,7 +1103,7 @@ Deno.serve(async (req: Request) => {
       status: enabled ? 'active' : 'paused',
       lastEventType: enabled ? 'admin-enabled' : 'admin-paused',
       lastDeviceName: adm.name || 'Sagar Khatri',
-      version: cleanText(body.version, '1.2.9', 24),
+      version: cleanText(body.version, '1.2.11', 24),
     };
     const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
       key: 'hard_reload_config',
@@ -1082,7 +1131,7 @@ Deno.serve(async (req: Request) => {
       autoCompressNormalUploads: false,
       maxUncompressedMb: Math.max(9, Number(body.maxUncompressedMb) || prev.maxUncompressedMb || 14),
       status: active ? 'active' : 'paused',
-      version: cleanText(body.version, '1.2.8', 24),
+      version: cleanText(body.version, '1.2.11', 24),
     };
     const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
       key: 'quality_config',
@@ -1104,7 +1153,7 @@ Deno.serve(async (req: Request) => {
       autoClearCacheDefault: body.enabled !== false,
       clearedAt: prev.clearedAt || nowIso,
       clearedBy: adm.name || prev.clearedBy || 'Admin',
-      version: cleanText(body.version, '1.2.8', 24),
+      version: cleanText(body.version, '1.2.11', 24),
     };
     const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
       key: 'cache_config',
@@ -1126,7 +1175,7 @@ Deno.serve(async (req: Request) => {
       autoClearCacheDefault: prev.autoClearCacheDefault !== false,
       clearedAt: nowIso,
       clearedBy: adm.name || 'Sagar Khatri',
-      version: cleanText(body.version, '1.2.8', 24),
+      version: cleanText(body.version, '1.2.11', 24),
     };
     const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
       key: 'cache_config',
@@ -1147,7 +1196,7 @@ Deno.serve(async (req: Request) => {
       autoPreloadDefault: true,
       triggeredAt: nowIso,
       triggeredBy: adm.name || 'Sagar Khatri',
-      version: cleanText(body.version, '1.2.8', 24),
+      version: cleanText(body.version, '1.2.11', 24),
     };
     const { error: upErr } = await admin.from('lumen_runtime_config').upsert({
       key: 'preload_config',
@@ -1160,10 +1209,11 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === 'agent-health') {
-    const [dbRes, storeRes, b2Res, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal] = await Promise.all([
+    const [dbRes, storeRes, b2Res, brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal] = await Promise.all([
       admin.from('lumen_visitors').select('id').limit(1),
       admin.storage.from(BUCKET).list('', { limit: 1 }),
       isBackupS3Configured() ? checkBackupS3Ping() : Promise.resolve({ ok: false, error: 'Not configured' }),
+      getBrandSignal(admin),
       getPreloadSignal(admin),
       getCacheSignal(admin),
       getQualitySignal(admin),
@@ -1176,7 +1226,7 @@ Deno.serve(async (req: Request) => {
     return jsonResp(200, {
       ok: dbOk && storageOk,
       agentOnline: true,
-      version: '51',
+      version: '52',
       checks: {
         dbOk,
         storageOk,
@@ -1187,6 +1237,7 @@ Deno.serve(async (req: Request) => {
         hardReloadOk: Boolean(hardReloadSignal.enabled && hardReloadSignal.working),
         allRounderOk: Boolean(selfHealSignal.allRounderOnline && dbOk && storageOk),
       },
+      brandSignal,
       preloadSignal,
       cacheSignal,
       qualitySignal,
@@ -1225,20 +1276,21 @@ Deno.serve(async (req: Request) => {
 
   if (action === 'check-access') {
     const dk = sanitizeDeviceKey(body.deviceKey);
-    const [ar, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal] = await Promise.all([
+    const [ar, brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal] = await Promise.all([
       verifyPermanentAdmin(admin, dk),
+      getBrandSignal(admin),
       getPreloadSignal(admin),
       getCacheSignal(admin),
       getQualitySignal(admin),
       getHardReloadSignal(admin),
       getSelfHealSignal(admin),
     ]);
-    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri', preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
-    if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
+    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri', brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
+    if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
     const { data: vr } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
     const vrName = vr ? String(vr.name || '').trim() : '';
-    if (!vr || typeof vr.id !== 'number' || vrName.startsWith('__pending_normal_')) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
-    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean((vr.is_admin === true || Number(vr.id) === 1) && vr.admin_locked !== true), name: vrName, nameLocked: true, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
+    if (!vr || typeof vr.id !== 'number' || vrName.startsWith('__pending_normal_')) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
+    return jsonResp(200, { ok: true, allowed: true, isAdmin: Boolean((vr.is_admin === true || Number(vr.id) === 1) && vr.admin_locked !== true), name: vrName, nameLocked: true, brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
   }
 
   if (action === 'save-shifted-father-name') {
@@ -1320,7 +1372,7 @@ Deno.serve(async (req: Request) => {
             const id = typeof meta?.id === 'string' ? meta.id : ''; const ap = typeof meta?.audioPath === 'string' ? meta.audioPath : '';
             const am = ap.match(AUDIO_PATH_RE); const mm = metaName.match(META_PATH_RE);
             if (!ID_RE.test(id) || !am || !mm || am[1] !== id || mm[1] !== id) break;
-            supaTracks.push({ id, title: cleanText(meta.title, 'Untitled Track', 200), artist: cleanText(meta.artist, 'Unknown Artist', 160), album: cleanText(meta.album, 'Shared Library', 160), genre: cleanText(meta.genre, 'Shared Audio', 80), duration: Math.max(0, Math.round(Number(meta.duration) || 0)), size: Math.max(0, Math.round(Number(meta.size) || 0)), mimeType: sanitizeAudioMime(meta.mimeType), addedAt: Number(meta.addedAt) || Date.now(), uploadedBy: cleanText(meta.uploadedBy, '', 48), source: cleanText(meta.source, '', 40), audioPath: ap, metadataPath: metaName, storage: 'supabase' });
+            supaTracks.push({ id, title: cleanText(meta.title, 'Untitled Track', 200), artist: cleanText(meta.artist, 'Unknown Artist', 160), album: sanitizeBrandField(meta.album, 'Shared Library', 160), genre: sanitizeBrandField(meta.genre, 'Shared Audio', 80), duration: Math.max(0, Math.round(Number(meta.duration) || 0)), size: Math.max(0, Math.round(Number(meta.size) || 0)), mimeType: sanitizeAudioMime(meta.mimeType), addedAt: Number(meta.addedAt) || Date.now(), uploadedBy: cleanText(meta.uploadedBy, '', 48), source: cleanText(meta.source, '', 40), audioPath: ap, metadataPath: metaName, storage: 'supabase' });
             break;
           } catch {
             if (attempt === 0) await sleep(160);
@@ -1357,20 +1409,21 @@ Deno.serve(async (req: Request) => {
             const am = ap.match(AUDIO_PATH_RE); const mm = metaName.match(META_PATH_RE);
             if (!ID_RE.test(id) || !am || !mm || am[1] !== id || mm[1] !== id) continue;
             const signedUrl = await presignBackupS3Url('GET', ap, SIGNED_READ_TTL_SEC);
-            enrichedBackup.push({ id, title: cleanText(meta.title, 'Untitled Track', 200), artist: cleanText(meta.artist, 'Unknown Artist', 160), album: cleanText(meta.album, 'Shared Library', 160), genre: cleanText(meta.genre, 'Shared Audio', 80), duration: Math.max(0, Math.round(Number(meta.duration) || 0)), size: Math.max(0, Math.round(Number(meta.size) || 0)), mimeType: sanitizeAudioMime(meta.mimeType), addedAt: Number(meta.addedAt) || Date.now(), uploadedBy: cleanText(meta.uploadedBy, '', 48), source: cleanText(meta.source, '', 40), audioPath: ap, metadataPath: metaName, storage: 'backup', signedUrl, signedUrlExpiresAt: exp });
+            enrichedBackup.push({ id, title: cleanText(meta.title, 'Untitled Track', 200), artist: cleanText(meta.artist, 'Unknown Artist', 160), album: sanitizeBrandField(meta.album, 'Shared Library', 160), genre: sanitizeBrandField(meta.genre, 'Shared Audio', 80), duration: Math.max(0, Math.round(Number(meta.duration) || 0)), size: Math.max(0, Math.round(Number(meta.size) || 0)), mimeType: sanitizeAudioMime(meta.mimeType), addedAt: Number(meta.addedAt) || Date.now(), uploadedBy: cleanText(meta.uploadedBy, '', 48), source: cleanText(meta.source, '', 40), audioPath: ap, metadataPath: metaName, storage: 'backup', signedUrl, signedUrlExpiresAt: exp });
           } catch {}
         }
       });
       await Promise.all(bWorkers);
     }
 
-    const [preloadSignal, cacheSignal, qualitySignal, selfHealSignal] = await Promise.all([
+    const [brandSignal, preloadSignal, cacheSignal, qualitySignal, selfHealSignal] = await Promise.all([
+      getBrandSignal(admin),
       getPreloadSignal(admin),
       getCacheSignal(admin),
       getQualitySignal(admin),
       getSelfHealSignal(admin),
     ]);
-    return jsonResp(200, { ok: true, tracks: [...enrichedSupa, ...enrichedBackup], expiresAt: auth.expiresAt, preloadSignal, cacheSignal, qualitySignal, selfHealSignal }, cors);
+    return jsonResp(200, { ok: true, tracks: [...enrichedSupa, ...enrichedBackup], expiresAt: auth.expiresAt, brandSignal, preloadSignal, cacheSignal, qualitySignal, selfHealSignal }, cors);
   }
 
   if (action === 'sign-read') {
@@ -1437,8 +1490,8 @@ Deno.serve(async (req: Request) => {
       id,
       title: cleanText(body.title, 'Untitled Track', 200),
       artist: cleanText(body.artist, 'Unknown Artist', 160),
-      album: cleanText(body.album, 'Shared Library', 160),
-      genre: cleanText(body.genre, 'Shared Audio', 80),
+      album: sanitizeBrandField(body.album, 'Shared Library', 160),
+      genre: sanitizeBrandField(body.genre, 'Shared Audio', 80),
       duration: durationVal,
       size: sizeVal,
       mimeType: sanitizeAudioMime(body.mimeType),

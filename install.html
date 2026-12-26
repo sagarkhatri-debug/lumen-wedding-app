@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090F" id="themeColorMeta" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="LUMEN MUSIC" />
+  <meta name="description" content="Install App to dive into the premium unique features of Lumen Music Player — 10-Band DJ & Bass FX Studio, Mashup Mix, Lossless Offline Sync, and 60 FPS Spatial Audio." />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <title>Install Lumen Music Player</title>
+  <link rel="prefetch" href="./?web=1" as="document" />
+  <link rel="prefetch" href="./player" as="document" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <script>
+    (function () {
+      try {
+        var prefs = JSON.parse(localStorage.getItem('lumen_music_prefs_v1') || 'null');
+        if (prefs && (prefs.theme === 'light' || prefs.theme === 'rose-blush' || prefs.theme === 'sky-frost')) {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+
+      window.__lumenInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__lumenInstallPrompt = e;
+        if (typeof window.__onLumenPromptReady === 'function') {
+          window.__onLumenPromptReady(e);
+        }
+      });
+
+      // If opened inside the already-installed app icon, enter straight into the app without showing the install sheet
+      try {
+        var isStandalone =
+          (window.matchMedia && (
+            window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: minimal-ui)').matches ||
+            window.matchMedia('(display-mode: window-controls-overlay)').matches
+          )) ||
+          window.navigator.standalone === true ||
+          (document.referrer && document.referrer.indexOf('android-app://') === 0);
+        if (isStandalone) {
+          window.location.replace('./?source=pwa');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg-primary: #09090F;
+      --bg-surface: rgba(17, 19, 31, 0.80);
+      --bg-card: rgba(24, 27, 43, 0.86);
+      --bg-elevated: rgba(32, 36, 56, 0.78);
+      --border-subtle: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(139, 92, 246, 0.44);
+      --text-primary: #F8FAFC;
+      --text-secondary: #B8C5DA;
+      --text-muted: #8292AA;
+      --shadow-card: 0 28px 80px -20px rgba(0, 0, 0, 0.76), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+      --pill-bg: rgba(255, 255, 255, 0.05);
+    }
+
+    html:not(.dark) {
+      --bg-primary: #F2F5FB;
+      --bg-surface: rgba(255, 255, 255, 0.84);
+      --bg-card: rgba(255, 255, 255, 0.94);
+      --bg-elevated: rgba(235, 240, 250, 0.9);
+      --border-subtle: rgba(15, 23, 42, 0.10);
+      --border-strong: rgba(124, 58, 237, 0.35);
+      --text-primary: #0F172A;
+      --text-secondary: #334155;
+      --text-muted: #64748B;
+      --shadow-card: 0 24px 64px -20px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06) inset;
+      --pill-bg: rgba(15, 23, 42, 0.045);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      min-height: 100%;
+      overflow-x: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .bg-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .orb {
+      position: absolute;
+      border-radius: 999px;
+      filter: blur(72px);
+      opacity: 0.34;
+    }
+    .orb-1 {
+      width: min(520px, 90vw);
+      height: min(520px, 90vw);
+      top: -160px;
+      left: -120px;
+      background: radial-gradient(circle, #7C3AED 0%, transparent 70%);
+    }
+    .orb-2 {
+      width: min(460px, 85vw);
+      height: min(460px, 85vw);
+      bottom: -140px;
+      right: -120px;
+      background: radial-gradient(circle, #06B6D4 0%, transparent 70%);
+    }
+    .orb-3 {
+      width: min(360px, 75vw);
+      height: min(360px, 75vw);
+      top: 42%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, #3B82F6 0%, transparent 72%);
+      opacity: 0.18;
+    }
+
+    .lumen-gradient-text {
+      background: linear-gradient(125deg, #A78BFA 0%, #60A5FA 48%, #22D3EE 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    html:not(.dark) .lumen-gradient-text {
+      background: linear-gradient(125deg, #6D28D9 0%, #2563EB 52%, #0891B2 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .shell {
+      position: relative;
+      z-index: 1;
+      max-width: 820px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      padding: max(18px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .app-icon-wrap {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      padding: 2px;
+      background: linear-gradient(135deg, #7C3AED, #3B82F6, #06B6D4);
+      box-shadow: 0 10px 26px -6px rgba(99, 102, 241, 0.55);
+      flex-shrink: 0;
+    }
+    .app-icon-wrap img {
+      width: 100%;
+      height: 100%;
+      border-radius: 12px;
+      display: block;
+      object-fit: cover;
+    }
+    .brand-title {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      line-height: 1.2;
+    }
+    .brand-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1px solid var(--border-subtle);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .status-pill.is-ready {
+      background: rgba(6, 182, 212, 0.14);
+      border-color: rgba(34, 211, 238, 0.36);
+      color: #67E8F9;
+    }
+    .status-pill.is-installed {
+      background: rgba(16, 185, 129, 0.15);
+      border-color: rgba(52, 211, 153, 0.40);
+      color: #6EE7B7;
+    }
+    html:not(.dark) .status-pill.is-ready { color: #0E7490; }
+    html:not(.dark) .status-pill.is-installed { color: #047857; }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22D3EE;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.9);
+      flex-shrink: 0;
+    }
+    .status-pill.is-installed .dot {
+      background: #10B981;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.9);
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--pill-bg);
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+    .icon-btn:hover { transform: translateY(-1px); border-color: var(--border-strong); }
+
+    .main-card {
+      background: var(--bg-surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 28px;
+      box-shadow: var(--shadow-card);
+      padding: 26px 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      animation: cardIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @media (min-width: 640px) {
+      .main-card { padding: 34px 32px 30px; }
+    }
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .hero-head {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 14px;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(139, 92, 246, 0.14);
+      border: 1px solid rgba(139, 92, 246, 0.30);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #C4B5FD;
+    }
+    html:not(.dark) .hero-badge { color: #6D28D9; }
+
+    .hero-icon-showcase {
+      position: relative;
+      width: 84px;
+      height: 84px;
+      border-radius: 24px;
+      padding: 3px;
+      background: linear-gradient(135deg, #8B5CF6, #3B82F6, #06B6D4);
+      box-shadow: 0 20px 44px -10px rgba(99, 102, 241, 0.55);
+    }
+    .hero-icon-showcase img {
+      width: 100%;
+      height: 100%;
+      border-radius: 21px;
+      display: block;
+      object-fit: cover;
+    }
+
+    .hero-title {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      font-size: clamp(1.6rem, 4.4vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+
+    .hero-lead {
+      font-size: clamp(0.95rem, 2.4vw, 1.08rem);
+      font-weight: 600;
+      color: var(--text-primary);
+      max-width: 610px;
+      line-height: 1.48;
+    }
+
+    .hero-desc {
+      font-size: 0.89rem;
+      color: var(--text-secondary);
+      max-width: 620px;
+      line-height: 1.66;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    @media (min-width: 600px) {
+      .features-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    }
+    .feature-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 13px 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .feature-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .f-ico {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: var(--bg-elevated);
+    }
+    .f-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+    .f-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+      line-height: 1.42;
+    }
+
+    .cta-box {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .install-primary-btn {
+      width: 100%;
+      max-width: 400px;
+      min-height: 54px;
+      padding: 14px 26px;
+      border: 0;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #7C3AED 0%, #4F46E5 52%, #06B6D4 100%);
+      color: #FFFFFF;
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+      box-shadow: 0 16px 36px -10px rgba(79, 70, 229, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.16) inset;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease, box-shadow 0.18s ease;
+    }
+    .install-primary-btn:hover {
+      transform: translateY(-1px) scale(1.01);
+      filter: brightness(1.06);
+    }
+    .install-primary-btn:active { transform: scale(0.98); }
+    .install-primary-btn.is-installed {
+      background: linear-gradient(135deg, #059669 0%, #10B981 55%, #06B6D4 100%);
+      box-shadow: 0 16px 34px -10px rgba(16, 185, 129, 0.55);
+    }
+    .install-primary-btn:disabled {
+      opacity: 0.78;
+      cursor: wait;
+    }
+
+    .cta-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: center;
+      line-height: 1.45;
+    }
+
+    .secondary-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 2px;
+    }
+    .ghost-btn {
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+    }
+    .ghost-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .guide-box {
+      display: none;
+      width: 100%;
+      max-width: 520px;
+      border-radius: 18px;
+      padding: 14px 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      text-align: left;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+      gap: 8px;
+      flex-direction: column;
+    }
+    .guide-box.is-open { display: flex; }
+    .guide-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .guide-copy-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 4px;
+    }
+
+    .spinner {
+      width: 17px;
+      height: 17px;
+      border: 2.2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #FFFFFF;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .footer {
+      margin-top: auto;
+      padding: 6px 4px 4px;
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-stage" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="shell">
+    <header class="top-bar">
+      <div class="brand-row">
+        <div class="app-icon-wrap">
+          <img src="./icons/icon-192.png" alt="Lumen Music Player" />
+        </div>
+        <div>
+          <div class="brand-title lumen-gradient-text">LUMEN MUSIC PLAYER</div>
+          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.11</div>
+        </div>
+      </div>
+      <div class="top-right">
+        <div id="installStatusPill" class="status-pill">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="installStatusText">Official App</span>
+        </div>
+        <button id="themeToggleBtn" type="button" class="icon-btn" title="Toggle Theme" aria-label="Toggle Dark/Light Theme">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="themeIconMoon" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-card">
+      <section class="hero-head">
+        <div class="hero-badge">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path>
+          </svg>
+          <span>Premium Unique App Experience</span>
+        </div>
+
+        <div class="hero-icon-showcase">
+          <img src="./icons/icon-192.png" alt="Lumen Music Player Icon" />
+        </div>
+
+        <h1 class="hero-title">
+          Lumen Music <span class="lumen-gradient-text">Player</span>
+        </h1>
+
+        <p class="hero-lead">
+          Install App to dive into the premium unique features of Lumen Music Player.
+        </p>
+
+        <p class="hero-desc">
+          Step into studio-clarity spatial sound powered by a live 10-band DJ &amp; Bass FX studio, nonstop Mashup Mix crossfades, and beat-reactive motion engineered for silky 60 FPS performance on every mobile, tablet, and desktop. Upload audio or convert video songs cleanly, sync your shared cloud library automatically in lossless original quality for offline playback, share tracks straight from VidMate &amp; your favorite apps, and customize luxury themes protected by our 9-shield Self-Heal engine.
+        </p>
+      </section>
+
+      <section class="features-grid" aria-label="Lumen Music Player Unique Features">
+        <div class="feature-card">
+          <div class="f-ico" style="color:#A78BFA">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" x2="4" y1="21" y2="14"></line><line x1="4" x2="4" y1="10" y2="3"></line>
+              <line x1="12" x2="12" y1="21" y2="12"></line><line x1="12" x2="12" y1="8" y2="3"></line>
+              <line x1="20" x2="20" y1="21" y2="16"></line><line x1="20" x2="20" y1="12" y2="3"></line>
+              <line x1="2" x2="6" y1="14" y2="14"></line><line x1="10" x2="14" y1="8" y2="8"></line>
+              <line x1="18" x2="22" y1="16" y2="16"></line>
+            </svg>
+          </div>
+          <div>
+            <div class="f-title">10-Band DJ &amp; Bass FX Studio</div>
+            <div class="f-sub">Deep Sub-Bass, Punchy Dhol Kick, Hall 3D Reverb, Echo &amp; live Speed control.</div>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <div class="f-ico" style="color:#F472B6">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <circle cx="12" cy="12" r="2"></circle>
+            </svg>
+          </div>
+          <div>
+            <div class="f-title">Live Mashup Mix Crossfade</div>
+            <div class="f-sub">Auto-blend up to 15 songs nonstop with seamless transitions &amp; beat visualizer.</div>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <div class="f-ico" style="color:#34D399">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </div>
+          <div>
+            <div class="f-title">Lossless Auto Offline Sync</div>
+            <div class="f-sub">Original audio saved to device with a single unified download bar even in background.</div>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <div class="f-ico" style="color:#38BDF8">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="f-title">Shared Cloud &amp; VidMate Intake</div>
+            <div class="f-sub">Share songs directly from VidMate or upload videos converted into crisp studio audio.</div>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <div class="f-ico" style="color:#FBBF24">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>
+              <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
+              <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
+              <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
+              <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="f-title">Luxury Studio Themes &amp; 60 FPS</div>
+            <div class="f-sub">Switch Obsidian, Royal Gold, Emerald, Rose Blush, Sky Frost &amp; iOS Frosted Glass.</div>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <div class="f-ico" style="color:#22D3EE">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <path d="m9 12 2 2 4-4"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="f-title">9-Shield Self-Heal Reliability</div>
+            <div class="f-sub">Auto-recovers stalls, updates cleanly in 1 tap &amp; keeps playback rock solid.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta-box" aria-label="Install Application">
+        <button id="installAppPrimaryBtn" type="button" class="install-primary-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span id="installPrimaryLabel">Install App</span>
+        </button>
+
+        <div id="installCtaSub" class="cta-sub">
+          Fast &bull; Ad-Free &bull; Instant Offline Music App on Mobile &amp; Desktop
+        </div>
+
+        <div id="installGuideBox" class="guide-box" role="status" aria-live="polite">
+          <div id="installGuideTitle" class="guide-title">Quick 1-Step Install</div>
+          <div id="installGuideBody"></div>
+          <div class="guide-copy-row">
+            <button id="guideCopyUrlBtn" type="button" class="ghost-btn">Copy Link for Chrome / Safari</button>
+          </div>
+        </div>
+
+        <div class="secondary-actions">
+          <a id="openWebAppBtn" href="./?web=1" class="ghost-btn">
+            <span>Continue in Web Browser</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </a>
+          <button id="copyInstallPageBtn" type="button" class="ghost-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+              <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+            </svg>
+            <span>Share App Link</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Designed with &hearts; Developed by <strong>Sagar Khatri</strong> &bull; LUMEN MUSIC PLAYER
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var btn = document.getElementById('installAppPrimaryBtn');
+      var lbl = document.getElementById('installPrimaryLabel');
+      var ctaSub = document.getElementById('installCtaSub');
+      var statusPill = document.getElementById('installStatusPill');
+      var statusText = document.getElementById('installStatusText');
+      var guideBox = document.getElementById('installGuideBox');
+      var guideTitle = document.getElementById('installGuideTitle');
+      var guideBody = document.getElementById('installGuideBody');
+      var guideCopyBtn = document.getElementById('guideCopyUrlBtn');
+      var openWebBtn = document.getElementById('openWebAppBtn');
+      var copyBtn = document.getElementById('copyInstallPageBtn');
+      var themeBtn = document.getElementById('themeToggleBtn');
+
+      var appInstalledNow = false;
+      var promptWaiters = [];
+
+      function syncTheme() {
+        var isDark = document.documentElement.classList.contains('dark');
+        var meta = document.getElementById('themeColorMeta');
+        var sun = document.getElementById('themeIconSun');
+        var moon = document.getElementById('themeIconMoon');
+        if (meta) meta.setAttribute('content', isDark ? '#09090F' : '#F2F5FB');
+        if (sun) sun.style.display = isDark ? 'block' : 'none';
+        if (moon) moon.style.display = isDark ? 'none' : 'block';
+      }
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var nextDark = !document.documentElement.classList.contains('dark');
+          document.documentElement.classList.toggle('dark', nextDark);
+          syncTheme();
+          try {
+            var prefs = JSON.parse(localStorage.getItem('lumen_music_prefs_v1') || '{}');
+            prefs.theme = nextDark ? 'dark' : 'light';
+            localStorage.setItem('lumen_music_prefs_v1', JSON.stringify(prefs));
+          } catch (e) {}
+        });
+      }
+      syncTheme();
+
+      function markPromptReady(ev) {
+        window.__lumenInstallPrompt = ev;
+        if (!appInstalledNow) {
+          if (statusPill) { statusPill.classList.add('is-ready'); statusPill.classList.remove('is-installed'); }
+          if (statusText) statusText.textContent = '1-Tap Install Ready';
+          if (ctaSub) ctaSub.textContent = 'Tap Install App above to install Lumen Music Player in 1 tap.';
+          if (guideBox) guideBox.classList.remove('is-open');
+        }
+        while (promptWaiters.length) {
+          var resolve = promptWaiters.shift();
+          try { resolve(ev); } catch (e) {}
+        }
+      }
+
+      window.__onLumenPromptReady = markPromptReady;
+      if (window.__lumenInstallPrompt) {
+        markPromptReady(window.__lumenInstallPrompt);
+      }
+
+      function markInstalledUI(justInstalled) {
+        appInstalledNow = true;
+        window.__lumenInstallPrompt = null;
+        if (statusPill) {
+          statusPill.classList.remove('is-ready');
+          statusPill.classList.add('is-installed');
+        }
+        if (statusText) statusText.textContent = 'Installed';
+        if (btn) btn.classList.add('is-installed');
+        if (lbl) lbl.textContent = justInstalled ? 'App Installed! Open Lumen Music Player' : 'Open Lumen Music Player';
+        if (ctaSub) ctaSub.textContent = 'Lumen Music Player is installed on this device. Tap above to launch!';
+        if (guideBox) guideBox.classList.remove('is-open');
+      }
+
+      window.addEventListener('appinstalled', function () {
+        markInstalledUI(true);
+      });
+
+      // Quietly register Service Worker so Android/Desktop Chrome arms 1-tap PWA install
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(function () {});
+      }
+
+      // Check if app is already installed cleanly without blocking render
+      if (typeof navigator.getInstalledRelatedApps === 'function') {
+        navigator.getInstalledRelatedApps().then(function (apps) {
+          if (Array.isArray(apps) && apps.length > 0) {
+            markInstalledUI(false);
+          }
+        }).catch(function () {});
+      }
+
+      function waitForDeferredPrompt(ms) {
+        if (window.__lumenInstallPrompt) return Promise.resolve(window.__lumenInstallPrompt);
+        return new Promise(function (resolve) {
+          var timer = setTimeout(function () {
+            var idx = promptWaiters.indexOf(onReady);
+            if (idx !== -1) promptWaiters.splice(idx, 1);
+            resolve(window.__lumenInstallPrompt || null);
+          }, ms || 1600);
+          function onReady(ev) {
+            clearTimeout(timer);
+            resolve(ev);
+          }
+          promptWaiters.push(onReady);
+        });
+      }
+
+      function showInstallGuide() {
+        if (!guideBox || !guideTitle || !guideBody) return;
+        var ua = navigator.userAgent || '';
+        var isIOS = /iPhone|iPad|iPod/i.test(ua);
+        var isInApp = /FBAN|FBAV|Instagram|WhatsApp|Line|Snapchat|Twitter|MicroMessenger|Telegram|WebView/i.test(ua);
+
+        if (isInApp) {
+          guideTitle.textContent = 'Open in Chrome / Safari to Install';
+          guideBody.innerHTML = 'WhatsApp / Instagram in-app browsers block direct app installation. Tap the <strong>&vellip;</strong> menu in the top corner and select <strong>Open in Chrome</strong> (or Safari), then tap <strong>Install App</strong>!';
+        } else if (isIOS) {
+          guideTitle.textContent = 'Install on iPhone / iPad (Safari)';
+          guideBody.innerHTML = 'Tap the <strong>Share</strong> icon (square with upward arrow) at the bottom of Safari, then select <strong>Add to Home Screen &rarr; Add</strong> to install <strong>Lumen Music Player</strong>.';
+        } else {
+          guideTitle.textContent = '1-Click Browser Menu Install';
+          guideBody.innerHTML = 'If Chrome did not pop up automatically (for example if already installed or previously dismissed), tap Chrome&rsquo;s <strong>&vellip; Menu</strong> (or the <strong>Install icon</strong> in the address bar) and choose <strong>Install Lumen Music Player</strong> / <strong>Add to Home screen</strong>.';
+        }
+        guideBox.classList.add('is-open');
+      }
+
+      if (btn) {
+        btn.addEventListener('click', async function () {
+          if (appInstalledNow) {
+            try { sessionStorage.setItem('lumen_web_bypass', '1'); } catch (e) {}
+            window.location.href = './?source=pwa';
+            return;
+          }
+
+          var ev = window.__lumenInstallPrompt;
+          if (!ev) {
+            btn.disabled = true;
+            if (lbl) lbl.textContent = 'Preparing Installer...';
+            ev = await waitForDeferredPrompt(1500);
+            btn.disabled = false;
+            if (lbl) lbl.textContent = 'Install App';
+          }
+
+          if (ev) {
+            try {
+              ev.prompt();
+              var res = await ev.userChoice;
+              if (res && res.outcome === 'accepted') {
+                markInstalledUI(true);
+                return;
+              }
+              if (ctaSub) ctaSub.textContent = 'Install cancelled — tap Install App anytime when ready.';
+            } catch (err) {
+              showInstallGuide();
+            }
+            window.__lumenInstallPrompt = null;
+            return;
+          }
+
+          showInstallGuide();
+        });
+      }
+
+      if (openWebBtn) {
+        openWebBtn.addEventListener('click', function () {
+          try { sessionStorage.setItem('lumen_web_bypass', '1'); } catch (e) {}
+        });
+      }
+
+      async function copyPageLink(btnEl, defaultLabel) {
+        var url = window.location.href.split('#')[0];
+        if (navigator.share && btnEl === copyBtn) {
+          try {
+            await navigator.share({
+              title: 'Lumen Music Player — Install App',
+              text: 'Install App to dive into the premium unique features of Lumen Music Player:',
+              url: url
+            });
+            return;
+          } catch (e) {
+            if (e && e.name === 'AbortError') return;
+          }
+        }
+        var ok = false;
+        if (navigator.clipboard && window.isSecureContext) {
+          try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {}
+        }
+        if (!ok) {
+          try {
+            var ta = document.createElement('textarea');
+            ta.value = url;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch (e) {}
+        }
+        if (btnEl && ok) {
+          var span = btnEl.querySelector('span');
+          if (span) {
+            span.textContent = 'Link Copied!';
+            setTimeout(function () { span.textContent = defaultLabel; }, 1800);
+          } else {
+            btnEl.textContent = 'Link Copied!';
+            setTimeout(function () { btnEl.textContent = defaultLabel; }, 1800);
+          }
+        }
+      }
+
+      if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+          copyPageLink(copyBtn, 'Share App Link');
+        });
+      }
+      if (guideCopyBtn) {
+        guideCopyBtn.addEventListener('click', function () {
+          copyPageLink(guideCopyBtn, 'Copy Link for Chrome / Safari');
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

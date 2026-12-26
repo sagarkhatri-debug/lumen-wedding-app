@@ -1,7 +1,8 @@
-const CACHE_NAME = 'lumen-music-shell-v1.2.10';
+const CACHE_NAME = 'lumen-music-shell-v1.2.11';
 const VENDOR_CACHE_NAME = 'lumen-vendor-v1';
 const SHELL_ASSETS = [
   './',
+  './install',
   './player',
   './update-overlay.js'
 ];
@@ -612,7 +613,7 @@ async function runBgDownloadBatch(rawTracks, trigger = 'auto') {
     const concurrency = 2;
 
     await showAgentDlNotif(
-      `LUMEN MUSIC — Saving Offline (0/${totalPending})`,
+      `Lumen Music Player — Saving Offline (0/${totalPending})`,
       `${makeProgressBar(0)}\n${batch[0].title} • ${totalPending} left • ${(remainingBytes / (1024 * 1024)).toFixed(1)} MB`
     );
 
@@ -694,7 +695,7 @@ async function runBgDownloadBatch(rawTracks, trigger = 'auto') {
         const pct = totalPending > 0 ? Math.round((completedIds.size / totalPending) * 100) : 0;
         const leftMb = (remainingBytes / (1024 * 1024)).toFixed(1);
         await showAgentDlNotif(
-          `LUMEN MUSIC — Offline Sync (${completedIds.size}/${totalPending})`,
+          `Lumen Music Player — Offline Sync (${completedIds.size}/${totalPending})`,
           `${makeProgressBar(pct)}\n${tr.title} • ${remCount} left • ${leftMb} MB${speedText ? ` • ${speedText}` : ''}${etaText ? ` • ${etaText}` : ''}`
         );
         if (remCount > 0) {
@@ -758,7 +759,7 @@ async function runBgDownloadBatch(rawTracks, trigger = 'auto') {
         });
       }
       await showAgentDlNotif(
-        `LUMEN MUSIC — Offline Sync (${saved} saved, ${leftover.length} pending)`,
+        `Lumen Music Player — Offline Sync (${saved} saved, ${leftover.length} pending)`,
         `Continuing automatically in background...`,
         false
       );
@@ -779,7 +780,7 @@ async function runBgDownloadBatch(rawTracks, trigger = 'auto') {
     } else if (quotaHit) {
       await bumpAgentStats('sw-auto', 'Storage full — paused');
       await showAgentDlNotif(
-        'LUMEN MUSIC — Device Storage Full',
+        'Lumen Music Player — Device Storage Full',
         'Free up phone storage space so remaining songs can save offline.',
         true
       );
@@ -797,7 +798,7 @@ async function runBgDownloadBatch(rawTracks, trigger = 'auto') {
       await bumpAgentStats('sw-auto', `Complete (${saved} saved)`);
       if (saved > 0) {
         await showAgentDlNotif(
-          'LUMEN MUSIC — All Songs Saved Offline!',
+          'Lumen Music Player — All Songs Saved Offline!',
           `${makeProgressBar(100)}\n${saved} song${saved === 1 ? '' : 's'} ready without internet.`,
           true
         );
@@ -1042,6 +1043,7 @@ self.addEventListener('fetch', (event) => {
 
   const isFreshRequest = event.request.mode === 'navigate' ||
     p === '/' ||
+    p === '/install' ||
     p === '/player' ||
     p.endsWith('/') ||
     p.endsWith('.html') ||

@@ -10,6 +10,12 @@
 /index.html
   Cache-Control: no-cache, no-store, must-revalidate
 
+/install
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/install.html
+  Cache-Control: no-cache, no-store, must-revalidate
+
 /player
   Cache-Control: no-cache, no-store, must-revalidate
 

@@ -1,8 +1,8 @@
-/* LUMEN MUSIC — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.2.10) */
+/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.2.11) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.2.10';
+  var APP_VERSION = '1.2.11';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -416,7 +416,7 @@
       '  <div class="lumen-upd-badge"><span class="lumen-upd-dot"></span><span>' + (isBigBundle ? (missed.length + ' Updates Combined') : 'Update Required') + '</span></div>',
       '  <h2 class="lumen-upd-title">' + (isBigBundle ? 'Big Update Available!' : 'New Update Available') + '</h2>',
       '  <div class="lumen-upd-ver-pill">v' + escapeText(fromVerStr || APP_VERSION) + ' &rarr; v' + escapeText(pendingRemoteVer) + '</div>',
-      '  <p class="lumen-upd-status">' + (isBigBundle ? ('You missed ' + missed.length + ' updates. We combined them into one fast update — please update the app to continue.') : 'Update the app to continue using LUMEN MUSIC with the latest features.') + '</p>',
+      '  <p class="lumen-upd-status">' + (isBigBundle ? ('You missed ' + missed.length + ' updates. We combined them into one fast update — please update the app to continue.') : 'Update the app to continue using Lumen Music Player with the latest features.') + '</p>',
       '  <div class="lumen-upd-list">' + itemsHtml + '</div>',
       '  <button id="lumenMandatoryUpdateBtn" type="button" class="lumen-upd-btn">Update the App</button>',
       '  <p class="lumen-upd-safe">Required update &bull; Your songs, playlists &amp; login stay 100% safe.</p>',
@@ -471,7 +471,7 @@
       '      </div>',
       '    </div>',
       '  </div>',
-      '  <div class="lumen-upd-badge"><span class="lumen-upd-dot"></span><span>Lumen Music &bull; Updating</span></div>',
+      '  <div class="lumen-upd-badge"><span class="lumen-upd-dot"></span><span>Lumen Music Player &bull; Updating</span></div>',
       '  <h2 class="lumen-upd-title">Updating Your App</h2>',
       '  <p class="lumen-upd-status" id="lumenUpdStatus">Preparing the latest update...</p>',
       '  <div class="lumen-upd-track"><div class="lumen-upd-fill" id="lumenUpdFill"></div></div>',
