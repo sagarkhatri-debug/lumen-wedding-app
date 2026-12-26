@@ -52,7 +52,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.2" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.3" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -883,76 +883,26 @@
       opacity: var(--exp-glow-op, 0.58);
     }
 
-    /* Selective iPhone Spring Kinetic Dance: Pinch-In / Pinch-Out + Micro-Float + Subtle Groove Tilt */
-    #defaultHeader button.rounded-full,
-    #defaultHeader #profileCircleBtn,
-    #homeHeroSection .rounded-full,
+    /* Artwork-Only iPhone Spring Beat Pinch-Out (zero clutter on buttons/topbar/hero) */
     #sidePanelArtClick,
     #expandedArtworkBox {
-      transition: scale 0.24s cubic-bezier(0.32, 0.72, 0, 1), translate 0.24s cubic-bezier(0.32, 0.72, 0, 1), rotate 0.24s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.22s ease;
+      transition: scale 0.24s cubic-bezier(0.32, 0.72, 0, 1), translate 0.24s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.22s ease;
     }
-    body.is-dj-dancing:not(.is-scrolling) :where(
-      #defaultHeader button.rounded-full,
-      #defaultHeader #profileCircleBtn,
-      #homeHeroSection .rounded-full,
-      #sidePanelArtClick,
-      #expandedArtworkBox
-    ) {
+    body.is-dj-dancing:not(.is-scrolling) :where(#sidePanelArtClick, #expandedArtworkBox) {
       transition: box-shadow 0.14s ease;
-      will-change: scale, translate, rotate;
-    }
-    body.is-dj-dancing:not(.is-scrolling) :where(
-      #defaultHeader #topAddSongsBtn,
-      #defaultHeader #themeToggleBtn,
-      #defaultHeader #settingsBtn,
-      #homeHeroSection #homeHeroBadge,
-      #homeHeroSection #heroAddSongsBtn,
-      #homeHeroSection [data-open-share-helper],
-      #homeHeroSection [data-app-version-badge]
-    ) {
-      scale: var(--dj-pinch-out, 1);
-      translate: 0 var(--dj-y-out, 0px);
-    }
-    body.is-dj-dancing:not(.is-scrolling) :where(
-      #defaultHeader #themeToggleBtn,
-      #defaultHeader #settingsBtn
-    ) {
-      rotate: var(--dj-tilt-a, 0deg);
-    }
-    body.is-dj-dancing:not(.is-scrolling) :where(
-      #defaultHeader #syncCloudBtn,
-      #defaultHeader #toggleRightPanelBtn,
-      #homeHeroSection #heroPlayAllBtn,
-      #homeHeroSection #homeHeroBadgesRow > :first-child
-    ) {
-      scale: var(--dj-pinch-in, 1);
-      translate: 0 var(--dj-y-in, 0px);
-    }
-    body.is-dj-dancing:not(.is-scrolling) :where(
-      #defaultHeader #syncCloudBtn,
-      #defaultHeader #toggleRightPanelBtn
-    ) {
-      rotate: var(--dj-tilt-b, 0deg);
-    }
-    body.is-dj-dancing:not(.is-scrolling) #defaultHeader #profileCircleBtn {
-      scale: var(--dj-kick-scale, 1);
-      rotate: var(--dj-tilt-a, 0deg);
-      box-shadow: 0 0 calc(8px + var(--dj-beat-glow, 0) * 14px) var(--glow-purple);
-    }
-    body.is-dj-dancing:not(.is-scrolling) #homeHeroSection #heroAddSongsBtn {
-      box-shadow: 0 10px calc(22px + var(--dj-beat-glow, 0) * 16px) -6px var(--glow-purple);
+      will-change: scale, translate;
     }
     body.is-dj-dancing:not(.is-scrolling) #sidePanelArtClick {
-      scale: var(--dj-kick-scale, 1);
-      translate: 0 var(--dj-y-out, 0px);
+      scale: var(--dj-art-scale, 1);
+      translate: 0 var(--dj-art-y, 0px);
       box-shadow: 0 18px calc(36px + var(--dj-beat-glow, 0) * 24px) -10px var(--glow-purple);
     }
-    body.is-dj-dancing button:active {
-      scale: 0.93 !important;
-      transition: scale 0.12s cubic-bezier(0.22, 1.4, 0.36, 1) !important;
+    button:active {
+      scale: 0.96;
+      transition: scale 0.12s cubic-bezier(0.22, 1.4, 0.36, 1);
     }
     @media (prefers-reduced-motion: reduce) {
-      body.is-dj-dancing * { scale: 1 !important; translate: 0 !important; rotate: 0deg !important; }
+      body.is-dj-dancing * { scale: 1 !important; translate: 0 !important; }
     }
     html.low-ram .artwork-aura,
     html.low-ram .dev-avatar-ring,
@@ -4237,12 +4187,10 @@
 
       let lastVizRenderMs = 0;
       let lastCanvasRenderMs = 0;
-      // Critically-damped iOS Spring states for butter-smooth ProMotion kinetic motion
+      // Critically-damped iOS Spring states for butter-smooth Now Playing artwork pulse
       const djSpring = {
-        out: 1, outV: 0,
-        in: 1, inV: 0,
-        kick: 1, kickV: 0,
-        tilt: 0, tiltV: 0
+        scale: 1, scaleV: 0,
+        y: 0, yV: 0
       };
       function stepSpring(val, vel, target, stiffness, damping, dt) {
         const force = (target - val) * stiffness - vel * damping;
@@ -4261,7 +4209,6 @@
         const sideCanvas = document.getElementById('sideVisualizerCanvas');
         const expandedEl = document.getElementById('expandedPlayer');
         const expArtEqCanvas = document.getElementById('expandedArtEqCanvas');
-        const headerEl = document.getElementById('defaultHeader');
         const sideArtEl = document.getElementById('sidePanelArtClick');
         const isLowRam = document.documentElement.classList.contains('low-ram');
         const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4324,63 +4271,39 @@
             djPrevBass = 0;
           }
 
-          // iOS ProMotion Spring-Physics Dance on Hero pills/buttons, Topbar icons, & Now Playing art
-          const heroEl = document.getElementById('homeHeroSection');
+          // Artwork-only iOS ProMotion Spring-Physics beat pinch-out (Header & Hero stay rock solid)
           if (wantDance) {
-            const grooveWave = Math.sin(djPhase * 2.2);
-            const targetOut = Math.min(1.068, Math.max(0.952, 1 + (grooveWave * (0.018 + bass * 0.022)) + djKickLevel * 0.036));
-            const targetIn = Math.min(1.048, Math.max(0.942, 1 - (grooveWave * (0.018 + mid * 0.022)) - djKickLevel * 0.020));
-            const targetKick = Math.min(1.062, 1 + djKickLevel * 0.042 + bass * 0.020);
-            const targetTilt = Math.sin(djPhase * 1.35) * (1.2 + high * 1.5 + djKickLevel * 1.2);
+            const grooveBreath = Math.sin(djPhase * 1.8) * (0.008 + bass * 0.012);
+            const targetScale = Math.min(1.048, Math.max(0.988, 1 + grooveBreath + djKickLevel * 0.036 + bass * 0.016));
+            const targetY = (1 - targetScale) * 26;
 
-            [djSpring.out, djSpring.outV] = stepSpring(djSpring.out, djSpring.outV, targetOut, 260, 19, dt);
-            [djSpring.in, djSpring.inV] = stepSpring(djSpring.in, djSpring.inV, targetIn, 220, 20, dt);
-            [djSpring.kick, djSpring.kickV] = stepSpring(djSpring.kick, djSpring.kickV, targetKick, 290, 18, dt);
-            [djSpring.tilt, djSpring.tiltV] = stepSpring(djSpring.tilt, djSpring.tiltV, targetTilt, 190, 16, dt);
+            [djSpring.scale, djSpring.scaleV] = stepSpring(djSpring.scale, djSpring.scaleV, targetScale, 280, 19, dt);
+            [djSpring.y, djSpring.yV] = stepSpring(djSpring.y, djSpring.yV, targetY, 260, 20, dt);
 
-            const pOut = djSpring.out.toFixed(4);
-            const pIn = djSpring.in.toFixed(4);
-            const kScale = djSpring.kick.toFixed(4);
-            const yOut = `${((1 - djSpring.out) * 34).toFixed(2)}px`;
-            const yIn = `${((1 - djSpring.in) * 28).toFixed(2)}px`;
-            const tiltA = `${djSpring.tilt.toFixed(2)}deg`;
-            const tiltB = `${(-djSpring.tilt * 0.85).toFixed(2)}deg`;
+            const artScale = djSpring.scale.toFixed(4);
+            const artY = `${djSpring.y.toFixed(2)}px`;
             const glowAmt = Math.min(1, bass * 0.65 + djKickLevel * 0.55).toFixed(3);
 
             if (!document.body.classList.contains('is-dj-dancing')) document.body.classList.add('is-dj-dancing');
-            [headerEl, heroEl, sideArtEl].forEach((el) => {
-              if (!el) return;
-              el.style.setProperty('--dj-pinch-out', pOut);
-              el.style.setProperty('--dj-pinch-in', pIn);
-              el.style.setProperty('--dj-kick-scale', kScale);
-              el.style.setProperty('--dj-y-out', yOut);
-              el.style.setProperty('--dj-y-in', yIn);
-              el.style.setProperty('--dj-tilt-a', tiltA);
-              el.style.setProperty('--dj-tilt-b', tiltB);
-              el.style.setProperty('--dj-beat-glow', glowAmt);
-            });
+            if (sideArtEl) {
+              sideArtEl.style.setProperty('--dj-art-scale', artScale);
+              sideArtEl.style.setProperty('--dj-art-y', artY);
+              sideArtEl.style.setProperty('--dj-beat-glow', glowAmt);
+            }
             if (mainVisible && expandedEl) {
-              expandedEl.style.setProperty('--exp-art-scale', djSpring.kick.toFixed(4));
+              expandedEl.style.setProperty('--exp-art-scale', artScale);
               expandedEl.style.setProperty('--exp-glow-op', (0.48 + bass * 0.28 + djKickLevel * 0.24).toFixed(3));
             }
           } else {
-            djSpring.out = 1; djSpring.outV = 0;
-            djSpring.in = 1; djSpring.inV = 0;
-            djSpring.kick = 1; djSpring.kickV = 0;
-            djSpring.tilt = 0; djSpring.tiltV = 0;
+            djSpring.scale = 1; djSpring.scaleV = 0;
+            djSpring.y = 0; djSpring.yV = 0;
             if (document.body.classList.contains('is-dj-dancing')) {
               document.body.classList.remove('is-dj-dancing');
-              [headerEl, heroEl, sideArtEl].forEach((el) => {
-                if (!el) return;
-                el.style.removeProperty('--dj-pinch-out');
-                el.style.removeProperty('--dj-pinch-in');
-                el.style.removeProperty('--dj-kick-scale');
-                el.style.removeProperty('--dj-y-out');
-                el.style.removeProperty('--dj-y-in');
-                el.style.removeProperty('--dj-tilt-a');
-                el.style.removeProperty('--dj-tilt-b');
-                el.style.removeProperty('--dj-beat-glow');
-              });
+              if (sideArtEl) {
+                sideArtEl.style.removeProperty('--dj-art-scale');
+                sideArtEl.style.removeProperty('--dj-art-y');
+                sideArtEl.style.removeProperty('--dj-beat-glow');
+              }
             }
             if (expandedEl) {
               expandedEl.style.setProperty('--exp-art-scale', '1');
@@ -9588,7 +9511,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.2 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.3 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9818,7 +9741,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.2_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.3_' + Date.now().toString(36));
             }
           });
         }
@@ -11329,6 +11252,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.2"></script>
+  <script src="./update-overlay.js?v=1.2.3"></script>
 </body>
 </html>

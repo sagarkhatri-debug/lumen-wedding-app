@@ -1,8 +1,13 @@
 {
-  "version": "1.2.2",
-  "minVersion": "1.2.2",
-  "updatedAt": "2026-12-26T11:25:00+05:00",
+  "version": "1.2.3",
+  "minVersion": "1.2.3",
+  "updatedAt": "2026-12-26T11:32:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.3",
+      "title": "Now Playing Artwork-Only Spring Pinch-Out",
+      "note": "Removed beat pinch/tilt from Hero pills and Top Header circles so only the Now Playing artwork card pulses with butter-smooth iPhone ProMotion spring physics."
+    },
     {
       "version": "1.2.2",
       "title": "iPhone ProMotion Spring Animations & Kinetic Tilt Dance",
