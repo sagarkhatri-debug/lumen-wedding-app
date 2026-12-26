@@ -50,7 +50,7 @@
   <title>LUMEN MUSIC PLAYER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="preload" href="./update-overlay.js?v=1.0.5" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.1.0" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -839,12 +839,72 @@
     html.low-ram .surface-card,
     html.low-ram .surface-elevated { box-shadow: none !important; }
 
+    /* Full-Screen DJ Stage Light Overlay (GPU-composited, pointer-events: none) */
+    .dj-stage-lights {
+      position: fixed;
+      inset: 0;
+      z-index: 36;
+      pointer-events: none;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      --dj-bass: 0.35;
+      --dj-mid: 0.35;
+      --dj-high: 0.35;
+      --dj-rot: 0deg;
+    }
+    .dj-stage-lights.is-active {
+      opacity: 1;
+    }
+    .dj-beam {
+      position: absolute;
+      inset: -20%;
+      will-change: transform, opacity;
+      mix-blend-mode: screen;
+    }
+    html:not(.dark) .dj-beam {
+      mix-blend-mode: multiply;
+      opacity: 0.36;
+    }
+    .dj-beam-1 {
+      background: conic-gradient(from calc(18deg + var(--dj-rot)) at 12% 8%, rgba(139, 92, 246, 0.42) 0deg, transparent 28deg, rgba(34, 211, 238, 0.28) 54deg, transparent 86deg, transparent 360deg);
+      opacity: calc(0.22 + var(--dj-bass) * 0.58);
+    }
+    .dj-beam-2 {
+      background: conic-gradient(from calc(195deg - var(--dj-rot) * 1.15) at 88% 10%, rgba(236, 72, 153, 0.38) 0deg, transparent 26deg, rgba(99, 102, 241, 0.32) 52deg, transparent 84deg, transparent 360deg);
+      opacity: calc(0.20 + var(--dj-mid) * 0.56);
+    }
+    .dj-beam-3 {
+      background: radial-gradient(circle at 50% 96%, rgba(34, 211, 238, 0.34), rgba(139, 92, 246, 0.14) 36%, transparent 66%);
+      opacity: calc(0.18 + var(--dj-bass) * 0.62);
+      transform: scale(calc(0.95 + var(--dj-bass) * 0.12));
+    }
+    .dj-edge-pulse {
+      position: absolute;
+      inset: 0;
+      box-shadow:
+        inset 0 0 calc(28px + var(--dj-bass) * 58px) rgba(139, 92, 246, 0.34),
+        inset 0 0 calc(16px + var(--dj-high) * 34px) rgba(34, 211, 238, 0.26);
+      opacity: calc(0.32 + var(--dj-bass) * 0.68);
+    }
+    html.low-ram .dj-beam-1,
+    html.low-ram .dj-beam-2 { display: none; }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+      .dj-stage-lights { display: none !important; }
     }
   </style>
 </head>
 <body class="antialiased selection:bg-violet-500/30 selection:text-violet-200">
+
+  <!-- Full-Screen Beat-Reactive DJ Stage Light Overlay -->
+  <div id="djStageLightOverlay" class="dj-stage-lights" aria-hidden="true">
+    <div class="dj-beam dj-beam-1"></div>
+    <div class="dj-beam dj-beam-2"></div>
+    <div class="dj-beam dj-beam-3"></div>
+    <div class="dj-edge-pulse"></div>
+  </div>
 
   <!-- Splash Loading Screen -->
   <div id="splashScreen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#09090F]">
@@ -1040,6 +1100,10 @@
 
           <button id="syncCloudBtn" class="hidden w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-[var(--border-strong)] items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Sync Shared Songs" aria-label="Sync Shared Songs">
             <i data-lucide="refresh-cw" class="w-4 h-4 text-cyan-400"></i>
+          </button>
+
+          <button id="djLightsToggleBtn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-cyan-400 transition-all cursor-pointer shrink-0" title="Toggle Full-Screen DJ Lights" aria-label="Toggle DJ Lights">
+            <i id="djLightsIcon" data-lucide="sparkles" class="w-4 h-4"></i>
           </button>
 
           <button id="themeToggleBtn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">
@@ -3593,6 +3657,7 @@
         volume: 0.85,
         muted: false,
         visualizerEnabled: true,
+        djLightsEnabled: true,
         autoOfflineSave: true,
         autoCompressUploads: true,
         selfHeal: {
@@ -3825,10 +3890,27 @@
           fxNodes = { subBass, punchBass, lowMid, mid, presence, treble, reverbWet, delayWet, delayFeedback, dryGain, masterGain };
           freqData = new Uint8Array(analyser.frequencyBinCount);
           applyFxToAudioGraph();
+          connectMashupDecksToGraph();
           startVisualizerLoop();
         } catch {
           // Safe fallback if browser blocks MediaElementSource
         }
+      }
+
+      const connectedAudioNodes = new WeakMap();
+      function connectMashupDecksToGraph() {
+        if (!audioCtx || !fxNodes || !fxNodes.masterGain) return;
+        [typeof mashupDeckA !== 'undefined' ? mashupDeckA : null, typeof mashupDeckB !== 'undefined' ? mashupDeckB : null].forEach((deckEl) => {
+          if (!deckEl || connectedAudioNodes.has(deckEl)) return;
+          const srcUrl = deckEl.currentSrc || deckEl.src || '';
+          // Only attach MediaElementSource when playing local blob:/data: audio so cross-origin signed URLs never mute or fail CORS
+          if (!srcUrl || (!srcUrl.startsWith('blob:') && !srcUrl.startsWith('data:'))) return;
+          try {
+            const deckSrc = audioCtx.createMediaElementSource(deckEl);
+            deckSrc.connect(fxNodes.masterGain);
+            connectedAudioNodes.set(deckEl, deckSrc);
+          } catch {}
+        });
       }
 
       function isFxModified() {
@@ -3944,9 +4026,12 @@
         grad.addColorStop(1, c3);
         ctx.fillStyle = grad;
 
+        const isMashupLive = Boolean(typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused);
+        const isAnyAudioPlaying = Boolean(state.isPlaying || isMashupLive);
+
         for (let i = 0; i < barCount; i++) {
           let val = 0.14 + 0.12 * Math.abs(Math.sin(i * 0.42 + 0.6));
-          if (state.isPlaying && state.visualizerEnabled && data) {
+          if (isAnyAudioPlaying && state.visualizerEnabled && data) {
             const idx = Math.floor((i / barCount) * (data.length * 0.78));
             val = Math.max(0.10, data[idx] / 255);
           }
@@ -3960,6 +4045,37 @@
         }
       }
 
+      const synthFreqData = new Uint8Array(64);
+      function fillReactiveSpectrum(outArr, phaseSec, isCrossfading) {
+        const beat = Math.pow(Math.max(0, Math.sin(phaseSec * Math.PI * 2.1)), 2);
+        const groove = 0.5 + 0.5 * Math.sin(phaseSec * 4.7);
+        for (let i = 0; i < outArr.length; i++) {
+          const norm = i / outArr.length;
+          const bassBoost = norm < 0.28 ? beat * 0.65 : 0;
+          const midWave = 0.45 * Math.abs(Math.sin(phaseSec * 5.2 + i * 0.48));
+          const hiShimmer = norm > 0.55 ? 0.36 * Math.abs(Math.cos(phaseSec * 9.3 - i * 0.62)) : 0;
+          const mixBoost = isCrossfading ? 0.16 : 0;
+          const level = Math.min(1, Math.max(0.14, (0.28 + bassBoost + midWave * groove + hiShimmer + mixBoost) * (1 - norm * 0.32)));
+          outArr[i] = Math.round(level * 255);
+        }
+      }
+
+      function syncDjLightsBtnUI() {
+        const btn = document.getElementById('djLightsToggleBtn');
+        const ov = document.getElementById('djStageLightOverlay');
+        const isMashupLive = Boolean(typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused);
+        const isPlayingAny = Boolean(state.isPlaying || isMashupLive);
+        if (btn) {
+          btn.classList.toggle('text-cyan-400', Boolean(state.djLightsEnabled));
+          btn.classList.toggle('border-cyan-400/50', Boolean(state.djLightsEnabled && isPlayingAny));
+          btn.classList.toggle('text-slate-500', !state.djLightsEnabled);
+          btn.setAttribute('aria-pressed', String(Boolean(state.djLightsEnabled)));
+        }
+        if (ov && (!state.djLightsEnabled || !isPlayingAny)) {
+          ov.classList.remove('is-active');
+        }
+      }
+
       function startVisualizerLoop() {
         if (vizRafId) {
           cancelAnimationFrame(vizRafId);
@@ -3968,16 +4084,58 @@
         const mainCanvas = document.getElementById('mainVisualizerCanvas');
         const sideCanvas = document.getElementById('sideVisualizerCanvas');
         const expandedEl = document.getElementById('expandedPlayer');
-        const tick = () => {
+        const djOverlay = document.getElementById('djStageLightOverlay');
+        syncDjLightsBtnUI();
+        const tick = (nowMs) => {
+          const tNow = nowMs || performance.now();
           const mainVisible = Boolean(mainCanvas && expandedEl && !expandedEl.classList.contains('hidden'));
           const sideVisible = Boolean(sideCanvas && window.innerWidth >= 1280 && state.rightPanelOpen);
-          const shouldAnimate = Boolean(state.isPlaying && state.visualizerEnabled && !document.hidden && (mainVisible || sideVisible));
+          const isMashupLive = Boolean(typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused);
+          const isAnyAudioPlaying = Boolean(state.isPlaying || isMashupLive);
+          const wantLights = Boolean(isAnyAudioPlaying && state.djLightsEnabled && !document.hidden);
+          const wantCanvas = Boolean(isAnyAudioPlaying && state.visualizerEnabled && !document.hidden && (mainVisible || sideVisible));
+          const shouldAnimate = Boolean(wantCanvas || wantLights);
 
-          if (shouldAnimate && analyser && freqData) {
-            analyser.getByteFrequencyData(freqData);
+          let activeBins = freqData;
+          if (shouldAnimate) {
+            let avgEnergy = 0;
+            if (analyser && freqData) {
+              analyser.getByteFrequencyData(freqData);
+              for (let i = 0; i < 36; i++) avgEnergy += freqData[i];
+              avgEnergy /= 36;
+            }
+            if (!analyser || !freqData || avgEnergy < 2.5) {
+              const activeDeck = isMashupLive
+                ? (mashupState.activeDeck === 'A' ? mashupDeckA : mashupDeckB)
+                : audioEl;
+              const phaseSec = (activeDeck && activeDeck.currentTime) ? (activeDeck.currentTime + (tNow * 0.0002)) : (tNow * 0.001);
+              fillReactiveSpectrum(synthFreqData, phaseSec, Boolean(isMashupLive && mashupState.isCrossfading));
+              activeBins = synthFreqData;
+            }
           }
-          if (mainVisible) drawBarsOnCanvas(mainCanvas, freqData, 42);
-          if (sideVisible) drawBarsOnCanvas(sideCanvas, freqData, 28);
+
+          if (djOverlay) {
+            if (wantLights && activeBins) {
+              let bSum = 0, mSum = 0, hSum = 0;
+              for (let i = 0; i < 8; i++) bSum += activeBins[i] || 0;
+              for (let i = 8; i < 22; i++) mSum += activeBins[i] || 0;
+              for (let i = 22; i < 40; i++) hSum += activeBins[i] || 0;
+              const bass = Math.min(1, (bSum / (8 * 255)) * 1.25);
+              const mid = Math.min(1, (mSum / (14 * 255)) * 1.35);
+              const high = Math.min(1, (hSum / (18 * 255)) * 1.45);
+              const rot = ((tNow * 0.025) % 360).toFixed(1);
+              djOverlay.style.setProperty('--dj-bass', bass.toFixed(3));
+              djOverlay.style.setProperty('--dj-mid', mid.toFixed(3));
+              djOverlay.style.setProperty('--dj-high', high.toFixed(3));
+              djOverlay.style.setProperty('--dj-rot', `${rot}deg`);
+              djOverlay.classList.add('is-active');
+            } else {
+              djOverlay.classList.remove('is-active');
+            }
+          }
+
+          if (mainVisible) drawBarsOnCanvas(mainCanvas, activeBins, 42);
+          if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, 28);
 
           if (shouldAnimate) {
             vizRafId = requestAnimationFrame(tick);
@@ -3985,7 +4143,7 @@
             vizRafId = null;
           }
         };
-        tick();
+        tick(performance.now());
       }
 
       // =========================================================================
@@ -4001,6 +4159,7 @@
           shuffle: state.shuffle,
           repeatMode: state.repeatMode,
           visualizerEnabled: state.visualizerEnabled,
+          djLightsEnabled: state.djLightsEnabled,
           autoOfflineSave: state.autoOfflineSave,
           autoOfflineDefaultV2: true,
           autoCompressUploads: state.autoCompressUploads,
@@ -4078,6 +4237,7 @@
           if (typeof prefs.shuffle === 'boolean') state.shuffle = prefs.shuffle;
           if (prefs.repeatMode) state.repeatMode = prefs.repeatMode;
           if (typeof prefs.visualizerEnabled === 'boolean') state.visualizerEnabled = prefs.visualizerEnabled;
+          if (typeof prefs.djLightsEnabled === 'boolean') state.djLightsEnabled = prefs.djLightsEnabled;
           if (prefs.autoOfflineDefaultV2 === true && typeof prefs.autoOfflineSave === 'boolean') {
             state.autoOfflineSave = prefs.autoOfflineSave;
           } else {
@@ -7729,6 +7889,7 @@
         if (mashupDeckA) { mashupDeckA.pause(); mashupDeckA.removeAttribute('src'); mashupDeckA.load(); }
         if (mashupDeckB) { mashupDeckB.pause(); mashupDeckB.removeAttribute('src'); mashupDeckB.load(); }
         updateSidebarMashupBadge();
+        startVisualizerLoop();
         if (!silent) {
           if (state.currentView === 'mashup') {
             const main = document.getElementById('mainContent');
@@ -7880,6 +8041,8 @@
         inDeck.src = src;
         inDeck.volume = 0;
         inDeck.muted = state.muted;
+        initWebAudioVisualizer();
+        startVisualizerLoop();
         try {
           await inDeck.play();
         } catch {
@@ -7949,11 +8112,13 @@
         mashupDeckA.src = src;
         mashupDeckA.volume = state.muted ? 0 : Math.max(0.05, Math.min(1, state.volume));
         mashupDeckA.muted = state.muted;
+        initWebAudioVisualizer();
         try {
           await mashupDeckA.play();
         } catch {
           showToast('Tap Play again to start audio.', 'warning');
           mashupState.active = false;
+          startVisualizerLoop();
           return;
         }
         await seekDeckSmart(mashupDeckA, firstTrack);
@@ -7961,6 +8126,7 @@
         updateMashupLiveCard();
         startMashupProgressTicker();
         scheduleNextMashupSwitch();
+        startVisualizerLoop();
         if (state.currentView === 'mashup') {
           const main = document.getElementById('mainContent');
           if (main) { renderMashupView(main); if (window.lucide) lucide.createIcons({ nodes: [main] }); }
@@ -7984,6 +8150,7 @@
           scheduleNextMashupSwitch();
         }
         updateMashupLiveCard();
+        startVisualizerLoop();
         const main = document.getElementById('mainContent');
         if (main && state.currentView === 'mashup') {
           renderMashupView(main);
@@ -9236,7 +9403,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.5 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.1.0 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -9465,7 +9632,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.5_' + Date.now().toString(36));
+              location.replace('./player?_u=1.1.0_' + Date.now().toString(36));
             }
           });
         }
@@ -9995,6 +10162,12 @@
         document.getElementById('miniQueueBtn').addEventListener('click', openQueueModal);
 
         // Top Bar & Sidebar Controls
+        document.getElementById('djLightsToggleBtn')?.addEventListener('click', () => {
+          state.djLightsEnabled = !state.djLightsEnabled;
+          savePreferences();
+          startVisualizerLoop();
+          showToast(state.djLightsEnabled ? 'Full-Screen DJ Lights ON!' : 'Full-Screen DJ Lights OFF', state.djLightsEnabled ? 'success' : 'info', 1800);
+        });
         document.getElementById('themeToggleBtn').addEventListener('click', (e) => {
           e.stopPropagation();
           toggleThemePicker(e.currentTarget);
@@ -10940,6 +11113,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.5"></script>
+  <script src="./update-overlay.js?v=1.1.0"></script>
 </body>
 </html>

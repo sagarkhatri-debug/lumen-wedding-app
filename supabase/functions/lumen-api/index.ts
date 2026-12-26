@@ -1,3 +1,4 @@
+﻿// deno-lint-ignore-file
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const BUCKET = (Deno.env.get('BUCKET_NAME') || 'lumen-songs').trim();
