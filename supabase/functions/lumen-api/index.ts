@@ -924,14 +924,6 @@ Deno.serve(async (req: Request) => {
       if (words.length < 2 || await isExactAdminFullName(dbAdmin, rawName)) {
         return jsonResp(400, { ok: false, needsFatherName: true, error: 'Please enter both your name and your Father\'s name (e.g. Sagar Mahesh) to continue as a normal user.' }, cors);
       }
-      if (await isNameTakenByAnotherDevice(dbAdmin, rawName, deviceKey)) {
-        return jsonResp(409, {
-          ok: false,
-          duplicateName: true,
-          existingName: rawName,
-          error: `Aap ke jesa naam "${rawName}" already registered hai! Apne naam ke sath apne papa ka naam lagayein — jaise "${rawName} Mahesh" ya "${rawName} Kumar".`
-        }, cors);
-      }
       const regN = await recordVisitorLocked(dbAdmin, deviceKey, rawName, true);
       if (!regN.ok && regN.mismatch) return jsonResp(403, { ok: false, nameMismatch: true, error: 'Apne real name se login kro jo first time login krte waqt dala tha.' }, cors);
       const s = await issueSessionToken(remember);
@@ -954,14 +946,6 @@ Deno.serve(async (req: Request) => {
       }, cors);
     }
 
-    if (await isNameTakenByAnotherDevice(dbAdmin, rawName, deviceKey)) {
-      return jsonResp(409, {
-        ok: false,
-        duplicateName: true,
-        existingName: rawName,
-        error: `Aap ke jesa naam "${rawName}" already registered hai! Apne naam ke sath apne papa ka naam lagayein — jaise "${rawName} Mahesh" ya "${rawName} Kumar" — phir Continue dabaein.`
-      }, cors);
-    }
     const reg = await recordVisitorLocked(dbAdmin, deviceKey, rawName, false);
     if (!reg.ok && reg.mismatch) return jsonResp(403, { ok: false, nameMismatch: true, error: 'Apne real name se login kro jo first time login krte waqt dala tha.' }, cors);
     const s = await issueSessionToken(remember); return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: reg.lockedName || rawName, nameLocked: true, isAdmin: false }, cors);
@@ -1305,9 +1289,6 @@ Deno.serve(async (req: Request) => {
     if (await isExactAdminFullName(admin, fullName)) {
       return jsonResp(400, { ok: false, error: 'Please include your own Father\'s name.' }, cors);
     }
-    if (await isNameTakenByAnotherDevice(admin, fullName, dk)) {
-      return jsonResp(409, { ok: false, duplicateName: true, error: `Name "${fullName}" already exists. Add a middle/last name.` }, cors);
-    }
     const { data: vr } = await admin.from('lumen_visitors').select('id, is_admin').eq('device_key', dk).maybeSingle();
     if (!vr || vr.is_admin === true || Number(vr.id) === 1) {
       return jsonResp(403, { ok: false, error: 'Cannot update this account.' }, cors);
@@ -1319,15 +1300,6 @@ Deno.serve(async (req: Request) => {
   if (action === 'register-visitor') {
     const dk = sanitizeDeviceKey(body.deviceKey); const ac = await verifyPermanentAdmin(admin, dk);
     if (!ac.ok && isAdminReservedName(body.name)) return jsonResp(403, { ok: false, adminReserved: true, error: 'This name is reserved for the Admin.' }, cors);
-    if (!ac.ok && await isNameTakenByAnotherDevice(admin, body.name, dk)) {
-      const nClean = cleanText(body.name, '', 48);
-      return jsonResp(409, {
-        ok: false,
-        duplicateName: true,
-        existingName: nClean,
-        error: `Aap ke jesa naam "${nClean}" already registered hai! Apne naam ke sath apne papa ka naam lagayein — jaise "${nClean} Mahesh" ya "${nClean} Kumar".`
-      }, cors);
-    }
     const reg = await recordVisitorLocked(admin, dk, body.name);
     if (!reg.ok && reg.mismatch) return jsonResp(403, { ok: false, nameMismatch: true, lockedName: reg.lockedName, error: 'Name is permanently locked to this device.' }, cors);
     return jsonResp(200, { ok: true, lockedName: reg.lockedName, nameLocked: !reg.isAdmin }, cors);
