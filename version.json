@@ -1,8 +1,13 @@
 {
-  "version": "1.2.12",
-  "minVersion": "1.2.12",
-  "updatedAt": "2026-12-26T21:38:00+05:00",
+  "version": "1.2.13",
+  "minVersion": "1.2.13",
+  "updatedAt": "2026-12-27T10:45:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.13",
+      "title": "12-Shield Extraordinary Self-Heal & SQL/XSS Security Hardening",
+      "note": "Upgraded Auto-Heal Agent to 12 autonomous shields (added PWA Launch, Duplicate-Safe Auth & Names, and SQL/XSS Security Shield), hardened HTTP Content-Security-Policy & HSTS headers, and added server-side SQL/XSS payload blocking with live Admin monitoring."
+    },
     {
       "version": "1.2.12",
       "title": "Instant Post-Install Launch Fix",

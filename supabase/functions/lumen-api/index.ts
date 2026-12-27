@@ -314,7 +314,9 @@ function recordFailedAttempt(ip: string) {
 }
 const clearFailedAttempts = (ip: string) => { failedByIp.delete(ip); };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const cleanText = (v: unknown, fb: string, max: number) => ((typeof v === 'string' ? v.replace(/[\u0000-\u001F\u007F]/g, '').trim() : '') || fb).slice(0, max);
+const cleanText = (v: unknown, fb: string, max: number) => ((typeof v === 'string' ? v.replace(/[\u0000-\u001F\u007F]/g, '').replace(/[<>]/g, '').trim() : '') || fb).slice(0, max);
+const SQL_XSS_ATTACK_RE = /(?:<\s*\/?\s*script\b|javascript\s*:|on(?:error|load|click|mouseover|focus)\s*=|;\s*(?:drop|delete|truncate|alter|insert|update|grant|revoke)\s+(?:table|from|into|database|schema|role|all)\b|\bunion\s+(?:all\s+)?select\b|\bor\s+['"]?1['"]?\s*=\s*['"]?1\b|--\s*$)/i;
+const hasSqlOrXssPayload = (v: unknown) => typeof v === 'string' && SQL_XSS_ATTACK_RE.test(v);
 const normalizeNameKey = (v: unknown) => cleanText(v, '', 48).toLowerCase().replace(/\s+/g, ' ').trim();
 const sanitizeAudioMime = (v: unknown) => { const s = typeof v === 'string' ? v.trim().toLowerCase() : ''; return (s.startsWith('audio/') && s.length <= 64) ? s : 'audio/mpeg'; };
 const sanitizeDeviceKey = (v: unknown) => typeof v === 'string' ? v.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) : '';
@@ -582,12 +584,13 @@ async function getHardReloadSignal(admin: any, bypassCache = false) {
 }
 
 const DEFAULT_SELF_HEAL_SIGNAL = {
-  agentName: 'Lumen All-Rounder Self-Heal',
+  agentName: 'Lumen Extraordinary Self-Heal',
   allRounderOnline: true,
   autoHealEnabled: true,
   backendFixes: 0,
   clientFixes: 0,
-  lastEvent: 'All-Rounder monitoring active across 9 subsystems',
+  securityBlocks: 0,
+  lastEvent: '12-Shield Extraordinary Self-Heal armed',
   lastFixedModule: 'all',
   lastAuditAt: null as string | null,
   subsystems: {
@@ -600,11 +603,36 @@ const DEFAULT_SELF_HEAL_SIGNAL = {
     cache: true,
     cloudDb: true,
     hardReload: true,
+    pwaLaunch: true,
+    authNames: true,
+    securityShield: true,
   },
-  version: '1.2.11',
+  version: '1.2.13',
 };
 let cachedSelfHealSignal: { value: typeof DEFAULT_SELF_HEAL_SIGNAL; at: number } | null = null;
 let lastBackendAuditMs = 0;
+
+async function recordSecurityBlock(admin: any, moduleName: string, reason: string) {
+  try {
+    const prev = await getSelfHealSignal(admin, true);
+    const nowIso = new Date().toISOString();
+    const nextSignal = {
+      ...prev,
+      allRounderOnline: true,
+      securityBlocks: (prev.securityBlocks || 0) + 1,
+      lastEvent: `Blocked ${moduleName}: ${reason}`.slice(0, 140),
+      lastFixedModule: 'securityShield',
+      lastAuditAt: nowIso,
+      version: '1.2.13',
+    };
+    await admin.from('lumen_runtime_config').upsert({
+      key: 'self_heal_config',
+      value: JSON.stringify(nextSignal),
+      updated_at: nowIso,
+    }, { onConflict: 'key' });
+    cachedSelfHealSignal = { value: nextSignal, at: Date.now() };
+  } catch {}
+}
 
 async function getSelfHealSignal(admin: any, bypassCache = false) {
   const now = Date.now();
@@ -616,12 +644,13 @@ async function getSelfHealSignal(admin: any, bypassCache = false) {
     if (data && data.value) {
       const parsed = JSON.parse(data.value);
       const val = {
-        agentName: cleanText(parsed.agentName, 'Lumen All-Rounder Self-Heal', 64),
+        agentName: cleanText(parsed.agentName, 'Lumen Extraordinary Self-Heal', 64),
         allRounderOnline: parsed.allRounderOnline !== false,
         autoHealEnabled: parsed.autoHealEnabled !== false,
         backendFixes: Math.max(0, Number(parsed.backendFixes) || 0),
         clientFixes: Math.max(0, Number(parsed.clientFixes) || 0),
-        lastEvent: cleanText(parsed.lastEvent, 'All-Rounder monitoring active across 9 subsystems', 140),
+        securityBlocks: Math.max(0, Number(parsed.securityBlocks) || 0),
+        lastEvent: cleanText(parsed.lastEvent, '12-Shield Extraordinary Self-Heal armed', 140),
         lastFixedModule: cleanText(parsed.lastFixedModule, 'all', 40),
         lastAuditAt: typeof parsed.lastAuditAt === 'string' ? parsed.lastAuditAt : (data.updated_at || null),
         subsystems: {
@@ -634,8 +663,11 @@ async function getSelfHealSignal(admin: any, bypassCache = false) {
           cache: parsed.subsystems?.cache !== false,
           cloudDb: parsed.subsystems?.cloudDb !== false,
           hardReload: parsed.subsystems?.hardReload !== false,
+          pwaLaunch: parsed.subsystems?.pwaLaunch !== false,
+          authNames: parsed.subsystems?.authNames !== false,
+          securityShield: parsed.subsystems?.securityShield !== false,
         },
-        version: cleanText(parsed.version, '1.2.11', 24),
+        version: cleanText(parsed.version, '1.2.13', 24),
       };
       cachedSelfHealSignal = { value: val, at: now };
       return val;
@@ -710,7 +742,7 @@ async function runBackendSelfHealAudit(admin: any, force = false) {
     lastEvent: notes.length > 0 ? notes[0] : (force ? 'Deep backend self-heal check clean (0 issues)' : prev.lastEvent),
     lastFixedModule: notes.length > 0 ? 'backend' : prev.lastFixedModule,
     lastAuditAt: nowIso,
-    version: '1.2.11',
+    version: '1.2.13',
   };
   try {
     await admin.from('lumen_runtime_config').upsert({
@@ -890,6 +922,11 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === 'unlock-by-name') {
+    if (hasSqlOrXssPayload(body.name)) {
+      const secAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+      await recordSecurityBlock(secAdmin, 'unlock-by-name', 'SQL/XSS payload rejected');
+      return jsonResp(400, { ok: false, securityBlocked: true, error: 'Invalid characters detected. Please enter a plain normal name.' }, cors);
+    }
     const rawName = cleanText(body.name, '', 48); const remember = body.remember === true; const deviceKey = sanitizeDeviceKey(body.deviceKey);
     const confirmNormal = body.confirmNormal === true;
     const dbAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -1213,7 +1250,7 @@ Deno.serve(async (req: Request) => {
     return jsonResp(200, {
       ok: dbOk && storageOk,
       agentOnline: true,
-      version: '52',
+      version: '55',
       checks: {
         dbOk,
         storageOk,
@@ -1281,6 +1318,10 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === 'save-shifted-father-name') {
+    if (hasSqlOrXssPayload(body.name)) {
+      await recordSecurityBlock(admin, 'save-shifted-father-name', 'SQL/XSS payload rejected');
+      return jsonResp(400, { ok: false, securityBlocked: true, error: 'Invalid characters detected. Please enter a plain normal name.' }, cors);
+    }
     const dk = sanitizeDeviceKey(body.deviceKey);
     const fullName = cleanText(body.name, '', 48);
     if (!dk || dk.length < 8 || !fullName || fullName.split(/\s+/).filter(Boolean).length < 2) {
@@ -1298,6 +1339,10 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === 'register-visitor') {
+    if (hasSqlOrXssPayload(body.name)) {
+      await recordSecurityBlock(admin, 'register-visitor', 'SQL/XSS payload rejected');
+      return jsonResp(400, { ok: false, securityBlocked: true, error: 'Invalid characters detected. Please enter a plain normal name.' }, cors);
+    }
     const dk = sanitizeDeviceKey(body.deviceKey); const ac = await verifyPermanentAdmin(admin, dk);
     if (!ac.ok && isAdminReservedName(body.name)) return jsonResp(403, { ok: false, adminReserved: true, error: 'This name is reserved for the Admin.' }, cors);
     const reg = await recordVisitorLocked(admin, dk, body.name);
@@ -1448,6 +1493,9 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === 'upload-commit') {
+    if (hasSqlOrXssPayload(body.title) || hasSqlOrXssPayload(body.artist) || hasSqlOrXssPayload(body.album) || hasSqlOrXssPayload(body.genre) || hasSqlOrXssPayload(body.uploadedBy)) {
+      await recordSecurityBlock(admin, 'upload-commit', 'SQL/XSS metadata sanitized');
+    }
     const id = typeof body.id === 'string' ? body.id.trim() : '';
     const ap = typeof body.audioPath === 'string' ? body.audioPath.trim() : '';
     const m = ap.match(AUDIO_PATH_RE);
