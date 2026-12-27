@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v1.2.13';
+const CACHE_NAME = 'lumen-music-shell-v1.2.14';
 const VENDOR_CACHE_NAME = 'lumen-vendor-v1';
 const SHELL_ASSETS = [
   './',
@@ -1051,15 +1051,11 @@ self.addEventListener('fetch', (event) => {
 
   if (isFreshRequest) {
     event.respondWith((async () => {
-      // Serve cached shell instantly (<20ms) while no update is pending; version.json stays live & ?_u= bypasses SW
+      // Network-first (3.5s timeout) so devices NEVER get stuck on an old cached /install, /, or /player page!
+      // Falls back seamlessly to cached shell when offline or on very slow mobile connections.
       const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(reqUrl.pathname, { ignoreSearch: true })
-        || await cache.match(event.request, { ignoreSearch: true });
-      if (cached) {
-        return await stripRedirect(cached);
-      }
       const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ac ? setTimeout(() => ac.abort(), 7000) : null;
+      const timer = ac ? setTimeout(() => ac.abort(), 3500) : null;
       try {
         const netResp = await fetch(event.request.url, {
           cache: 'no-store',
@@ -1073,8 +1069,12 @@ self.addEventListener('fetch', (event) => {
         }
         return await stripRedirect(netResp);
       } catch {
-        const fb = await caches.match('./player', { ignoreSearch: true }) || await caches.match('./', { ignoreSearch: true });
-        if (fb) return await stripRedirect(fb);
+        const cached = await cache.match(reqUrl.pathname, { ignoreSearch: true })
+          || await cache.match(event.request, { ignoreSearch: true })
+          || await caches.match(reqUrl.pathname, { ignoreSearch: true })
+          || await caches.match('./player', { ignoreSearch: true })
+          || await caches.match('./', { ignoreSearch: true });
+        if (cached) return await stripRedirect(cached);
         return new Response('Offline — please check internet and refresh.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }

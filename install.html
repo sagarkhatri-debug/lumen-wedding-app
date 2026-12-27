@@ -38,10 +38,22 @@
         }
       });
 
-      // If opened inside the already-installed app icon OR already installed/logged-in on this device, launch straight into the app
+      // If opened inside the already-installed app icon OR already installed/logged-in on this device, launch straight into the app (with anti-loop guard)
       try {
         var spIns = new URLSearchParams(window.location.search || '');
         var forcePreview = spIns.get('preview') === '1';
+        var hopsKey = 'lumen_nav_hops_v1';
+        var hopsTsKey = 'lumen_nav_hops_ts_v1';
+        var nowMs = Date.now();
+        var prevTs = Number(sessionStorage.getItem(hopsTsKey) || 0);
+        var prevHops = (nowMs - prevTs < 6000) ? Number(sessionStorage.getItem(hopsKey) || 0) : 0;
+        var loopBlocked = prevHops >= 3;
+        function bumpHop() {
+          try {
+            sessionStorage.setItem(hopsTsKey, String(Date.now()));
+            sessionStorage.setItem(hopsKey, String(prevHops + 1));
+          } catch (e) {}
+        }
         var isStandalone =
           (window.matchMedia && (
             window.matchMedia('(display-mode: standalone)').matches ||
@@ -59,13 +71,18 @@
           expIns = Number(sessionStorage.getItem('lumen_lounge_exp') || localStorage.getItem('lumen_lounge_exp') || 0);
         } catch (e) {}
         var hasValidSess = Boolean(tokIns && tokIns.indexOf('.') !== -1 && expIns > Date.now());
-        if (isStandalone) {
-          try { localStorage.setItem('lumen_app_installed_v1', '1'); } catch (e) {}
-          window.location.replace(hasValidSess ? './player' : './?source=pwa');
-        } else if (!forcePreview && hasValidSess) {
-          window.location.replace('./player');
-        } else if (!forcePreview && hasInstalledFlag) {
-          window.location.replace('./?source=pwa');
+        if (!loopBlocked) {
+          if (isStandalone) {
+            try { localStorage.setItem('lumen_app_installed_v1', '1'); } catch (e) {}
+            bumpHop();
+            window.location.replace(hasValidSess ? './player' : './?source=pwa');
+          } else if (!forcePreview && hasValidSess) {
+            bumpHop();
+            window.location.replace('./player');
+          } else if (!forcePreview && hasInstalledFlag) {
+            bumpHop();
+            window.location.replace('./?source=pwa');
+          }
         }
       } catch (e) {}
     })();
@@ -545,7 +562,7 @@
         </div>
         <div>
           <div class="brand-title lumen-gradient-text">LUMEN MUSIC PLAYER</div>
-          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.13</div>
+          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.14</div>
         </div>
       </div>
       <div class="top-right">
@@ -587,7 +604,7 @@
         </p>
 
         <p class="hero-desc">
-          Step into studio-clarity spatial sound powered by a live 10-band DJ &amp; Bass FX studio, nonstop Mashup Mix crossfades, and beat-reactive motion engineered for silky 60 FPS performance on every mobile, tablet, and desktop. Upload audio or convert video songs cleanly, sync your shared cloud library automatically in lossless original quality for offline playback, share tracks straight from VidMate &amp; your favorite apps, and customize luxury themes protected by our 9-shield Self-Heal engine.
+          Step into studio-clarity spatial sound powered by a live 10-band DJ &amp; Bass FX studio, nonstop Mashup Mix crossfades, and beat-reactive motion engineered for silky 60 FPS performance on every mobile, tablet, and desktop. Upload audio or convert video songs cleanly, sync your shared cloud library automatically in lossless original quality for offline playback, share tracks straight from VidMate &amp; your favorite apps, and customize luxury themes protected by our 12-shield Extraordinary Self-Heal engine.
         </p>
       </section>
 
@@ -671,8 +688,8 @@
             </svg>
           </div>
           <div>
-            <div class="f-title">9-Shield Self-Heal Reliability</div>
-            <div class="f-sub">Auto-recovers stalls, updates cleanly in 1 tap &amp; keeps playback rock solid.</div>
+            <div class="f-title">12-Shield Self-Heal Reliability</div>
+            <div class="f-sub">Auto-recovers stalls, updates cleanly in 1 tap &amp; blocks SQL/XSS threats automatically.</div>
           </div>
         </div>
       </section>
@@ -786,19 +803,65 @@
         markPromptReady(window.__lumenInstallPrompt);
       }
 
-      function launchInstalledApp() {
-        try {
-          localStorage.setItem('lumen_app_installed_v1', '1');
-          sessionStorage.setItem('lumen_web_bypass', '1');
-        } catch (e) {}
-        var goUrl = './?source=pwa';
+      var launchRetryTimer = null;
+      var launchFallbackTimer = null;
+
+      function getLaunchUrl() {
+        var goUrl = './?source=pwa&web=1';
         try {
           var t = sessionStorage.getItem('lumen_lounge_token') || localStorage.getItem('lumen_lounge_token');
           var ex = Number(sessionStorage.getItem('lumen_lounge_exp') || localStorage.getItem('lumen_lounge_exp') || 0);
           if (t && t.indexOf('.') !== -1 && ex > Date.now()) goUrl = './player';
         } catch (e) {}
-        window.location.replace(goUrl);
+        return goUrl;
       }
+
+      function showOpenReadyFallback() {
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.add('is-installed');
+        }
+        if (lbl) lbl.textContent = 'Open Lumen Music Player';
+        if (statusText) statusText.textContent = 'Ready to Open';
+        if (ctaSub) ctaSub.textContent = 'Tap Open Lumen Music Player above if it did not launch automatically.';
+      }
+
+      function launchInstalledApp(isManualClick) {
+        if (launchRetryTimer) { clearTimeout(launchRetryTimer); launchRetryTimer = null; }
+        if (launchFallbackTimer) { clearTimeout(launchFallbackTimer); launchFallbackTimer = null; }
+        try {
+          localStorage.setItem('lumen_app_installed_v1', '1');
+          sessionStorage.setItem('lumen_web_bypass', '1');
+          sessionStorage.removeItem('lumen_pending_install');
+          sessionStorage.removeItem('lumen_nav_hops_v1');
+          sessionStorage.removeItem('lumen_nav_hops_ts_v1');
+        } catch (e) {}
+        var goUrl = getLaunchUrl();
+        try {
+          if (isManualClick) {
+            window.location.href = goUrl;
+          } else {
+            window.location.replace(goUrl);
+          }
+        } catch (e) {
+          try { window.location.href = goUrl; } catch (e2) {}
+        }
+        // Anti-stuck watchdog: if browser throttles/ignores redirect during install transition, retry & unlock button
+        if (!isManualClick) {
+          launchRetryTimer = setTimeout(function () {
+            try { window.location.href = goUrl; } catch (e) {}
+          }, 1600);
+        }
+        launchFallbackTimer = setTimeout(function () {
+          showOpenReadyFallback();
+        }, 2800);
+      }
+
+      window.addEventListener('pageshow', function (ev) {
+        if (ev && ev.persisted && appInstalledNow) {
+          showOpenReadyFallback();
+        }
+      });
 
       function markInstalledUI(justInstalled) {
         appInstalledNow = true;
@@ -809,14 +872,21 @@
           statusPill.classList.add('is-installed');
         }
         if (statusText) statusText.textContent = justInstalled ? 'Installed — Launching...' : 'Installed';
-        if (btn) btn.classList.add('is-installed');
-        if (lbl) lbl.textContent = justInstalled ? 'App Installed! Launching...' : 'Open Lumen Music Player';
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.add('is-installed');
+        }
+        if (lbl) lbl.textContent = justInstalled ? 'Open Lumen Music Player (Launching...)' : 'Open Lumen Music Player';
         if (ctaSub) ctaSub.textContent = justInstalled
-          ? 'Opening Lumen Music Player automatically...'
+          ? 'Launching automatically — or tap the button above anytime.'
           : 'Lumen Music Player is installed on this device. Tap above to launch!';
         if (guideBox) guideBox.classList.remove('is-open');
         if (justInstalled && !autoLaunchTimer) {
-          autoLaunchTimer = setTimeout(launchInstalledApp, 750);
+          autoLaunchTimer = setTimeout(function () { launchInstalledApp(false); }, 650);
+          // Safety unlock even if launch timer is delayed
+          setTimeout(function () {
+            if (document.visibilityState === 'visible') showOpenReadyFallback();
+          }, 3600);
         }
       }
 
@@ -876,7 +946,7 @@
       if (btn) {
         btn.addEventListener('click', async function () {
           if (appInstalledNow) {
-            launchInstalledApp();
+            launchInstalledApp(true);
             return;
           }
 

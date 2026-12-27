@@ -1,8 +1,13 @@
 {
-  "version": "1.2.13",
-  "minVersion": "1.2.13",
-  "updatedAt": "2026-12-27T10:45:00+05:00",
+  "version": "1.2.14",
+  "minVersion": "1.2.14",
+  "updatedAt": "2026-12-27T10:55:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.14",
+      "title": "Permanent Zero-Stuck Navigation & Network-First App Shell",
+      "note": "Fixed post-install 'App Installed! Launching...' stuck screen with retry watchdogs & bfcache recovery, switched Service Worker HTML navigation (/install, /, /player) to network-first (3.5s offline fallback) so devices never freeze on stale cached pages, added anti-loop redirect guards across all pages, and synced 12-shield copy on /install."
+    },
     {
       "version": "1.2.13",
       "title": "12-Shield Extraordinary Self-Heal & SQL/XSS Security Hardening",
