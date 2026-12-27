@@ -15,7 +15,7 @@
   <link rel="prefetch" href="./player" as="document" />
   <link rel="prefetch" href="./vendor/tailwind.min.js" as="script" />
   <link rel="prefetch" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.14" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.15" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -2016,6 +2016,7 @@
         unlockBtn.classList.add('is-done');
         unlockBtnText.textContent = 'Access Granted — Entering...';
         setStatus('Welcome inside!', true);
+        var readyToEnterUrl = '';
         setTimeout(function () {
           var goInstall = false;
           try {
@@ -2026,18 +2027,21 @@
             sessionStorage.removeItem('lumen_nav_hops_ts_v1');
           } catch (e) {}
           var destUrl = goInstall ? './player?install=1' : './player';
-          window.location.replace(destUrl);
-          // Anti-stuck watchdog if browser ignores replace
+          readyToEnterUrl = destUrl;
+          window.__lumenReadyEnterUrl = destUrl;
+          try {
+            window.location.replace(destUrl);
+          } catch (e) {
+            try { window.location.href = destUrl; } catch (e2) {}
+          }
+          // Only reveal manual button if STILL on this page after 5.5s (never cancel an in-flight /player load!)
           setTimeout(function () {
-            try { window.location.href = destUrl; } catch (e) {}
-          }, 1600);
-          setTimeout(function () {
-            if (unlockBtn) {
+            if (document.visibilityState !== 'hidden' && unlockBtn) {
               unlockBtn.disabled = false;
               if (unlockBtnText) unlockBtnText.textContent = 'Open Player Now →';
             }
-          }, 2800);
-        }, 300);
+          }, 5500);
+        }, 120);
       }
 
       // Quietly warm player shell & vendor scripts (default auto-preload on idle + honors server preload signal)
@@ -2327,6 +2331,10 @@
 
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
+        if (window.__lumenReadyEnterUrl) {
+          window.location.href = window.__lumenReadyEnterUrl;
+          return;
+        }
         if (checking) return;
 
         var enteredVal = visitorNameInput ? visitorNameInput.value.trim() : '';

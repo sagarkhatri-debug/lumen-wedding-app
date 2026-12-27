@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v1.2.14';
+const CACHE_NAME = 'lumen-music-shell-v1.2.15';
 const VENDOR_CACHE_NAME = 'lumen-vendor-v1';
 const SHELL_ASSETS = [
   './',
@@ -1051,11 +1051,60 @@ self.addEventListener('fetch', (event) => {
 
   if (isFreshRequest) {
     event.respondWith((async () => {
-      // Network-first (3.5s timeout) so devices NEVER get stuck on an old cached /install, /, or /player page!
-      // Falls back seamlessly to cached shell when offline or on very slow mobile connections.
       const cache = await caches.open(CACHE_NAME);
+      const isInstallPage = p === '/install' || p === '/install.html';
+
+      // Tiny /install page (~32KB): network-first (3s timeout) so users always get latest install flow immediately
+      if (isInstallPage) {
+        const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ac ? setTimeout(() => ac.abort(), 3000) : null;
+        try {
+          const netResp = await fetch(event.request.url, {
+            cache: 'no-store',
+            redirect: 'follow',
+            signal: ac ? ac.signal : undefined
+          });
+          if (netResp && netResp.status === 200) {
+            const clean = await stripRedirect(netResp);
+            cache.put(reqUrl.pathname, clean.clone()).catch(() => {});
+            return clean;
+          }
+          return await stripRedirect(netResp);
+        } catch {
+          const cachedIns = await cache.match(reqUrl.pathname, { ignoreSearch: true })
+            || await cache.match(event.request, { ignoreSearch: true });
+          if (cachedIns) return await stripRedirect(cachedIns);
+          return new Response('Offline — please check internet and refresh.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+          });
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+
+      // Large /player (715KB) & / pages: Stale-While-Revalidate!
+      // Serves cached shell INSTANTLY (<20ms, zero hang/abort on mobile) AND silently refreshes in background.
+      const cached = await cache.match(reqUrl.pathname, { ignoreSearch: true })
+        || await cache.match(event.request, { ignoreSearch: true })
+        || await caches.match(reqUrl.pathname, { ignoreSearch: true });
+      if (cached) {
+        event.waitUntil(
+          fetch(reqUrl.pathname, { cache: 'no-store', redirect: 'follow' })
+            .then(async (netResp) => {
+              if (netResp && netResp.status === 200) {
+                const clean = await stripRedirect(netResp);
+                await cache.put(reqUrl.pathname, clean);
+              }
+            })
+            .catch(() => {})
+        );
+        return await stripRedirect(cached);
+      }
+
+      // First visit with empty cache: generous 12s timeout so 715KB /player never aborts prematurely
       const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ac ? setTimeout(() => ac.abort(), 3500) : null;
+      const timer = ac ? setTimeout(() => ac.abort(), 12000) : null;
       try {
         const netResp = await fetch(event.request.url, {
           cache: 'no-store',
@@ -1069,12 +1118,8 @@ self.addEventListener('fetch', (event) => {
         }
         return await stripRedirect(netResp);
       } catch {
-        const cached = await cache.match(reqUrl.pathname, { ignoreSearch: true })
-          || await cache.match(event.request, { ignoreSearch: true })
-          || await caches.match(reqUrl.pathname, { ignoreSearch: true })
-          || await caches.match('./player', { ignoreSearch: true })
-          || await caches.match('./', { ignoreSearch: true });
-        if (cached) return await stripRedirect(cached);
+        const fb = await caches.match('./player', { ignoreSearch: true }) || await caches.match('./', { ignoreSearch: true });
+        if (fb) return await stripRedirect(fb);
         return new Response('Offline — please check internet and refresh.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }

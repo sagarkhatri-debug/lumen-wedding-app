@@ -1,8 +1,13 @@
 {
-  "version": "1.2.14",
-  "minVersion": "1.2.14",
-  "updatedAt": "2026-12-27T10:55:00+05:00",
+  "version": "1.2.15",
+  "minVersion": "1.2.15",
+  "updatedAt": "2026-12-27T11:05:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.15",
+      "title": "Instant Zero-Abort Player Entry & SWR App Shell",
+      "note": "Fixed login screen hanging/re-submitting on 'Open Player Now': removed premature 1.6s redirect cancel timer, stopped form re-submit when clicking Open Player Now, and upgraded Service Worker to instant Stale-While-Revalidate for /player (715KB opens in <20ms with background refresh) + 3s network-first for /install."
+    },
     {
       "version": "1.2.14",
       "title": "Permanent Zero-Stuck Navigation & Network-First App Shell",

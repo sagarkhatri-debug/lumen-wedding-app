@@ -562,7 +562,7 @@
         </div>
         <div>
           <div class="brand-title lumen-gradient-text">LUMEN MUSIC PLAYER</div>
-          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.14</div>
+          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.15</div>
         </div>
       </div>
       <div class="top-right">
@@ -846,15 +846,10 @@
         } catch (e) {
           try { window.location.href = goUrl; } catch (e2) {}
         }
-        // Anti-stuck watchdog: if browser throttles/ignores redirect during install transition, retry & unlock button
-        if (!isManualClick) {
-          launchRetryTimer = setTimeout(function () {
-            try { window.location.href = goUrl; } catch (e) {}
-          }, 1600);
-        }
+        // Anti-stuck watchdog: never cancel an in-flight navigation — just unlock the manual button if still visible after 4.5s
         launchFallbackTimer = setTimeout(function () {
-          showOpenReadyFallback();
-        }, 2800);
+          if (document.visibilityState !== 'hidden') showOpenReadyFallback();
+        }, 4500);
       }
 
       window.addEventListener('pageshow', function (ev) {
