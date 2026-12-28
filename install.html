@@ -27,6 +27,9 @@
         } else {
           document.documentElement.classList.add('dark');
         }
+        if ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) {
+          document.documentElement.classList.add('low-ram');
+        }
       } catch (e) {}
 
       window.__lumenInstallPrompt = null;
@@ -134,12 +137,25 @@
       z-index: 0;
       pointer-events: none;
       overflow: hidden;
+      contain: strict;
     }
     .orb {
       position: absolute;
       border-radius: 999px;
       filter: blur(72px);
       opacity: 0.34;
+      transform: translateZ(0);
+    }
+    button, a, [role="button"] { touch-action: manipulation; }
+    html.low-ram .orb { filter: none !important; opacity: 0.20; }
+    html.low-ram .main-card { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: rgba(17, 19, 31, 0.96); }
+    html.low-ram:not(.dark) .main-card { background: rgba(255, 255, 255, 0.97); }
+    html.tab-hidden *, html.tab-hidden *::before, html.tab-hidden *::after { animation-play-state: paused !important; }
+    @media (prefers-reduced-motion: reduce) {
+      .main-card, .spinner, .feature-card, .install-primary-btn, .ghost-btn, .icon-btn {
+        animation: none !important;
+        transition-duration: 0.01ms !important;
+      }
     }
     .orb-1 {
       width: min(520px, 90vw);
@@ -558,11 +574,11 @@
     <header class="top-bar">
       <div class="brand-row">
         <div class="app-icon-wrap">
-          <img src="./icons/icon-192.png" alt="Lumen Music Player" />
+          <img src="./icons/icon-192.png" alt="Lumen Music Player" decoding="async" />
         </div>
         <div>
           <div class="brand-title lumen-gradient-text">LUMEN MUSIC PLAYER</div>
-          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.16</div>
+          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.17</div>
         </div>
       </div>
       <div class="top-right">
@@ -592,7 +608,7 @@
         </div>
 
         <div class="hero-icon-showcase">
-          <img src="./icons/icon-192.png" alt="Lumen Music Player Icon" />
+          <img src="./icons/icon-192.png" alt="Lumen Music Player Icon" decoding="async" />
         </div>
 
         <h1 class="hero-title">
@@ -856,6 +872,9 @@
         if (ev && ev.persisted && appInstalledNow) {
           showOpenReadyFallback();
         }
+      });
+      document.addEventListener('visibilitychange', function () {
+        document.documentElement.classList.toggle('tab-hidden', Boolean(document.hidden));
       });
 
       function markInstalledUI(justInstalled) {

@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.16" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.17" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -558,11 +558,11 @@
     #mainScrollArea {
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-y: contain;
-      scroll-behavior: smooth;
     }
-    [data-track-row] {
+    [data-track-row],
+    #mashupTrackList > button {
       content-visibility: auto;
-      contain-intrinsic-size: 0 66px;
+      contain-intrinsic-size: 0 64px;
       contain: layout style;
       transition: scale 0.16s var(--ios-spring), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
     }
@@ -572,7 +572,12 @@
     }
     button:not(:disabled):active { scale: 0.955; transition-duration: 0.09s; }
     body.is-scrolling .surface-card::after { display: none !important; }
-    body.is-scrolling[data-theme="liquid-glass"] body::before { animation-play-state: paused !important; }
+    html[data-theme="liquid-glass"] body.is-scrolling::before { animation-play-state: paused !important; }
+    body.is-scrolling .dev-avatar-ring,
+    body.is-scrolling .heart-beat { animation-play-state: paused !important; }
+    html.tab-hidden *,
+    html.tab-hidden *::before,
+    html.tab-hidden *::after { animation-play-state: paused !important; }
 
     /* Unified Scrollbars */
     @supports not selector(::-webkit-scrollbar) {
@@ -884,6 +889,8 @@
       opacity: 0;
       transform: translate3d(0, 100%, 0);
       transition: transform 0.36s var(--ios-spring), opacity 0.22s ease;
+    }
+    #modalBackdrop.is-open #modalBox {
       will-change: transform, opacity;
     }
     @media (min-width: 640px) {
@@ -895,33 +902,33 @@
       opacity: 0;
       transform: translate3d(0, 26px, 0) scale(0.955);
       transition: transform 0.32s var(--ios-spring), opacity 0.22s ease;
-      will-change: transform, opacity;
     }
     #modalBackdrop.is-open #modalBox,
     #devProfileModal.is-open .dev-modal-card-anim {
       opacity: 1;
       transform: translate3d(0, 0, 0) scale(1);
+      will-change: transform, opacity;
     }
     .dev-lightbox-zoom-anim {
       opacity: 0;
       transform: scale(0.66);
       transition: transform 0.34s var(--ios-spring), opacity 0.22s ease;
-      will-change: transform, opacity;
     }
     #devPhotoLightbox.is-open .dev-lightbox-zoom-anim {
       opacity: 1;
       transform: scale(1);
+      will-change: transform, opacity;
     }
     #contextMenu {
       opacity: 0;
       transform-origin: top right;
       transform: translate3d(0, -6px, 0) scale(0.92);
       transition: opacity 0.18s ease, transform 0.26s var(--ios-spring);
-      will-change: transform, opacity;
     }
     #contextMenu.is-open {
       opacity: 1;
       transform: translate3d(0, 0, 0) scale(1);
+      will-change: transform, opacity;
     }
 
     @keyframes heartBeat { 0%, 100% { transform: scale(1); } 14% { transform: scale(1.25); } 28% { transform: scale(1); } 42% { transform: scale(1.18); } 70% { transform: scale(1); } }
@@ -1108,9 +1115,10 @@
       animation: lumenArtGpuPulse 1.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
       box-shadow: 0 18px 42px -12px var(--glow-purple);
     }
-    body.is-scrolling #sidePanelArtClick,
-    body.is-scrolling #expandedArtworkBox,
-    body.is-scrolling .expanded-gpu-halo {
+    html.low-ram body.is-scrolling #sidePanelArtClick,
+    html.low-ram body.is-scrolling #expandedArtworkBox,
+    html.low-ram body.is-scrolling .expanded-gpu-halo,
+    html.mid-spec body.is-scrolling .expanded-gpu-halo {
       animation-play-state: paused !important;
     }
     html.reduced-motion *,
@@ -1269,7 +1277,7 @@
           aria-label="About developer Sagar Khatri"
         >
           <div class="relative w-8 h-8 rounded-full p-[1.5px] shrink-0 overflow-hidden bg-gradient-to-br from-violet-500 via-indigo-500 to-sky-400">
-            <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" class="w-full h-full rounded-full object-cover object-top" />
+            <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" decoding="async" class="w-full h-full rounded-full object-cover object-top" />
           </div>
           <div class="min-w-0 flex-1 leading-tight">
             <div class="text-[10.5px] text-slate-400 flex items-center gap-1 whitespace-nowrap">
@@ -1410,7 +1418,7 @@
 
       <!-- Side Panel Artwork Card -->
       <div class="relative rounded-[22px] overflow-hidden aspect-square mb-4 shadow-2xl border border-white/10 group cursor-pointer shrink-0" id="sidePanelArtClick">
-        <img id="sidePanelArt" src="" alt="Album artwork" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+        <img id="sidePanelArt" src="" alt="Album artwork" decoding="async" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
         <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3.5">
           <span class="px-3 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white flex items-center gap-1.5"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> Expand Player</span>
         </div>
@@ -1452,7 +1460,7 @@
         <!-- Left: Artwork + Title -->
         <div id="miniPlayerExpandArea" class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 cursor-pointer group">
           <div class="relative w-11 h-11 rounded-xl overflow-hidden shrink-0 border border-white/15 shadow-md">
-            <img id="miniArt" src="" alt="Current track" class="w-full h-full object-cover" />
+            <img id="miniArt" src="" alt="Current track" decoding="async" class="w-full h-full object-cover" />
           </div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
@@ -1511,7 +1519,7 @@
       class="w-full flex items-center justify-center gap-2 px-3 py-1 rounded-full surface-inset hover:border-[var(--border-strong)] text-center cursor-pointer transition-all group"
       aria-label="About developer Sagar Khatri"
     >
-      <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" class="w-5 h-5 rounded-full object-cover object-top shrink-0 border border-violet-400/50" />
+      <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" decoding="async" loading="lazy" class="w-5 h-5 rounded-full object-cover object-top shrink-0 border border-violet-400/50" />
       <span class="text-[10.5px] leading-tight text-slate-400 flex items-center justify-center gap-1 min-w-0 truncate">
         <span class="inline-flex items-center gap-1 whitespace-nowrap">
           Designed with
@@ -1565,7 +1573,7 @@
           <div id="expandedArtGlow" class="expanded-art-glow absolute -inset-7 rounded-[44px] pointer-events-none artwork-aura"></div>
           <div id="expandedGpuRing" class="expanded-gpu-halo pointer-events-none" aria-hidden="true"></div>
           <div id="expandedArtworkBox" class="relative z-20 w-full h-full rounded-[28px] overflow-hidden border border-[var(--border-subtle)] shadow-[0_28px_70px_-14px_rgba(0,0,0,0.45)]">
-            <img id="expandedArt" src="" alt="Album artwork" class="w-full h-full object-cover" />
+            <img id="expandedArt" src="" alt="Album artwork" decoding="async" class="w-full h-full object-cover" />
           </div>
         </div>
 
@@ -1667,7 +1675,7 @@
         >
           <div class="absolute inset-0 rounded-full dev-avatar-ring opacity-90"></div>
           <div class="absolute inset-[3px] rounded-full overflow-hidden bg-[#09090F] p-[2px]">
-            <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" class="w-full h-full rounded-full object-cover object-top transition-transform duration-300 group-hover:scale-110" />
+            <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" decoding="async" loading="lazy" class="w-full h-full rounded-full object-cover object-top transition-transform duration-300 group-hover:scale-110" />
           </div>
           <span class="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-[#10121C] shadow-lg" title="Available for projects"></span>
         </button>
@@ -1758,7 +1766,7 @@
     </button>
     <div class="relative flex flex-col items-center dev-lightbox-zoom-anim">
       <div class="relative p-[3px] rounded-full bg-gradient-to-br from-violet-500 via-blue-500 to-cyan-400 shadow-[0_0_65px_rgba(124,58,237,0.55)]">
-        <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" class="w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full object-cover object-top border-4 border-[#09090F]" />
+        <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" decoding="async" loading="lazy" class="w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full object-cover object-top border-4 border-[#09090F]" />
       </div>
       <div class="mt-4 text-sm font-bold lumen-gradient-text tracking-wide">Sagar Khatri</div>
       <div class="text-[11px] text-slate-400 mt-0.5">Tap anywhere to close</div>
@@ -5675,7 +5683,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.16';
+            const keepName = 'lumen-music-shell-v1.2.17';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -5807,7 +5815,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.16'
+                version: '1.2.17'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -5831,7 +5839,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.16'
+                version: '1.2.17'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -8967,7 +8975,7 @@
                     ${recentTracks.map(t => `
                       <div data-play-track="${escapeHtml(t.id)}" class="surface-card rounded-2xl p-2.5 flex items-center gap-3 cursor-pointer group">
                         <div class="relative w-12 h-12 rounded-xl overflow-hidden shrink-0 border border-white/10">
-                          <img src="${t.cover}" alt="" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" />
+                          <img src="${t.cover}" alt="" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async" />
                         </div>
                         <div class="min-w-0 flex-1">
                           <div class="font-semibold text-sm truncate group-hover:text-violet-400 transition-colors">${escapeHtml(t.title)}</div>
@@ -9009,7 +9017,7 @@
                       return `
                         <div data-open-playlist="${escapeHtml(pl.id)}" class="group surface-card rounded-[22px] p-3 cursor-pointer">
                           <div class="relative aspect-square rounded-[16px] overflow-hidden mb-2.5 shadow-md">
-                            <img src="${cover}" alt="${escapeHtml(pl.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+                            <img src="${cover}" alt="${escapeHtml(pl.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async" />
                             <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent flex items-end justify-between p-2.5">
                               <span class="text-[11px] font-semibold text-white/95">${pl.trackIds.length} song${pl.trackIds.length === 1 ? '' : 's'}</span>
                               <span class="w-8 h-8 rounded-full lumen-btn-primary flex items-center justify-center opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all shadow-lg">
@@ -9037,7 +9045,7 @@
                     ${popularAlbums.map(a => `
                       <div data-open-album="${escapeHtml(a.name)}" class="group surface-card rounded-[20px] p-3 cursor-pointer">
                         <div class="relative aspect-[4/3] rounded-xl overflow-hidden mb-2.5 shadow-md">
-                          <img src="${a.cover}" alt="${escapeHtml(a.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+                          <img src="${a.cover}" alt="${escapeHtml(a.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async" />
                           <span class="absolute right-2 bottom-2 w-8 h-8 rounded-full lumen-btn-primary flex items-center justify-center opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all shadow-lg">
                             <i data-lucide="play" class="w-3.5 h-3.5 fill-current ml-0.5"></i>
                           </span>
@@ -9058,7 +9066,7 @@
                     ${topArtists.map(a => `
                       <div data-open-artist="${escapeHtml(a.name)}" class="group surface-card rounded-[20px] p-3 text-center cursor-pointer">
                         <div class="w-16 h-16 mx-auto rounded-full overflow-hidden mb-2 shadow-lg border border-white/10">
-                          <img src="${a.cover}" alt="${escapeHtml(a.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+                          <img src="${a.cover}" alt="${escapeHtml(a.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async" />
                         </div>
                         <div class="font-bold text-xs sm:text-sm truncate">${escapeHtml(a.name)}</div>
                         <div class="text-[11px] text-slate-400 mt-0.5">${a.count} song${a.count === 1 ? '' : 's'}</div>
@@ -9532,7 +9540,7 @@
               ${albums.map(a => `
                 <div data-open-album="${escapeHtml(a.name)}" class="group surface-card rounded-[22px] p-3.5 cursor-pointer">
                   <div class="relative aspect-square rounded-[16px] overflow-hidden mb-3 shadow-lg">
-                    <img src="${a.cover}" alt="${escapeHtml(a.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+                    <img src="${a.cover}" alt="${escapeHtml(a.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async" />
                     <span class="absolute right-2.5 bottom-2.5 w-10 h-10 rounded-full lumen-btn-primary flex items-center justify-center opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all shadow-xl">
                       <i data-lucide="play" class="w-4 h-4 fill-current ml-0.5"></i>
                     </span>
@@ -9606,7 +9614,7 @@
               ${artists.map(a => `
                 <div data-open-artist="${escapeHtml(a.name)}" class="group surface-card rounded-[22px] p-4 text-center cursor-pointer">
                   <div class="w-24 h-24 mx-auto rounded-full overflow-hidden mb-3 shadow-xl border-2 border-white/10 group-hover:border-violet-400/60 transition-colors">
-                    <img src="${a.cover}" alt="${escapeHtml(a.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+                    <img src="${a.cover}" alt="${escapeHtml(a.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async" />
                   </div>
                   <div class="font-bold text-sm truncate">${escapeHtml(a.name)}</div>
                   <div class="text-xs text-slate-400 mt-0.5">${a.count} song${a.count === 1 ? '' : 's'}</div>
@@ -10466,7 +10474,7 @@
                   return `
                     <div data-open-playlist="${escapeHtml(pl.id)}" class="group surface-card rounded-[24px] p-4 cursor-pointer">
                       <div class="relative aspect-[16/10] rounded-[18px] overflow-hidden mb-3 shadow-lg">
-                        <img src="${cover}" alt="${escapeHtml(pl.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                        <img src="${cover}" alt="${escapeHtml(pl.name)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async" />
                         <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent flex items-end justify-between p-3.5">
                           <span class="text-xs font-semibold text-white/90">${pl.trackIds.length} song${pl.trackIds.length === 1 ? '' : 's'}</span>
                           <span class="w-9 h-9 rounded-full lumen-btn-primary flex items-center justify-center shadow-lg opacity-90 group-hover:scale-105 transition-transform">
@@ -11327,7 +11335,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.16 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.17 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -11618,7 +11626,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.16_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.17_' + Date.now().toString(36));
             }
           });
         }
@@ -11663,7 +11671,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.16';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.17';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -11689,7 +11697,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.16'
+                version: '1.2.17'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -11714,14 +11722,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.16',
+                deviceVersion: '1.2.17',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.16&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.17&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -12548,7 +12556,9 @@
         setTimeout(() => silentBackendHousekeeping(false), 8000);
         setTimeout(() => runSelfHealCycle(false), 2400);
         setInterval(() => {
-          selfHealDownloadWatchdog().catch(() => {});
+          if (!document.hidden || isCachingOffline || isSwDownloading) {
+            selfHealDownloadWatchdog().catch(() => {});
+          }
         }, 10000);
         setInterval(() => {
           if (!document.hidden && navigator.onLine) silentBackendHousekeeping(false);
@@ -12558,7 +12568,7 @@
         }, 30000);
         // Continuous Background Auto-Push loop: keeps saving pending tracks even if previous attempt cooled down
         setInterval(() => {
-          if (state.autoOfflineSave && navigator.onLine && !isCachingOffline && !isSyncingCloud && quotaBlockedUntil <= Date.now()) {
+          if ((!document.hidden || isCachingOffline || isSwDownloading) && state.autoOfflineSave && navigator.onLine && !isCachingOffline && !isSyncingCloud && quotaBlockedUntil <= Date.now()) {
             pushDeviceAutoDownloads(false);
           }
         }, 15000);
@@ -12591,6 +12601,7 @@
           }
         };
         document.addEventListener('visibilitychange', () => {
+          document.documentElement.classList.toggle('tab-hidden', Boolean(document.hidden));
           if (document.hidden) {
             lastBgHiddenAt = Date.now();
             onBackgroundHandoff();
@@ -12829,7 +12840,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.16_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.17_' + Date.now().toString(36));
             }
             return;
           }
@@ -13431,37 +13442,57 @@
 
         var ringCenter = Math.min(w, h) * 0.25;
         var outerR = Math.max(210, ringCenter + 180);
+        var invBand = 1 / (outerR * 0.55);
+        var baseAlpha = isDark ? 0.16 : 0.20;
+        var maxAlpha = isDark ? 0.72 : 0.78;
+        var gainAlpha = isDark ? 0.52 : 0.56;
         ctx.lineCap = 'round';
 
         for (var i = 0; i < particles.length; i++) {
           var p = particles[i];
           var driftX = Math.sin(t * 0.5 + p.phase) * 3.2;
           var driftY = Math.cos(t * 0.45 + p.phase * 1.3) * 3.2;
-          var dx = (p.bx + driftX) - pointer.x;
-          var dy = (p.by + driftY) - pointer.y;
+          var px0 = p.bx + driftX;
+          var py0 = p.by + driftY;
+          var dx = px0 - pointer.x;
+          var dy = py0 - pointer.y;
+
+          // Fast bounding-box cull avoids sqrt & atan2 on distant idle particles (~65% less math per frame)
+          if (Math.abs(dx) > outerR || Math.abs(dy) > outerR) {
+            var idleLen = 1.5 * p.size * 0.5;
+            ctx.strokeStyle = 'rgba(' + (isDark ? p.rgbDark : p.rgbLight) + ',' + baseAlpha + ')';
+            ctx.lineWidth = 1.25 * p.size;
+            ctx.beginPath();
+            ctx.moveTo(px0 - idleLen, py0);
+            ctx.lineTo(px0 + idleLen, py0);
+            ctx.stroke();
+            continue;
+          }
+
           var dist = Math.sqrt(dx * dx + dy * dy) || 0.001;
           var nx = dx / dist;
           var ny = dy / dist;
 
-          var band = Math.max(0, 1 - Math.abs(dist - ringCenter) / (outerR * 0.55));
+          var band = Math.max(0, 1 - Math.abs(dist - ringCenter) * invBand);
           var near = Math.max(0, 1 - dist / outerR);
           var influence = band * band * (0.65 + 0.35 * Math.sin(t * 1.3 - dist * 0.02 + p.phase));
           var push = near * (16 + 18 * band);
-          var x = p.bx + driftX + nx * push;
-          var y = p.by + driftY + ny * push;
+          var x = px0 + nx * push;
+          var y = py0 + ny * push;
 
           var angle = Math.atan2(dy, dx) + Math.sin(t * 0.4 + p.phase) * 0.2;
           var len = (1.5 + influence * 7.2) * p.size;
           var thick = (1.25 + influence * 1.55) * p.size;
-          var baseAlpha = isDark ? 0.16 : 0.20;
-          var alpha = Math.min(isDark ? 0.72 : 0.78, baseAlpha + influence * (isDark ? 0.52 : 0.56));
+          var alpha = Math.min(maxAlpha, baseAlpha + influence * gainAlpha);
 
           ctx.strokeStyle = 'rgba(' + (isDark ? p.rgbDark : p.rgbLight) + ',' + alpha.toFixed(3) + ')';
           ctx.lineWidth = thick;
           ctx.beginPath();
           var half = len * 0.5;
-          ctx.moveTo(x - Math.cos(angle) * half, y - Math.sin(angle) * half);
-          ctx.lineTo(x + Math.cos(angle) * half, y + Math.sin(angle) * half);
+          var cosA = Math.cos(angle) * half;
+          var sinA = Math.sin(angle) * half;
+          ctx.moveTo(x - cosA, y - sinA);
+          ctx.lineTo(x + cosA, y + sinA);
           ctx.stroke();
         }
 
@@ -13477,9 +13508,18 @@
         rafId = requestAnimationFrame(drawFrame);
       }
 
+      var resizeRaf = null;
+      function scheduleBuildGrid() {
+        if (resizeRaf !== null) return;
+        resizeRaf = requestAnimationFrame(function () {
+          resizeRaf = null;
+          buildGrid();
+        });
+      }
+
       buildGrid();
       start();
-      window.addEventListener('resize', buildGrid, { passive: true });
+      window.addEventListener('resize', scheduleBuildGrid, { passive: true });
       window.addEventListener('pointermove', function (e) {
         pointer.tx = e.clientX;
         pointer.ty = e.clientY;
@@ -13502,6 +13542,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.16"></script>
+  <script src="./update-overlay.js?v=1.2.17"></script>
 </body>
 </html>

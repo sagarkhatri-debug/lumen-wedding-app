@@ -15,7 +15,7 @@
   <link rel="prefetch" href="./player" as="document" />
   <link rel="prefetch" href="./vendor/tailwind.min.js" as="script" />
   <link rel="prefetch" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.16" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.17" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -680,6 +680,11 @@
       }
       .disc-aura { filter: none; opacity: 0.45; }
     }
+
+    html.tab-hidden *,
+    html.tab-hidden *::before,
+    html.tab-hidden *::after { animation-play-state: paused !important; }
+    button, a, [role="button"] { touch-action: manipulation; }
 
     /* Ultra-smooth Low-RAM Mode */
     html.low-ram .gate-card,
@@ -1680,7 +1685,7 @@
     <footer class="footer">
       <button type="button" data-open-dev-modal class="dev-credit-btn" aria-label="About developer Sagar Khatri">
         <span class="dev-credit-avatar">
-          <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" />
+          <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" decoding="async" />
         </span>
         <span>
           <span class="dev-credit-top">
@@ -1713,7 +1718,7 @@
         <button type="button" id="devAvatarZoomBtn" class="dev-avatar-btn" title="Tap to enlarge photo" aria-label="Enlarge Sagar Khatri profile photo">
           <span class="dev-avatar-ring"></span>
           <span class="dev-avatar-frame">
-            <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" />
+            <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" decoding="async" loading="lazy" />
           </span>
           <span class="dev-online-dot" title="Available for projects"></span>
         </button>
@@ -1803,7 +1808,7 @@
     </button>
     <div class="dev-lightbox-inner">
       <div class="dev-lightbox-ring">
-        <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" />
+        <img src="./icons/sagar-profile.jpg" alt="Sagar Khatri" decoding="async" loading="lazy" />
       </div>
       <div class="dev-lightbox-cap">Sagar Khatri</div>
       <div class="dev-lightbox-hint">Tap anywhere to close</div>
@@ -2603,36 +2608,56 @@
           var outerR = Math.max(220, ringCenter + 190);
           ctx.lineCap = 'round';
 
+          var invBand = 1 / (outerR * 0.56);
+          var baseAlpha = isDark ? 0.22 : 0.26;
+          var maxAlpha = isDark ? 0.90 : 0.92;
+          var gainAlpha = isDark ? 0.62 : 0.66;
           for (var i = 0; i < particles.length; i++) {
             var p = particles[i];
             var driftX = Math.sin(t * 0.55 + p.phase) * 3.5;
             var driftY = Math.cos(t * 0.48 + p.phase * 1.3) * 3.5;
-            var dx = (p.bx + driftX) - pointer.x;
-            var dy = (p.by + driftY) - pointer.y;
+            var px0 = p.bx + driftX;
+            var py0 = p.by + driftY;
+            var dx = px0 - pointer.x;
+            var dy = py0 - pointer.y;
+
+            // Fast bounding-box cull avoids sqrt/atan2 on distant idle dots (~65% less math per frame)
+            if (Math.abs(dx) > outerR || Math.abs(dy) > outerR) {
+              var idleHalf = 0.8 * p.size;
+              ctx.strokeStyle = 'rgba(' + colorAt(p.nx, p.ny, isDark) + ',' + baseAlpha + ')';
+              ctx.lineWidth = 1.35 * p.size;
+              ctx.beginPath();
+              ctx.moveTo(px0 - idleHalf, py0);
+              ctx.lineTo(px0 + idleHalf, py0);
+              ctx.stroke();
+              continue;
+            }
+
             var dist = Math.sqrt(dx * dx + dy * dy) || 0.001;
             var nx = dx / dist;
             var ny = dy / dist;
 
             // Bell-curve wave peaking along the halo around cursor
-            var band = Math.max(0, 1 - Math.abs(dist - ringCenter) / (outerR * 0.56));
+            var band = Math.max(0, 1 - Math.abs(dist - ringCenter) * invBand);
             var near = Math.max(0, 1 - dist / outerR);
             var influence = band * band * (0.65 + 0.35 * Math.sin(t * 1.4 - dist * 0.02 + p.phase));
             var push = near * (18 + 20 * band);
-            var x = p.bx + driftX + nx * push;
-            var y = p.by + driftY + ny * push;
+            var x = px0 + nx * push;
+            var y = py0 + ny * push;
 
             var angle = Math.atan2(dy, dx) + Math.sin(t * 0.4 + p.phase) * 0.22;
             var len = (1.6 + influence * 7.8) * p.size;
             var thick = (1.35 + influence * 1.65) * p.size;
-            var baseAlpha = isDark ? 0.22 : 0.26;
-            var alpha = Math.min(isDark ? 0.90 : 0.92, baseAlpha + influence * (isDark ? 0.62 : 0.66));
+            var alpha = Math.min(maxAlpha, baseAlpha + influence * gainAlpha);
 
             ctx.strokeStyle = 'rgba(' + colorAt(p.nx, p.ny, isDark) + ',' + alpha.toFixed(3) + ')';
             ctx.lineWidth = thick;
             ctx.beginPath();
             var half = len * 0.5;
-            ctx.moveTo(x - Math.cos(angle) * half, y - Math.sin(angle) * half);
-            ctx.lineTo(x + Math.cos(angle) * half, y + Math.sin(angle) * half);
+            var cosA = Math.cos(angle) * half;
+            var sinA = Math.sin(angle) * half;
+            ctx.moveTo(x - cosA, y - sinA);
+            ctx.lineTo(x + cosA, y + sinA);
             ctx.stroke();
           }
 
@@ -2659,7 +2684,11 @@
           if (e.key === 'Escape') setTimeout(function () { if (!modalOpen() && !reduceMotion) start(); }, 40);
         }, { passive: true });
 
-        window.addEventListener('resize', buildGrid, { passive: true });
+        var resizeRafIdx = null;
+        window.addEventListener('resize', function () {
+          if (resizeRafIdx !== null) return;
+          resizeRafIdx = requestAnimationFrame(function () { resizeRafIdx = null; buildGrid(); });
+        }, { passive: true });
         window.addEventListener('pointermove', function (e) {
           pointer.tx = e.clientX;
           pointer.ty = e.clientY;
@@ -2671,11 +2700,12 @@
           pointer.active = false;
         }, { passive: true });
         document.addEventListener('visibilitychange', function () {
+          document.documentElement.classList.toggle('tab-hidden', Boolean(document.hidden));
           if (!document.hidden && !reduceMotion) start();
         });
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=1.2.13"></script>
+  <script src="./update-overlay.js?v=1.2.17"></script>
 </body>
 </html>

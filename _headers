@@ -41,6 +41,12 @@
   Content-Type: application/javascript; charset=utf-8
   Cache-Control: no-cache, no-store, must-revalidate
 
+/vendor/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+
+/icons/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+
 /.well-known/assetlinks.json
   Content-Type: application/json; charset=utf-8
   Access-Control-Allow-Origin: *

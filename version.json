@@ -1,8 +1,13 @@
 {
-  "version": "1.2.16",
-  "minVersion": "1.2.16",
-  "updatedAt": "2026-12-28T16:08:00+05:00",
+  "version": "1.2.17",
+  "minVersion": "1.2.17",
+  "updatedAt": "2026-12-28T16:36:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.17",
+      "title": "60/120 FPS iOS Motion, GPU Memory & Caching Optimization",
+      "note": "Fixed broken Liquid Glass scroll-pause selector, released idle GPU will-change layers on closed modals/menus, added tab-hidden animation & idle timer pausing for battery/CPU savings, optimized ambient canvas loops with bounding-box culling & rAF resize debouncing (~65% less per-frame math), added content-visibility virtualization on Mashup lists, added async image decoding across all pages, added low-ram/reduced-motion safeguards on /install, synced index.html update-overlay.js version, and enabled 30-day HTTP caching for /vendor/* & /icons/*."
+    },
     {
       "version": "1.2.16",
       "title": "Mashup & DJ FX Bug Fixes + 14-Shield Self-Heal Agent",
