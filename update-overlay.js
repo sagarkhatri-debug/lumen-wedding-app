@@ -1,8 +1,8 @@
-/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.2.17) */
+/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.2.18) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.2.17';
+  var APP_VERSION = '1.2.18';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -819,7 +819,12 @@
     }
   }
 
+  var versionCheckInterval = null;
+  var swPostListenersBound = false;
+
   function init() {
+    if (window.__lumenUpdaterInitDone) return;
+    window.__lumenUpdaterInitDone = true;
     verifyHardReloadOnBoot();
     // Self-heal guard: never let page stay trapped invisible / black screen after boot
     setTimeout(function () {
@@ -858,11 +863,23 @@
         runVersionCheck(false);
       }
     });
-    setInterval(function () {
-      if (navigator.onLine && !document.hidden && !isShowing && !isGateOpen && !window.__lumenLockingOut) {
-        runVersionCheck(false);
-      }
-    }, 15000);
+    function startVersionInterval() {
+      if (versionCheckInterval) clearInterval(versionCheckInterval);
+      versionCheckInterval = setInterval(function () {
+        if (navigator.onLine && !document.hidden && !isShowing && !isGateOpen && !window.__lumenLockingOut) {
+          runVersionCheck(false);
+        }
+      }, 15000);
+    }
+    startVersionInterval();
+    window.addEventListener('pagehide', function () {
+      if (versionCheckInterval) { clearInterval(versionCheckInterval); versionCheckInterval = null; }
+      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+    });
+    window.addEventListener('pageshow', function (ev) {
+      if (ev && ev.persisted) startVersionInterval();
+    });
 
     if (!('serviceWorker' in navigator)) return;
     var okProto = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -892,18 +909,21 @@
             reg.update().catch(function () {});
             runVersionCheck(false);
           }
-          window.addEventListener('pageshow', function () {
-            if (navigator.onLine && !window.__lumenLockingOut) {
-              reg.update().catch(function () {});
-              runVersionCheck(false);
-            }
-          });
-          window.addEventListener('online', function () {
-            if (!window.__lumenLockingOut) {
-              reg.update().catch(function () {});
-              runVersionCheck(false);
-            }
-          });
+          if (!swPostListenersBound) {
+            swPostListenersBound = true;
+            window.addEventListener('pageshow', function () {
+              if (navigator.onLine && !window.__lumenLockingOut) {
+                reg.update().catch(function () {});
+                runVersionCheck(false);
+              }
+            });
+            window.addEventListener('online', function () {
+              if (!window.__lumenLockingOut) {
+                reg.update().catch(function () {});
+                runVersionCheck(false);
+              }
+            });
+          }
         })
         .catch(function () {
           runVersionCheck(false);

@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.17" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.18" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2418,7 +2418,14 @@
                 srcBlob = localRec.audioBlob;
               } else {
                 const signedUrl = await getPlayableCloudUrl(track, false);
-                const resp = await fetch(signedUrl);
+                const dlCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const dlTimer = dlCtrl ? setTimeout(() => { try { dlCtrl.abort(); } catch {} }, 90000) : null;
+                let resp;
+                try {
+                  resp = await fetch(signedUrl, { signal: dlCtrl ? dlCtrl.signal : undefined });
+                } finally {
+                  if (dlTimer) clearTimeout(dlTimer);
+                }
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 srcBlob = await resp.blob();
               }
@@ -2531,11 +2538,19 @@
             const putHeaders = init.storage === 'backup'
               ? (attempt === 0 ? { 'Content-Type': mimeType } : {})
               : { 'Content-Type': mimeType, 'x-upsert': (replace || attempt > 0) ? 'true' : 'false' };
-            const uploadResp = await fetch(init.uploadUrl, {
-              method: 'PUT',
-              headers: putHeaders,
-              body: file
-            });
+            const upCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const upTimer = upCtrl ? setTimeout(() => { try { upCtrl.abort(); } catch {} }, 120000) : null;
+            let uploadResp;
+            try {
+              uploadResp = await fetch(init.uploadUrl, {
+                method: 'PUT',
+                headers: putHeaders,
+                body: file,
+                signal: upCtrl ? upCtrl.signal : undefined
+              });
+            } finally {
+              if (upTimer) clearTimeout(upTimer);
+            }
             if (uploadResp.ok) {
               putOk = true;
               break;
@@ -5683,7 +5698,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.17';
+            const keepName = 'lumen-music-shell-v1.2.18';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -5815,7 +5830,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.17'
+                version: '1.2.18'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -5839,7 +5854,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.17'
+                version: '1.2.18'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -11335,7 +11350,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.17 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.18 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -11626,7 +11641,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.17_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.18_' + Date.now().toString(36));
             }
           });
         }
@@ -11671,7 +11686,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.17';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.18';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -11697,7 +11712,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.17'
+                version: '1.2.18'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -11722,14 +11737,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.17',
+                deviceVersion: '1.2.18',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.17&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.18&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -12555,23 +12570,35 @@
         }
         setTimeout(() => silentBackendHousekeeping(false), 8000);
         setTimeout(() => runSelfHealCycle(false), 2400);
-        setInterval(() => {
-          if (!document.hidden || isCachingOffline || isSwDownloading) {
-            selfHealDownloadWatchdog().catch(() => {});
+        // Managed background intervals (cleared cleanly on pagehide, restarted once on bfcache pageshow)
+        if (!Array.isArray(window.__lumenBgIntervals)) window.__lumenBgIntervals = [];
+        const stopManagedIntervals = () => {
+          while (window.__lumenBgIntervals.length) {
+            try { clearInterval(window.__lumenBgIntervals.pop()); } catch {}
           }
-        }, 10000);
-        setInterval(() => {
-          if (!document.hidden && navigator.onLine) silentBackendHousekeeping(false);
-        }, 180000);
-        setInterval(() => {
-          if (!document.hidden && navigator.onLine) runSelfHealCycle(false);
-        }, 30000);
-        // Continuous Background Auto-Push loop: keeps saving pending tracks even if previous attempt cooled down
-        setInterval(() => {
-          if ((!document.hidden || isCachingOffline || isSwDownloading) && state.autoOfflineSave && navigator.onLine && !isCachingOffline && !isSyncingCloud && quotaBlockedUntil <= Date.now()) {
-            pushDeviceAutoDownloads(false);
-          }
-        }, 15000);
+          if (scrollIdleTimer) { clearTimeout(scrollIdleTimer); scrollIdleTimer = null; }
+        };
+        const startManagedIntervals = () => {
+          stopManagedIntervals();
+          window.__lumenBgIntervals.push(setInterval(() => {
+            if (!document.hidden || isCachingOffline || isSwDownloading) {
+              selfHealDownloadWatchdog().catch(() => {});
+            }
+          }, 10000));
+          window.__lumenBgIntervals.push(setInterval(() => {
+            if (!document.hidden && navigator.onLine) silentBackendHousekeeping(false);
+          }, 180000));
+          window.__lumenBgIntervals.push(setInterval(() => {
+            if (!document.hidden && navigator.onLine) runSelfHealCycle(false);
+          }, 30000));
+          // Continuous Background Auto-Push loop: keeps saving pending tracks even if previous attempt cooled down
+          window.__lumenBgIntervals.push(setInterval(() => {
+            if ((!document.hidden || isCachingOffline || isSwDownloading) && state.autoOfflineSave && navigator.onLine && !isCachingOffline && !isSyncingCloud && quotaBlockedUntil <= Date.now()) {
+              pushDeviceAutoDownloads(false);
+            }
+          }, 15000));
+        };
+        startManagedIntervals();
         const onBackgroundHandoff = () => {
           try {
             if (!state.autoOfflineSave || !navigator.onLine || !isCloudConfigured() || quotaBlockedUntil > Date.now()) return;
@@ -12615,8 +12642,18 @@
             silentBackendHousekeeping(true);
           }
         });
-        window.addEventListener('pagehide', onBackgroundHandoff);
-        window.addEventListener('pageshow', onResumeCheckBg);
+        window.addEventListener('pagehide', () => {
+          stopManagedIntervals();
+          if (vizRafId) { cancelAnimationFrame(vizRafId); vizRafId = null; }
+          onBackgroundHandoff();
+        });
+        window.addEventListener('pageshow', (ev) => {
+          if (ev && ev.persisted) {
+            startManagedIntervals();
+            startVisualizerLoop();
+          }
+          onResumeCheckBg();
+        });
         window.addEventListener('focus', onResumeCheckBg);
         window.addEventListener('online', () => {
           failedTrackCooldowns.clear();
@@ -12840,7 +12877,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.17_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.18_' + Date.now().toString(36));
             }
             return;
           }
@@ -13215,6 +13252,8 @@
       // 18. INITIALIZATION (INSTANT ZERO-WAIT BOOT + NON-BLOCKING IDB HYDRATE)
       // =========================================================================
       async function boot() {
+        if (window.__lumenPlayerBooted) return;
+        window.__lumenPlayerBooted = true;
         const hideSplash = () => {
           const splash = document.getElementById('splashScreen');
           if (splash) splash.classList.add('hidden-splash');
@@ -13530,8 +13569,10 @@
       window.addEventListener('pointerleave', function () { pointer.active = false; }, { passive: true });
       document.addEventListener('visibilitychange', function () { if (!document.hidden && !reduceMotion) start(); });
       window.addEventListener('lumen:bg-resume', function () { if (!reduceMotion) start(); });
-      if (typeof MutationObserver !== 'undefined') {
-        var obs = new MutationObserver(function () {
+      var obs = null;
+      function attachObs() {
+        if (obs || typeof MutationObserver === 'undefined') return;
+        obs = new MutationObserver(function () {
           if (!isOverlayOpen() && !reduceMotion) start();
         });
         ['expandedPlayer', 'devProfileModal', 'devPhotoLightbox'].forEach(function (id) {
@@ -13539,9 +13580,24 @@
           if (el) obs.observe(el, { attributes: true, attributeFilter: ['class'] });
         });
       }
+      function detachObs() {
+        if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
+      }
+      attachObs();
+      window.addEventListener('pagehide', function () {
+        if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+        if (resizeRaf !== null) { cancelAnimationFrame(resizeRaf); resizeRaf = null; }
+        detachObs();
+      });
+      window.addEventListener('pageshow', function (ev) {
+        if (ev && ev.persisted) {
+          attachObs();
+          if (!reduceMotion) start();
+        }
+      });
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.17"></script>
+  <script src="./update-overlay.js?v=1.2.18"></script>
 </body>
 </html>

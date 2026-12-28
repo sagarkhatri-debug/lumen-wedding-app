@@ -15,7 +15,7 @@
   <link rel="prefetch" href="./player" as="document" />
   <link rel="prefetch" href="./vendor/tailwind.min.js" as="script" />
   <link rel="prefetch" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.17" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.18" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -2676,12 +2676,18 @@
         buildGrid();
         start();
 
-        // Resume canvas cleanly after modal/lightbox closes
-        document.addEventListener('click', function () {
-          setTimeout(function () { if (!modalOpen() && !reduceMotion) start(); }, 40);
-        }, { passive: true });
+        // Resume canvas cleanly after modal/lightbox closes (debounced — never stacks timers on rapid clicks)
+        var clickResumeTimer = null;
+        function scheduleCanvasResume() {
+          if (clickResumeTimer) clearTimeout(clickResumeTimer);
+          clickResumeTimer = setTimeout(function () {
+            clickResumeTimer = null;
+            if (!modalOpen() && !reduceMotion) start();
+          }, 40);
+        }
+        document.addEventListener('click', scheduleCanvasResume, { passive: true });
         document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape') setTimeout(function () { if (!modalOpen() && !reduceMotion) start(); }, 40);
+          if (e.key === 'Escape') scheduleCanvasResume();
         }, { passive: true });
 
         var resizeRafIdx = null;
@@ -2701,11 +2707,20 @@
         }, { passive: true });
         document.addEventListener('visibilitychange', function () {
           document.documentElement.classList.toggle('tab-hidden', Boolean(document.hidden));
+          if (document.hidden && rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
           if (!document.hidden && !reduceMotion) start();
+        });
+        window.addEventListener('pagehide', function () {
+          if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+          if (resizeRafIdx !== null) { cancelAnimationFrame(resizeRafIdx); resizeRafIdx = null; }
+          if (clickResumeTimer) { clearTimeout(clickResumeTimer); clickResumeTimer = null; }
+        });
+        window.addEventListener('pageshow', function (ev) {
+          if (ev && ev.persisted && !reduceMotion) start();
         });
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=1.2.17"></script>
+  <script src="./update-overlay.js?v=1.2.18"></script>
 </body>
 </html>

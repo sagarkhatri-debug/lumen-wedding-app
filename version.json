@@ -1,8 +1,13 @@
 {
-  "version": "1.2.17",
-  "minVersion": "1.2.17",
-  "updatedAt": "2026-12-28T16:36:00+05:00",
+  "version": "1.2.18",
+  "minVersion": "1.2.18",
+  "updatedAt": "2026-12-28T16:45:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.18",
+      "title": "Zero-Leak Long-Session & Repeated-Open Stability",
+      "note": "Eliminated uncancelled timers, duplicate boot/updater listeners on repeated opens/bfcache restores, unbounded AbortController-less upload/download fetches, un-disconnected MutationObserver on pagehide, and rapid-click timeout stacking across /player, /, /install, and update-overlay.js."
+    },
     {
       "version": "1.2.17",
       "title": "60/120 FPS iOS Motion, GPU Memory & Caching Optimization",

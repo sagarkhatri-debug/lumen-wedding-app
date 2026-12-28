@@ -578,7 +578,7 @@
         </div>
         <div>
           <div class="brand-title lumen-gradient-text">LUMEN MUSIC PLAYER</div>
-          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.17</div>
+          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.18</div>
         </div>
       </div>
       <div class="top-right">
@@ -872,6 +872,12 @@
         if (ev && ev.persisted && appInstalledNow) {
           showOpenReadyFallback();
         }
+      });
+      window.addEventListener('pagehide', function () {
+        if (autoLaunchTimer) { clearTimeout(autoLaunchTimer); autoLaunchTimer = null; }
+        if (launchRetryTimer) { clearTimeout(launchRetryTimer); launchRetryTimer = null; }
+        if (launchFallbackTimer) { clearTimeout(launchFallbackTimer); launchFallbackTimer = null; }
+        promptWaiters.length = 0;
       });
       document.addEventListener('visibilitychange', function () {
         document.documentElement.classList.toggle('tab-hidden', Boolean(document.hidden));
