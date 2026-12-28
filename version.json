@@ -1,8 +1,13 @@
 {
-  "version": "1.2.18",
-  "minVersion": "1.2.18",
-  "updatedAt": "2026-12-28T16:45:00+05:00",
+  "version": "1.2.19",
+  "minVersion": "1.2.19",
+  "updatedAt": "2026-12-28T16:56:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.19",
+      "title": "Urgent Fix: All Songs Restored (Fixed v1.2.18 Startup Crash)",
+      "note": "Fixed a Temporal Dead Zone ReferenceError (scrollIdleTimer accessed before declaration) introduced in v1.2.18 that halted player initialization before loading cloud/offline songs and artwork. All 136+ cloud songs are 100% safe and now load immediately."
+    },
     {
       "version": "1.2.18",
       "title": "Zero-Leak Long-Session & Repeated-Open Stability",
