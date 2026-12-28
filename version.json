@@ -1,8 +1,13 @@
 {
-  "version": "1.2.15",
-  "minVersion": "1.2.15",
-  "updatedAt": "2026-12-27T11:05:00+05:00",
+  "version": "1.2.16",
+  "minVersion": "1.2.16",
+  "updatedAt": "2026-12-28T16:08:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.16",
+      "title": "Mashup & DJ FX Bug Fixes + 14-Shield Self-Heal Agent",
+      "note": "Routed Mashup decks through the full 6-band EQ/Reverb/Echo/Limiter DSP chain, synced speed/pitch/mute across both decks, fixed seek-before-play drop jump, added short-track ended auto-advance, pause-safe crossfade timer, auto-skip for broken tracks, scroll-safe song picking, strict DJ FX value sanitization, and upgraded the silent-for-users / Admin-only Self-Heal Agent to 14 shields (added Mashup Mix & DJ FX auto-recovery)."
+    },
     {
       "version": "1.2.15",
       "title": "Instant Zero-Abort Player Entry & SWR App Shell",

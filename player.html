@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.15" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.16" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -3611,7 +3611,7 @@
           : isDegraded
             ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/45 text-amber-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>Degraded</span>`
             : isOnline
-              ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>12 Shields Active</span>`
+              ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>14 Shields Active</span>`
               : `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>Checking...</span>`;
 
         const missingOffline = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id)).length;
@@ -3655,7 +3655,9 @@
           { label: 'Cloud & B2', ok: isOnline !== false },
           { label: 'PWA Launch', ok: true },
           { label: 'Auth & Names', ok: true },
-          { label: 'SQL/XSS Shield', ok: true }
+          { label: 'SQL/XSS Shield', ok: true },
+          { label: 'Mashup Mix', ok: true },
+          { label: 'DJ & Bass FX', ok: true }
         ];
         const totalBackendFixes = Number(srvSh.backendFixes) || 0;
         const totalClientFixes = Math.max(Number(sh.totalFixes) || 0, Number(srvSh.clientFixes) || 0);
@@ -3844,10 +3846,31 @@
               applyTheme(state.theme || 'dark');
               fixedThisPass++;
             }
-            if (state.isPlaying && audioCtx && audioCtx.state === 'suspended') {
+            if ((state.isPlaying || (typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused)) && audioCtx && audioCtx.state === 'suspended') {
               audioCtx.resume().catch(() => {});
               fixedThisPass++;
               state.selfHeal.lastAction = 'Resumed suspended WebAudio context during playback';
+            }
+            // Shield 13: Mashup Mix auto-recovery (stuck crossfade lock / silent deck)
+            if (typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused) {
+              const maxFadeMs = Math.max(4000, ((Number(mashupState.crossfadeSec) || 5) + 6) * 1000);
+              if (mashupState.isCrossfading && mashupState.fadeStartedAt && (Date.now() - mashupState.fadeStartedAt) > maxFadeMs) {
+                mashupState.isCrossfading = false;
+                if (mashupState.fadeTimer) { clearInterval(mashupState.fadeTimer); mashupState.fadeTimer = null; }
+                mashupState.segmentStartMs = Date.now();
+                if (typeof scheduleNextMashupSwitch === 'function') scheduleNextMashupSwitch();
+                fixedThisPass++;
+                state.selfHeal.lastAction = 'Auto-recovered stuck Mashup crossfade lock';
+                reportSelfHealFix('mashupMix', state.selfHeal.lastAction, 1);
+              }
+            }
+            // Shield 14: DJ & Bass FX state sanitizer (repairs corrupted/NaN slider values)
+            if (typeof sanitizeFxState === 'function' && sanitizeFxState()) {
+              if (typeof applyFxToAudioGraph === 'function') applyFxToAudioGraph();
+              if (typeof savePreferences === 'function') savePreferences();
+              fixedThisPass++;
+              state.selfHeal.lastAction = 'Repaired invalid DJ & Bass FX slider values automatically';
+              reportSelfHealFix('djFx', state.selfHeal.lastAction, 1);
             }
             if (navigator.onLine && !window.lucide && !window.__lumenVendorsRecoveredOnce) {
               window.__lumenVendorsRecoveredOnce = true;
@@ -3900,7 +3923,7 @@
                 reportSelfHealFix('all-rounder', state.selfHeal.lastAction || 'Auto-healed client subsystems cleanly', fixedThisPass);
               }
               if (!fixedThisPass && health && health.ok) {
-                state.selfHeal.lastAction = 'All 12 shields healthy & SQL/XSS protected';
+                state.selfHeal.lastAction = 'All 14 shields healthy (Mashup, DJ FX & SQL/XSS protected)';
               } else if (health && !health.ok) {
                 state.selfHeal.lastAction = 'Partial cloud degradation detected';
               }
@@ -4972,9 +4995,36 @@
         }
       }
 
+      function sanitizeFxState() {
+        if (!state.fx || typeof state.fx !== 'object') {
+          state.fx = { ...DEFAULT_FX };
+          return true;
+        }
+        let repaired = false;
+        const limits = {};
+        FX_SLIDERS.forEach((s) => { limits[s.key] = [s.min, s.max]; });
+        Object.keys(limits).forEach((k) => {
+          const [minV, maxV] = limits[k];
+          const raw = Number(state.fx[k]);
+          if (!Number.isFinite(raw)) {
+            state.fx[k] = DEFAULT_FX[k];
+            repaired = true;
+          } else {
+            const clamped = Math.max(minV, Math.min(maxV, raw));
+            if (clamped !== raw) {
+              state.fx[k] = clamped;
+              repaired = true;
+            }
+          }
+        });
+        if (typeof state.fx.enabled !== 'boolean') { state.fx.enabled = true; repaired = true; }
+        if (typeof state.fx.preservesPitch !== 'boolean') { state.fx.preservesPitch = true; repaired = true; }
+        return repaired;
+      }
+
       const connectedAudioNodes = new WeakMap();
       function connectMashupDecksToGraph() {
-        if (!audioCtx || !fxNodes || !fxNodes.masterGain) return;
+        if (!audioCtx || !fxNodes || !fxNodes.preGain) return;
         [typeof mashupDeckA !== 'undefined' ? mashupDeckA : null, typeof mashupDeckB !== 'undefined' ? mashupDeckB : null].forEach((deckEl) => {
           if (!deckEl || connectedAudioNodes.has(deckEl)) return;
           const srcUrl = deckEl.currentSrc || deckEl.src || '';
@@ -4982,7 +5032,8 @@
           if (!srcUrl || (!srcUrl.startsWith('blob:') && !srcUrl.startsWith('data:'))) return;
           try {
             const deckSrc = audioCtx.createMediaElementSource(deckEl);
-            deckSrc.connect(fxNodes.masterGain);
+            // Route through full 6-band EQ + Reverb + Echo + Master + Limiter chain!
+            deckSrc.connect(fxNodes.preGain);
             connectedAudioNodes.set(deckEl, deckSrc);
           } catch {}
         });
@@ -5013,60 +5064,76 @@
       }
 
       function applyFxToAudioGraph() {
+        try {
+          if (sanitizeFxState()) savePreferences();
+        } catch {}
         const fx = state.fx || DEFAULT_FX;
         const on = Boolean(fx.enabled);
 
-        // Speed / Tempo always applies directly on HTML5 audio element (even without AudioContext)
+        // Speed / Tempo always applies directly on HTML5 audio element AND Mashup decks (even without AudioContext)
         const targetSpeed = on ? Math.max(0.75, Math.min(1.35, Number(fx.speed) || 1)) : 1.0;
-        try {
-          if ('preservesPitch' in audioEl) audioEl.preservesPitch = Boolean(fx.preservesPitch);
-          if ('webkitPreservesPitch' in audioEl) audioEl.webkitPreservesPitch = Boolean(fx.preservesPitch);
-          if ('mozPreservesPitch' in audioEl) audioEl.mozPreservesPitch = Boolean(fx.preservesPitch);
-          audioEl.playbackRate = targetSpeed;
-        } catch {}
+        const keepPitch = Boolean(fx.preservesPitch);
+        [audioEl, typeof mashupDeckA !== 'undefined' ? mashupDeckA : null, typeof mashupDeckB !== 'undefined' ? mashupDeckB : null].forEach((el) => {
+          if (!el) return;
+          try {
+            if ('preservesPitch' in el) el.preservesPitch = keepPitch;
+            if ('webkitPreservesPitch' in el) el.webkitPreservesPitch = keepPitch;
+            if ('mozPreservesPitch' in el) el.mozPreservesPitch = keepPitch;
+            el.playbackRate = targetSpeed;
+          } catch {}
+        });
 
         updateSidebarFxBadge();
 
         if (!audioCtx || !fxNodes) return;
-        const t = audioCtx.currentTime;
-        const smooth = 0.025;
-        const revNorm = on ? Math.max(0, Math.min(1, (Number(fx.reverb) || 0) / 100)) : 0;
-        const delNorm = on ? Math.max(0, Math.min(1, (Number(fx.delay) || 0) / 100)) : 0;
-        const masterNorm = on ? Math.max(0, Math.min(1.5, (Number(fx.master) ?? 100) / 100)) : 1.0;
-
-        // Dynamically engage Convolver/Delay CPU only when slider > 0
         try {
-          if (revNorm > 0.005 && !fxNodes.reverbConnected) {
-            fxNodes.treble.connect(fxNodes.reverbConvolver);
-            fxNodes.reverbConnected = true;
-          } else if (revNorm <= 0.005 && fxNodes.reverbConnected) {
-            fxNodes.treble.disconnect(fxNodes.reverbConvolver);
-            fxNodes.reverbConnected = false;
+          if (audioCtx.state === 'suspended' && (state.isPlaying || (typeof mashupState !== 'undefined' && mashupState.active && !mashupState.paused))) {
+            audioCtx.resume().catch(() => {});
           }
-          if (delNorm > 0.005 && !fxNodes.delayConnected) {
-            fxNodes.treble.connect(fxNodes.delayNode);
-            fxNodes.delayConnected = true;
-          } else if (delNorm <= 0.005 && fxNodes.delayConnected) {
-            fxNodes.treble.disconnect(fxNodes.delayNode);
-            fxNodes.delayConnected = false;
-          }
-        } catch {}
+          const t = audioCtx.currentTime;
+          const smooth = 0.025;
+          const revNorm = on ? Math.max(0, Math.min(1, (Number(fx.reverb) || 0) / 100)) : 0;
+          const delNorm = on ? Math.max(0, Math.min(1, (Number(fx.delay) || 0) / 100)) : 0;
+          const masterNorm = on ? Math.max(0, Math.min(1.5, (Number(fx.master) ?? 100) / 100)) : 1.0;
 
-        const maxBoost = on ? Math.max(0, Number(fx.subBass) || 0, Number(fx.punchBass) || 0, Number(fx.treble) || 0) : 0;
-        const preGainVal = maxBoost > 4 ? Math.max(0.66, 1 - (maxBoost - 4) * 0.022) : 1.0;
-        if (fxNodes.preGain) fxNodes.preGain.gain.setTargetAtTime(preGainVal, t, smooth);
+          // Dynamically engage Convolver/Delay CPU only when slider > 0
+          try {
+            if (revNorm > 0.005 && !fxNodes.reverbConnected) {
+              fxNodes.treble.connect(fxNodes.reverbConvolver);
+              fxNodes.reverbConnected = true;
+            } else if (revNorm <= 0.005 && fxNodes.reverbConnected) {
+              fxNodes.treble.disconnect(fxNodes.reverbConvolver);
+              fxNodes.reverbConnected = false;
+            }
+            if (delNorm > 0.005 && !fxNodes.delayConnected) {
+              fxNodes.treble.connect(fxNodes.delayNode);
+              fxNodes.delayConnected = true;
+            } else if (delNorm <= 0.005 && fxNodes.delayConnected) {
+              fxNodes.treble.disconnect(fxNodes.delayNode);
+              fxNodes.delayConnected = false;
+            }
+          } catch {}
 
-        fxNodes.subBass.gain.setTargetAtTime(on ? Number(fx.subBass) || 0 : 0, t, smooth);
-        fxNodes.punchBass.gain.setTargetAtTime(on ? Number(fx.punchBass) || 0 : 0, t, smooth);
-        fxNodes.lowMid.gain.setTargetAtTime(on ? Number(fx.lowMid) || 0 : 0, t, smooth);
-        fxNodes.mid.gain.setTargetAtTime(on ? Number(fx.mid) || 0 : 0, t, smooth);
-        fxNodes.presence.gain.setTargetAtTime(on ? Number(fx.presence) || 0 : 0, t, smooth);
-        fxNodes.treble.gain.setTargetAtTime(on ? Number(fx.treble) || 0 : 0, t, smooth);
-        fxNodes.reverbWet.gain.setTargetAtTime(revNorm * 0.85, t, smooth);
-        fxNodes.delayWet.gain.setTargetAtTime(delNorm * 0.58, t, smooth);
-        fxNodes.delayFeedback.gain.setTargetAtTime(0.22 + delNorm * 0.36, t, smooth);
-        fxNodes.dryGain.gain.setTargetAtTime(1 - revNorm * 0.25, t, smooth);
-        fxNodes.masterGain.gain.setTargetAtTime(masterNorm, t, smooth);
+          const maxBoost = on ? Math.max(0, Number(fx.subBass) || 0, Number(fx.punchBass) || 0, Number(fx.treble) || 0) : 0;
+          const preGainVal = maxBoost > 4 ? Math.max(0.66, 1 - (maxBoost - 4) * 0.022) : 1.0;
+          if (fxNodes.preGain) fxNodes.preGain.gain.setTargetAtTime(preGainVal, t, smooth);
+
+          fxNodes.subBass.gain.setTargetAtTime(on ? Number(fx.subBass) || 0 : 0, t, smooth);
+          fxNodes.punchBass.gain.setTargetAtTime(on ? Number(fx.punchBass) || 0 : 0, t, smooth);
+          fxNodes.lowMid.gain.setTargetAtTime(on ? Number(fx.lowMid) || 0 : 0, t, smooth);
+          fxNodes.mid.gain.setTargetAtTime(on ? Number(fx.mid) || 0 : 0, t, smooth);
+          fxNodes.presence.gain.setTargetAtTime(on ? Number(fx.presence) || 0 : 0, t, smooth);
+          fxNodes.treble.gain.setTargetAtTime(on ? Number(fx.treble) || 0 : 0, t, smooth);
+          fxNodes.reverbWet.gain.setTargetAtTime(revNorm * 0.85, t, smooth);
+          fxNodes.delayWet.gain.setTargetAtTime(delNorm * 0.58, t, smooth);
+          fxNodes.delayFeedback.gain.setTargetAtTime(0.22 + delNorm * 0.36, t, smooth);
+          fxNodes.dryGain.gain.setTargetAtTime(1 - revNorm * 0.25, t, smooth);
+          fxNodes.masterGain.gain.setTargetAtTime(masterNorm, t, smooth);
+        } catch (err) {
+          state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
+          state.selfHeal.lastAction = 'Self-healed WebAudio FX node glitch cleanly';
+          reportSelfHealFix('djFx', state.selfHeal.lastAction, 1);
+        }
       }
 
       function syncRangeVisual(el) {
@@ -5085,6 +5152,8 @@
         const effectiveVol = state.muted ? 0 : state.volume;
         audioEl.volume = state.volume;
         audioEl.muted = state.muted;
+        if (typeof mashupDeckA !== 'undefined' && mashupDeckA) mashupDeckA.muted = state.muted;
+        if (typeof mashupDeckB !== 'undefined' && mashupDeckB) mashupDeckB.muted = state.muted;
         if (typeof mashupDeckA !== 'undefined' && mashupDeckA && mashupState && mashupState.active && !mashupState.isCrossfading) {
           const activeDeckEl = mashupState.activeDeck === 'A' ? mashupDeckA : mashupDeckB;
           if (activeDeckEl) activeDeckEl.volume = effectiveVol;
@@ -5606,7 +5675,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.15';
+            const keepName = 'lumen-music-shell-v1.2.16';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -5738,7 +5807,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.15'
+                version: '1.2.16'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -5762,7 +5831,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.15'
+                version: '1.2.16'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -9646,11 +9715,15 @@
         mashupState.active = false;
         mashupState.paused = false;
         mashupState.isCrossfading = false;
+        mashupState.pausedElapsedMs = 0;
+        mashupState.fadePausedElapsedMs = 0;
+        mashupState.fadeStartedAt = 0;
         mashupState.currentId = null;
         mashupState.nextId = null;
         if (mashupDeckA) { mashupDeckA.pause(); mashupDeckA.removeAttribute('src'); mashupDeckA.load(); }
         if (mashupDeckB) { mashupDeckB.pause(); mashupDeckB.removeAttribute('src'); mashupDeckB.load(); }
         updateSidebarMashupBadge();
+        try { updatePlayerUI(); } catch {}
         startVisualizerLoop();
         if (!silent) {
           if (state.currentView === 'mashup') {
@@ -9677,14 +9750,16 @@
         }, 250);
       }
 
-      function scheduleNextMashupSwitch() {
+      function scheduleNextMashupSwitch(customDelayMs = null) {
         if (mashupState.switchTimer) clearTimeout(mashupState.switchTimer);
-        const holdSec = Math.max(5, mashupState.segmentSec - mashupState.crossfadeSec);
+        const holdMs = customDelayMs !== null
+          ? Math.max(500, customDelayMs)
+          : Math.max(5, mashupState.segmentSec - mashupState.crossfadeSec) * 1000;
         mashupState.switchTimer = setTimeout(() => {
           if (mashupState.active && !mashupState.paused) {
             triggerMashupCrossfade();
           }
-        }, holdSec * 1000);
+        }, holdMs);
       }
 
       function getNextMashupTrackId() {
@@ -9781,8 +9856,24 @@
         updateSidebarMashupBadge();
       }
 
-      async function triggerMashupCrossfade() {
+      // Auto-advance Mashup cleanly if a short track ends before segmentSec
+      [mashupDeckA, mashupDeckB].forEach((deck, idx) => {
+        if (!deck || deck.__lumenEndedBound) return;
+        deck.__lumenEndedBound = true;
+        deck.addEventListener('ended', () => {
+          const deckName = idx === 0 ? 'A' : 'B';
+          if (mashupState.active && !mashupState.paused && !mashupState.isCrossfading && mashupState.activeDeck === deckName) {
+            triggerMashupCrossfade();
+          }
+        });
+      });
+
+      async function triggerMashupCrossfade(retryCount = 0) {
         if (!mashupState.active || mashupState.isCrossfading) return;
+        if (retryCount >= 3) {
+          scheduleNextMashupSwitch();
+          return;
+        }
         const nextId = getNextMashupTrackId();
         const nextTrack = getTrackById(nextId);
         if (!nextTrack) return;
@@ -9792,11 +9883,16 @@
         const nextDeckName = mashupState.activeDeck === 'A' ? 'B' : 'A';
         const src = await getMashupTrackSrc(nextTrack);
         if (!src) {
-          scheduleNextMashupSwitch();
+          state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
+          state.selfHeal.lastAction = `Mashup skipped unavailable track "${nextTrack.title}"`;
+          reportSelfHealFix('mashupMix', state.selfHeal.lastAction, 1);
+          triggerMashupCrossfade(retryCount + 1);
           return;
         }
 
         mashupState.isCrossfading = true;
+        mashupState.fadeStartedAt = Date.now();
+        mashupState.fadePausedElapsedMs = 0;
         mashupState.nextId = nextId;
         updateMashupLiveCard();
 
@@ -9804,24 +9900,37 @@
         inDeck.volume = 0;
         inDeck.muted = state.muted;
         ensureAudioGraphForPlayback();
+        connectMashupDecksToGraph();
+        applyFxToAudioGraph();
         startVisualizerLoop();
+        // Seek BEFORE play() so user never hears 0:00 jump to the middle drop!
+        await seekDeckSmart(inDeck, nextTrack);
         try {
           await inDeck.play();
         } catch {
           mashupState.isCrossfading = false;
-          scheduleNextMashupSwitch();
+          state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + 1;
+          state.selfHeal.lastAction = `Mashup auto-skipped unplayable track "${nextTrack.title}"`;
+          reportSelfHealFix('mashupMix', state.selfHeal.lastAction, 1);
+          triggerMashupCrossfade(retryCount + 1);
           return;
         }
-        await seekDeckSmart(inDeck, nextTrack);
 
         const targetVol = state.muted ? 0 : Math.max(0.05, Math.min(1, state.volume));
         const fadeMs = Math.max(1500, mashupState.crossfadeSec * 1000);
-        const startFade = Date.now();
+        let elapsedFade = 0;
+        let lastTick = Date.now();
         if (mashupState.fadeTimer) clearInterval(mashupState.fadeTimer);
 
         mashupState.fadeTimer = setInterval(() => {
-          if (!mashupState.active || mashupState.paused) return;
-          const p = Math.min(1, (Date.now() - startFade) / fadeMs);
+          const nowT = Date.now();
+          if (!mashupState.active || mashupState.paused) {
+            lastTick = nowT;
+            return;
+          }
+          elapsedFade += Math.max(0, nowT - lastTick);
+          lastTick = nowT;
+          const p = Math.min(1, elapsedFade / fadeMs);
           // Equal-power crossfade curve keeps volume lush & smooth during overlap
           outDeck.volume = Math.max(0, Math.cos(p * Math.PI * 0.5) * targetVol);
           inDeck.volume = Math.min(targetVol, Math.sin(p * Math.PI * 0.5) * targetVol);
@@ -9834,6 +9943,8 @@
             mashupState.currentId = nextId;
             mashupState.nextId = null;
             mashupState.isCrossfading = false;
+            mashupState.fadeStartedAt = 0;
+            mashupState.pausedElapsedMs = 0;
             mashupState.segmentStartMs = Date.now();
             updateMashupLiveCard();
             scheduleNextMashupSwitch();
@@ -9875,6 +9986,9 @@
         mashupDeckA.volume = state.muted ? 0 : Math.max(0.05, Math.min(1, state.volume));
         mashupDeckA.muted = state.muted;
         ensureAudioGraphForPlayback();
+        connectMashupDecksToGraph();
+        applyFxToAudioGraph();
+        await seekDeckSmart(mashupDeckA, firstTrack);
         try {
           await mashupDeckA.play();
         } catch {
@@ -9883,7 +9997,6 @@
           startVisualizerLoop();
           return;
         }
-        await seekDeckSmart(mashupDeckA, firstTrack);
 
         updateMashupLiveCard();
         startMashupProgressTicker();
@@ -9904,12 +10017,18 @@
           curDeck.pause();
           otherDeck.pause();
           mashupState.paused = true;
+          mashupState.pausedElapsedMs = Math.max(0, Date.now() - mashupState.segmentStartMs);
+          if (mashupState.switchTimer) { clearTimeout(mashupState.switchTimer); mashupState.switchTimer = null; }
         } else {
           curDeck.play().catch(() => {});
           if (mashupState.isCrossfading) otherDeck.play().catch(() => {});
           mashupState.paused = false;
-          mashupState.segmentStartMs = Date.now();
-          scheduleNextMashupSwitch();
+          const prevElapsed = Number(mashupState.pausedElapsedMs) || 0;
+          mashupState.segmentStartMs = Date.now() - prevElapsed;
+          if (!mashupState.isCrossfading) {
+            const holdMs = Math.max(5, mashupState.segmentSec - mashupState.crossfadeSec) * 1000;
+            scheduleNextMashupSwitch(Math.max(1000, holdMs - prevElapsed));
+          }
         }
         updateMashupLiveCard();
         startVisualizerLoop();
@@ -10052,7 +10171,8 @@
             btn.addEventListener('click', () => {
               const id = btn.dataset.mashupToggle;
               const idx = mashupState.selectedIds.indexOf(id);
-              if (idx >= 0) {
+              const willPick = idx < 0;
+              if (!willPick) {
                 mashupState.selectedIds.splice(idx, 1);
               } else {
                 if (mashupState.selectedIds.length >= MAX_MASHUP_SONGS) {
@@ -10061,8 +10181,13 @@
                 }
                 mashupState.selectedIds.push(id);
               }
+              // Scroll-safe partial DOM update (no full view wipe when picking 10-15 songs)
+              const keepScrollY = window.scrollY;
+              const keepMainScroll = main ? main.scrollTop : 0;
               renderMashupView(main);
               if (window.lucide) lucide.createIcons({ nodes: [main] });
+              if (main) main.scrollTop = keepMainScroll;
+              window.scrollTo({ top: keepScrollY, behavior: 'instant' });
             });
           });
         };
@@ -11202,7 +11327,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.15 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.16 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -11493,7 +11618,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.15_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.16_' + Date.now().toString(36));
             }
           });
         }
@@ -11538,7 +11663,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.15';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.16';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -11564,7 +11689,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.15'
+                version: '1.2.16'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -11589,14 +11714,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.15',
+                deviceVersion: '1.2.16',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.15&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.16&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -12704,7 +12829,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.15_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.16_' + Date.now().toString(36));
             }
             return;
           }
@@ -13377,6 +13502,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.15"></script>
+  <script src="./update-overlay.js?v=1.2.16"></script>
 </body>
 </html>

@@ -590,7 +590,7 @@ const DEFAULT_SELF_HEAL_SIGNAL = {
   backendFixes: 0,
   clientFixes: 0,
   securityBlocks: 0,
-  lastEvent: '12-Shield Extraordinary Self-Heal armed',
+  lastEvent: '14-Shield Extraordinary Self-Heal armed',
   lastFixedModule: 'all',
   lastAuditAt: null as string | null,
   subsystems: {
@@ -606,8 +606,10 @@ const DEFAULT_SELF_HEAL_SIGNAL = {
     pwaLaunch: true,
     authNames: true,
     securityShield: true,
+    mashupMix: true,
+    djFx: true,
   },
-  version: '1.2.13',
+  version: '1.2.16',
 };
 let cachedSelfHealSignal: { value: typeof DEFAULT_SELF_HEAL_SIGNAL; at: number } | null = null;
 let lastBackendAuditMs = 0;
@@ -623,7 +625,7 @@ async function recordSecurityBlock(admin: any, moduleName: string, reason: strin
       lastEvent: `Blocked ${moduleName}: ${reason}`.slice(0, 140),
       lastFixedModule: 'securityShield',
       lastAuditAt: nowIso,
-      version: '1.2.13',
+      version: '1.2.16',
     };
     await admin.from('lumen_runtime_config').upsert({
       key: 'self_heal_config',
@@ -650,7 +652,7 @@ async function getSelfHealSignal(admin: any, bypassCache = false) {
         backendFixes: Math.max(0, Number(parsed.backendFixes) || 0),
         clientFixes: Math.max(0, Number(parsed.clientFixes) || 0),
         securityBlocks: Math.max(0, Number(parsed.securityBlocks) || 0),
-        lastEvent: cleanText(parsed.lastEvent, '12-Shield Extraordinary Self-Heal armed', 140),
+        lastEvent: cleanText(parsed.lastEvent, '14-Shield Extraordinary Self-Heal armed', 140),
         lastFixedModule: cleanText(parsed.lastFixedModule, 'all', 40),
         lastAuditAt: typeof parsed.lastAuditAt === 'string' ? parsed.lastAuditAt : (data.updated_at || null),
         subsystems: {
@@ -666,8 +668,10 @@ async function getSelfHealSignal(admin: any, bypassCache = false) {
           pwaLaunch: parsed.subsystems?.pwaLaunch !== false,
           authNames: parsed.subsystems?.authNames !== false,
           securityShield: parsed.subsystems?.securityShield !== false,
+          mashupMix: parsed.subsystems?.mashupMix !== false,
+          djFx: parsed.subsystems?.djFx !== false,
         },
-        version: cleanText(parsed.version, '1.2.13', 24),
+        version: cleanText(parsed.version, '1.2.16', 24),
       };
       cachedSelfHealSignal = { value: val, at: now };
       return val;
