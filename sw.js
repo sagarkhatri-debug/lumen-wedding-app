@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v1.2.23';
+const CACHE_NAME = 'lumen-music-shell-v1.2.24';
 const VENDOR_CACHE_NAME = 'lumen-vendor-v1';
 const SHELL_ASSETS = [
   './',
@@ -885,16 +885,8 @@ self.addEventListener('message', (event) => {
     event.waitUntil((async () => {
       try {
         const keys = await caches.keys();
-        // Purge shell caches cleanly while keeping static vendor cache fast across mobile updates
+        // Purge stale shell caches cleanly (<10ms) without starting a competing 720KB download burst during reload
         await Promise.all(keys.filter((k) => k !== VENDOR_CACHE_NAME).map((k) => caches.delete(k)));
-      } catch {}
-      // Re-warm new shell immediately so reload opens instantly without stalling on mobile
-      try {
-        const shellCache = await caches.open(CACHE_NAME);
-        await Promise.race([
-          Promise.allSettled(SHELL_ASSETS.map((u) => cacheFreshUrl(shellCache, u, true))),
-          new Promise((resolve) => setTimeout(resolve, 3500))
-        ]);
       } catch {}
       if (event.ports && event.ports[0]) {
         try { event.ports[0].postMessage({ ok: true, cache: CACHE_NAME }); } catch {}
@@ -986,7 +978,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ac ? setTimeout(() => ac.abort(), 9000) : null;
+      const timer = ac ? setTimeout(() => ac.abort(), 15000) : null;
       try {
         const netResp = await fetch(event.request.url, {
           cache: 'no-store',
@@ -996,8 +988,8 @@ self.addEventListener('fetch', (event) => {
         const clean = await stripRedirect(netResp);
         if (clean && clean.status === 200) {
           cache.put(reqUrl.pathname, clean.clone()).catch(() => {});
-          // Quietly warm other shell files after post-update page loads
-          runSwPreloadAll(false).catch(() => {});
+          // Defer background preload so the active navigation completes first without bandwidth contention
+          setTimeout(() => { runSwPreloadAll(false).catch(() => {}); }, 2500);
           return clean;
         }
         return clean;

@@ -1,8 +1,8 @@
-/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.2.23) */
+/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.2.24) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.2.23';
+  var APP_VERSION = '1.2.24';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -213,13 +213,10 @@
         }).catch(function () {})
       );
     }
-    // Pre-fetch fresh entry shell into HTTP cache so next navigation opens right away on mobile
-    ['./player', './'].forEach(function (u) {
-      try { fetch(u, { cache: 'reload' }).catch(function () {}); } catch (e) {}
-    });
+    // No competing fetch burst here — let the single hard navigation use 100% of network bandwidth
     return Promise.race([
       Promise.all(tasks),
-      new Promise(function (resolve) { setTimeout(resolve, 3400); })
+      new Promise(function (resolve) { setTimeout(resolve, 2200); })
     ]);
   }
 
@@ -532,20 +529,15 @@
   }
 
   function purgeStaleShellCachesForced() {
-    var jobs = [];
-    if ('caches' in window) {
-      jobs.push(caches.keys().then(function (keys) {
+    if (!('caches' in window)) return Promise.resolve();
+    return Promise.race([
+      caches.keys().then(function (keys) {
         return Promise.all(keys.filter(function (k) {
           return String(k).indexOf('lumen-vendor-') !== 0;
         }).map(function (k) { return caches.delete(k).catch(function () {}); }));
-      }).catch(function () {}));
-    }
-    try {
-      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.controller.postMessage({ type: 'PURGE_FOR_UPDATE' });
-      }
-    } catch (e) {}
-    return Promise.race([Promise.all(jobs), new Promise(function (r) { setTimeout(r, 900); })]);
+      }).catch(function () {}),
+      new Promise(function (r) { setTimeout(r, 600); })
+    ]);
   }
 
   function finishUpdateAndReturn(targetVer, reason) {
@@ -626,31 +618,38 @@
         fireHardNav(nextUrl, false);
       }
 
-      // Auto Hard Reload stuck-screen recovery tier 1 (3.4s)
+      // Never cancel an in-flight 720KB navigation! Instead, reveal a safe manual button at 4.5s & auto-unlock at 12s.
       setTimeout(function () {
         if (!didLeavePage && !window.__lumenLockingOut && document.visibilityState === 'visible') {
-          var s = readHardReloadStats();
-          writeHardReloadStats({
-            status: 'recovered',
-            recoverCount: (s.recoverCount || 0) + 1,
-            lastRecoveredAt: Date.now(),
-            lastMethod: 'stuck-auto-replace'
-          });
-          setStatus('Update page stayed open — forcing Auto Hard Reload...', 1, 'Recovering');
-          fireHardNav(base + '?_u=' + encodeURIComponent(v) + '&_hr=r1_' + Date.now().toString(36), true);
+          setStatus('Taking longer than usual — tap below to enter directly.', 1, 'Ready');
+          try {
+            var card = document.querySelector('#' + OVERLAY_ID + ' .lumen-upd-card');
+            if (card && !document.getElementById('lumenUpdManualEnterBtn')) {
+              var mBtn = document.createElement('button');
+              mBtn.id = 'lumenUpdManualEnterBtn';
+              mBtn.type = 'button';
+              mBtn.className = 'lumen-gate-btn';
+              mBtn.style.marginTop = '14px';
+              mBtn.textContent = 'Open App Now →';
+              mBtn.addEventListener('click', function () {
+                try { location.href = base + '?_u=' + encodeURIComponent(v) + '&_hr=m_' + Date.now().toString(36); } catch (e) {
+                  var ov = document.getElementById(OVERLAY_ID);
+                  if (ov) ov.remove();
+                  document.documentElement.style.overflow = '';
+                  document.body.style.overflow = '';
+                }
+              });
+              card.appendChild(mBtn);
+            }
+          } catch (e) {}
         }
-      }, 3400);
+      }, 4500);
 
-      // Auto Hard Reload stuck-screen recovery tier 2 (6.0s): strip overlay + hard reload
+      // Final offline safety release (12s): never leave user permanently trapped on a 100% update overlay
       setTimeout(function () {
         if (!didLeavePage && !window.__lumenLockingOut) {
-          var s2 = readHardReloadStats();
-          writeHardReloadStats({
-            status: 'recovered',
-            recoverCount: (s2.recoverCount || 0) + 1,
-            lastRecoveredAt: Date.now(),
-            lastMethod: 'forced-hard-reload'
-          });
+          isShowing = false;
+          isFinishing = false;
           try {
             var ov = document.getElementById(OVERLAY_ID);
             if (ov) ov.remove();
@@ -659,9 +658,8 @@
             document.documentElement.style.overflow = '';
             document.body.style.overflow = '';
           } catch (e) {}
-          try { location.reload(); } catch (e) {}
         }
-      }, 6000);
+      }, 12000);
     }, waitMore);
   }
 
@@ -713,12 +711,6 @@
           var fromVer = (ackedVer && compareVer(ackedVer, remoteVer) < 0)
             ? ackedVer
             : APP_VERSION;
-          // Quietly pre-warm fresh update shell in background while user reads changelog so Update tap finishes fast!
-          try {
-            ['./player', './'].forEach(function (u) {
-              fetch(u, { cache: 'reload' }).catch(function () {});
-            });
-          } catch (e) {}
           showMandatoryUpdateGate(remoteVer, data && data.changelog, fromVer);
           return { updated: false, gateShown: true, version: remoteVer };
         }
@@ -785,7 +777,7 @@
           recoverCount: updatedStats.recoverCount,
           triggerCount: updatedStats.triggerCount
         };
-      } else if (stats.enabled !== false && (pending.attempts || 0) < 2 && navigator.onLine) {
+      } else if (stats.enabled !== false && (pending.attempts || 0) < 1 && navigator.onLine) {
         // Loaded page STILL had old version after update -> force one automatic hard reload recovery!
         justVerifiedEvent = null;
         try {

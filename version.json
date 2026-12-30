@@ -1,8 +1,13 @@
 {
-  "version": "1.2.23",
-  "minVersion": "1.2.23",
-  "updatedAt": "2026-12-30T11:58:00+05:00",
+  "version": "1.2.24",
+  "minVersion": "1.2.24",
+  "updatedAt": "2026-12-30T12:04:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.24",
+      "title": "Permanent Fix: Never Stuck at 'Auto Hard Reloading 100%'",
+      "note": "Eliminated the competing 4x parallel 720KB download storm during updates (SW PURGE_FOR_UPDATE & update-overlay pre-fetch race), removed the premature 3.4s redirect cancel and 6s stale location.reload() loop, gave post-update navigation a clean 15s window, and added a 4.5s 'Open App Now' escape button + 12s offline auto-unlock."
+    },
     {
       "version": "1.2.23",
       "title": "Smart Deferred Auto Clear Cache (On Update, Low Storage & App Closed)",
