@@ -1,8 +1,13 @@
 {
-  "version": "1.2.19",
-  "minVersion": "1.2.19",
-  "updatedAt": "2026-12-28T16:56:00+05:00",
+  "version": "1.2.20",
+  "minVersion": "1.2.20",
+  "updatedAt": "2026-12-30T11:32:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.20",
+      "title": "Real Song-Synced Live Audio Visualizer Bars",
+      "note": "Removed fake sine-wave equalizer fallback and connected WebAudio AnalyserNode automatically whenever visualizer is ON (Flat FX stays unity gain). Upgraded to 256-bin logarithmic frequency bands (sub-bass to hi-hats), fast-attack/smooth-decay rounded bars, auto-resume on play/playing, and calm flat resting bars during pauses/silence."
+    },
     {
       "version": "1.2.19",
       "title": "Urgent Fix: All Songs Restored (Fixed v1.2.18 Startup Crash)",
