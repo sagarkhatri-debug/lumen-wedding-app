@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.22" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.23" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -5798,7 +5798,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.22';
+            const keepName = 'lumen-music-shell-v1.2.23';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -5817,22 +5817,79 @@
         }
       }
 
+      const PENDING_CACHE_CLEAR_KEY = 'lumen_pending_cache_clear_v1';
+      const LAST_CLEARED_VER_KEY = 'lumen_last_cleared_ver_v1';
+
+      function queueDeferredCacheClear(mode = 'stale', reason = 'update') {
+        try {
+          const prev = localStorage.getItem(PENDING_CACHE_CLEAR_KEY) || '';
+          const nextMode = (prev === 'all' || mode === 'all') ? 'all' : 'stale';
+          localStorage.setItem(PENDING_CACHE_CLEAR_KEY, nextMode);
+          state.selfHeal.lastAction = `Cache clean queued (${reason}) — runs when app closes`;
+        } catch {}
+      }
+
+      async function flushDeferredCacheClearIfNeeded(allowWhenVisible = false) {
+        if (!allowWhenVisible && !document.hidden) return false;
+        let pendingMode = '';
+        try { pendingMode = localStorage.getItem(PENDING_CACHE_CLEAR_KEY) || ''; } catch {}
+        if (!pendingMode) return false;
+        try { localStorage.removeItem(PENDING_CACHE_CLEAR_KEY); } catch {}
+        return await clearAppBrowserCachesNow(pendingMode === 'all' ? 'all' : 'stale');
+      }
+
+      async function maybeQueueCacheClearOnStorageNeed() {
+        if (!state.cacheControl.autoDefault || !navigator.storage || !navigator.storage.estimate) return;
+        try {
+          const est = await navigator.storage.estimate();
+          const freeApprox = (est.quota || 0) - (est.usage || 0);
+          if ((est.quota || 0) > 0 && freeApprox < 45 * 1024 * 1024) {
+            if (document.hidden) {
+              await clearAppBrowserCachesNow('stale');
+            } else {
+              queueDeferredCacheClear('stale', 'low storage');
+            }
+          }
+        } catch {}
+      }
+
       function handleServerCacheSignal(signal) {
         if (!signal || typeof signal !== 'object') return;
         const ep = Number(signal.cacheClearEpoch || 0);
+        const srvVer = typeof signal.version === 'string' ? signal.version.trim() : '';
         state.cacheControl.autoDefault = signal.autoClearCacheDefault !== false;
         if (signal.clearedAt) state.cacheControl.clearedAt = signal.clearedAt;
         if (signal.clearedBy) state.cacheControl.clearedBy = signal.clearedBy;
         if (ep > state.cacheControl.lastEpoch) state.cacheControl.lastEpoch = ep;
         let seenEp = 0;
-        try { seenEp = Number(localStorage.getItem('lumen_last_cache_epoch_v1') || 0); } catch {}
+        let seenVer = '';
+        try {
+          seenEp = Number(localStorage.getItem('lumen_last_cache_epoch_v1') || 0);
+          seenVer = localStorage.getItem(LAST_CLEARED_VER_KEY) || '';
+        } catch {}
+
+        // 1) Admin explicitly pressed "Clear All Users Cache" -> run when app is hidden/closed (or queue for next close)
         if (ep > seenEp) {
           try { localStorage.setItem('lumen_last_cache_epoch_v1', String(ep)); } catch {}
           state.cacheControl.autoStaleDone = true;
-          clearAppBrowserCachesNow('all').catch(() => {});
-        } else if (state.cacheControl.autoDefault && !state.cacheControl.autoStaleDone) {
+          if (document.hidden) {
+            clearAppBrowserCachesNow('all').catch(() => {});
+          } else {
+            queueDeferredCacheClear('all', 'admin push');
+          }
+        } else if (state.cacheControl.autoDefault && srvVer && srvVer !== seenVer) {
+          // 2) Only auto-clear stale caches when a REAL new update version arrived — deferred until app closes!
+          try { localStorage.setItem(LAST_CLEARED_VER_KEY, srvVer); } catch {}
           state.cacheControl.autoStaleDone = true;
-          clearAppBrowserCachesNow('stale').catch(() => {});
+          if (document.hidden) {
+            clearAppBrowserCachesNow('stale').catch(() => {});
+          } else {
+            queueDeferredCacheClear('stale', `update v${srvVer}`);
+          }
+        } else if (state.cacheControl.autoDefault && !state.cacheControl.autoStaleDone) {
+          // 3) On normal open with no update, ONLY clean if device storage actually needs space
+          state.cacheControl.autoStaleDone = true;
+          maybeQueueCacheClearOnStorageNeed().catch(() => {});
         }
         updateAdminCacheControlUI();
       }
@@ -5930,7 +5987,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.22'
+                version: '1.2.23'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -5954,7 +6011,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.22'
+                version: '1.2.23'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6116,7 +6173,7 @@
         if (lbl) {
           lbl.innerHTML = c.clearedAt
             ? `Last clean: ${new Date(c.clearedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(c.clearedBy || 'System Default')}) &bull; Songs stay safe`
-            : 'Auto-enabled by default &bull; Clears stale caches cleanly while preserving offline songs';
+            : 'Clears stale cache only on update, low storage, or when app closes &bull; Songs stay safe';
         }
         if (clearBtn) {
           clearBtn.disabled = Boolean(c.running);
@@ -11649,7 +11706,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.22 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.23 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -11940,7 +11997,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.22_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.23_' + Date.now().toString(36));
             }
           });
         }
@@ -11985,7 +12042,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.22';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.23';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12011,7 +12068,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.22'
+                version: '1.2.23'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12036,14 +12093,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.22',
+                deviceVersion: '1.2.23',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.22&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.23&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -12946,6 +13003,7 @@
           document.documentElement.classList.toggle('tab-hidden', Boolean(document.hidden));
           if (document.hidden) {
             lastBgHiddenAt = Date.now();
+            flushDeferredCacheClearIfNeeded(false).catch(() => {});
             onBackgroundHandoff();
             return;
           }
@@ -12960,6 +13018,7 @@
         window.addEventListener('pagehide', () => {
           stopManagedIntervals();
           if (vizRafId) { cancelAnimationFrame(vizRafId); vizRafId = null; }
+          flushDeferredCacheClearIfNeeded(true).catch(() => {});
           onBackgroundHandoff();
         });
         window.addEventListener('pageshow', (ev) => {
@@ -13192,7 +13251,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.22_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.23_' + Date.now().toString(36));
             }
             return;
           }
@@ -13921,6 +13980,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.22"></script>
+  <script src="./update-overlay.js?v=1.2.23"></script>
 </body>
 </html>

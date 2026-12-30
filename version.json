@@ -1,8 +1,13 @@
 {
-  "version": "1.2.22",
-  "minVersion": "1.2.22",
-  "updatedAt": "2026-12-30T11:50:00+05:00",
+  "version": "1.2.23",
+  "minVersion": "1.2.23",
+  "updatedAt": "2026-12-30T11:58:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.23",
+      "title": "Smart Deferred Auto Clear Cache (On Update, Low Storage & App Closed)",
+      "note": "Auto Clear Cache now runs only when a real new update arrives, storage gets low (<45 MB free), or Admin triggers a clear — and safely executes while the app is closed/backgrounded so active playback & browsing never stall. All 14 Self-Heal shields, Quality Guard & SmartNetGuard remain active for every user silently in the background."
+    },
     {
       "version": "1.2.22",
       "title": "Share App Link Button, Smart Song Link Lookup & Returning User Auto-Entry",
