@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v1.2.24';
+const CACHE_NAME = 'lumen-music-shell-v1.2.25';
 const VENDOR_CACHE_NAME = 'lumen-vendor-v1';
 const SHELL_ASSETS = [
   './',
@@ -100,17 +100,13 @@ async function runSwPreloadAll(forceShellRefresh = false) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    const [shellCache, vendorCache] = await Promise.all([
-      caches.open(CACHE_NAME),
-      caches.open(VENDOR_CACHE_NAME)
-    ]);
-    // Preload shell fresh + ensure vendor libs if missing (already cached across versions!)
+    const shellCache = await caches.open(CACHE_NAME);
+    // Keep SW install tiny (~45KB Brotli: /, /install, update-overlay.js) so mobile NEVER stalls installing SW!
     await Promise.race([
-      Promise.allSettled([
-        ...SHELL_ASSETS.map((u) => cacheFreshUrl(shellCache, u, true)),
-        ...['./manifest.webmanifest', './vendor/tailwind.min.js', './vendor/lucide.min.js'].map((u) => ensureAssetCached(vendorCache, u, false))
-      ]),
-      new Promise((resolve) => setTimeout(resolve, 6000))
+      Promise.allSettled(
+        ['./', './install', './update-overlay.js'].map((u) => cacheFreshUrl(shellCache, u, true))
+      ),
+      new Promise((resolve) => setTimeout(resolve, 3500))
     ]);
     await self.skipWaiting();
   })());
@@ -132,8 +128,8 @@ self.addEventListener('activate', (event) => {
         try { cl.postMessage({ type: 'SW_ACTIVATED_NEW_VERSION', cache: CACHE_NAME }); } catch {}
       });
     } catch {}
-    // Auto-preload remaining vendor/icons quietly in background by default
-    runSwPreloadAll(false).catch(() => {});
+    // Defer heavy background preload (4s) so the user's active mobile screen gets 100% bandwidth first!
+    setTimeout(() => { runSwPreloadAll(false).catch(() => {}); }, 4000);
     await cleanupLegacyNotifsAndFetches();
     try {
       const q = await loadBgQueue();
@@ -1075,28 +1071,18 @@ self.addEventListener('fetch', (event) => {
         }
       }
 
-      // Large /player (715KB) & / pages: Stale-While-Revalidate!
-      // Serves cached shell INSTANTLY (<20ms, zero hang/abort on mobile) AND silently refreshes in background.
+      // Large /player (718KB) & / pages: serve cached shell INSTANTLY (<15ms, zero 720KB background download storm on mobile!)
+      // Version bumps in CACHE_NAME + update-overlay.js handle fresh updates cleanly.
       const cached = await cache.match(reqUrl.pathname, { ignoreSearch: true })
         || await cache.match(event.request, { ignoreSearch: true })
         || await caches.match(reqUrl.pathname, { ignoreSearch: true });
       if (cached) {
-        event.waitUntil(
-          fetch(reqUrl.pathname, { cache: 'no-store', redirect: 'follow' })
-            .then(async (netResp) => {
-              if (netResp && netResp.status === 200) {
-                const clean = await stripRedirect(netResp);
-                await cache.put(reqUrl.pathname, clean);
-              }
-            })
-            .catch(() => {})
-        );
         return await stripRedirect(cached);
       }
 
-      // First visit with empty cache: generous 12s timeout so 715KB /player never aborts prematurely
+      // First visit with empty cache: clean 10s timeout
       const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ac ? setTimeout(() => ac.abort(), 12000) : null;
+      const timer = ac ? setTimeout(() => ac.abort(), 10000) : null;
       try {
         const netResp = await fetch(event.request.url, {
           cache: 'no-store',

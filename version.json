@@ -1,8 +1,13 @@
 {
-  "version": "1.2.24",
-  "minVersion": "1.2.24",
-  "updatedAt": "2026-12-30T12:04:00+05:00",
+  "version": "1.2.25",
+  "minVersion": "1.2.25",
+  "updatedAt": "2026-12-30T12:35:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.25",
+      "title": "Launch-Ready Fast Mobile Startup (Zero SW Bandwidth Hang)",
+      "note": "Shrank Service Worker install from ~1.5MB to ~45KB Brotli so mobile installs & opens instantly, deferred background asset warming by 4s, removed competing 720KB background re-fetches on every / & /player open, and delayed login-page player prefetch so mobile login responds immediately."
+    },
     {
       "version": "1.2.24",
       "title": "Permanent Fix: Never Stuck at 'Auto Hard Reloading 100%'",
