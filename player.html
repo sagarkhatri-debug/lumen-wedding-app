@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.20" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.21" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2830,6 +2830,25 @@
             failedTrackCooldowns.clear();
           }
           syncAgentAuthToSw();
+          // Update silent SmartNetGuard idle state (no visible UI changes)
+          try {
+            const sig = computeCloudLibrarySig();
+            const pendingCnt = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id)).length;
+            if (sig === smartNetGuard.lastSig && pendingCnt === 0) {
+              smartNetGuard.noChangeSyncs += 1;
+            } else {
+              smartNetGuard.lastSig = sig;
+              smartNetGuard.noChangeSyncs = 0;
+              smartNetGuard.idle = false;
+            }
+            smartNetGuard.lastNetCheckAt = Date.now();
+            if (pendingCnt === 0 && !isUploadingBatch && !isMigratingLocal && !isCachingOffline && !isSwDownloading) {
+              if (smartNetGuard.noChangeSyncs >= 1 || !smartNetGuard.idle) {
+                smartNetGuard.idle = true;
+                smartNetGuard.idleSince = Date.now();
+              }
+            }
+          } catch {}
         } catch (error) {
           console.error('Shared library sync failed.', error);
           if (showFeedback) {
@@ -3548,10 +3567,46 @@
           .sort((a, b) => (Number(a.size) || 2 * 1024 * 1024) - (Number(b.size) || 2 * 1024 * 1024));
       }
 
+      // Silent background SmartNetGuard: suspends unnecessary cloud & IndexedDB polling once all songs are saved offline
+      // and no new songs arrive on cloud — zero frontend UI changes, wakes up instantly on upload/sync/online/missing song.
+      const smartNetGuard = {
+        idle: false,
+        idleSince: 0,
+        noChangeSyncs: 0,
+        lastSig: '',
+        lastNetCheckAt: 0,
+        lastHealthPingAt: 0,
+        lastIdbVerifyAt: 0
+      };
+      function computeCloudLibrarySig() {
+        let count = 0;
+        let maxAdded = 0;
+        let offlineCnt = 0;
+        for (let i = 0; i < state.tracks.length; i++) {
+          const t = state.tracks[i];
+          if (t && t.sourceType === 'cloud') {
+            count++;
+            const a = Number(t.addedAt) || 0;
+            if (a > maxAdded) maxAdded = a;
+            if (isTrackSavedOffline(t.id)) offlineCnt++;
+          }
+        }
+        return `${count}:${maxAdded}:${offlineCnt}`;
+      }
+      function wakeSmartNetGuard() {
+        smartNetGuard.idle = false;
+        smartNetGuard.noChangeSyncs = 0;
+      }
+
       async function pushDeviceAutoDownloads(force = false) {
         try {
           if (!navigator.onLine || !isCloudConfigured()) {
             state.selfHeal.autoPushActive = false;
+            return;
+          }
+          if (force) wakeSmartNetGuard();
+          // Skip redundant IDB/SW work when silent SmartNetGuard confirmed all songs are already saved offline
+          if (!force && smartNetGuard.idle && bootInitialSyncDone && !isCachingOffline && !isSwDownloading && (Date.now() - smartNetGuard.lastIdbVerifyAt) < 300000) {
             return;
           }
           if (!force && !state.autoOfflineSave) {
@@ -3571,10 +3626,10 @@
           }
 
           await selfHealDownloadWatchdog();
-          syncAgentAuthToSw();
-          await registerBgPushSchedules();
           const { addedCount, healedGhosts } = await hydrateSavedOfflineTracksFromIdb(true);
+          smartNetGuard.lastIdbVerifyAt = Date.now();
           if (healedGhosts > 0) {
+            wakeSmartNetGuard();
             state.selfHeal.totalFixes = (state.selfHeal.totalFixes || 0) + healedGhosts;
             state.selfHeal.lastAction = `Repaired ${healedGhosts} incomplete offline record${healedGhosts === 1 ? '' : 's'}`;
           }
@@ -3588,9 +3643,17 @@
           state.selfHeal.lastPushAt = Date.now();
           if (allMissing.length === 0) {
             state.selfHeal.pushEngine = 'Monitoring (All Saved)';
+            if (bootInitialSyncDone && !isUploadingBatch && !isMigratingLocal) {
+              smartNetGuard.lastSig = computeCloudLibrarySig();
+              smartNetGuard.idle = true;
+              smartNetGuard.idleSince = Date.now();
+            }
             updateAdminSelfHealCardUI();
             return;
           }
+          wakeSmartNetGuard();
+          syncAgentAuthToSw();
+          await registerBgPushSchedules();
 
           // Wait briefly on boot until initial IDB scan + cloud sync finishes (prevents redundant sign-read storm)
           if (!force && !bootInitialSyncDone) {
@@ -3761,22 +3824,27 @@
         if (state.selfHeal.running) return;
         state.selfHeal.running = true;
         if (manual) {
+          wakeSmartNetGuard();
           quotaBlockedUntil = 0;
           state.selfHeal.quotaBlocked = false;
           failedTrackCooldowns.clear();
           updateAdminSelfHealCardUI();
         }
+        const netPaused = Boolean(!manual && smartNetGuard.idle && bootInitialSyncDone && !isCachingOffline && !isSwDownloading && !isUploadingBatch && !isMigratingLocal);
         let fixedThisPass = 0;
         try {
-          // 1. Authoritative IDB scan & ghost/incomplete record repair
-          const { addedCount, healedGhosts } = await hydrateSavedOfflineTracksFromIdb(true);
-          if (addedCount > 0 || healedGhosts > 0) {
-            fixedThisPass += Math.max(1, healedGhosts);
-            state.selfHeal.lastAction = healedGhosts > 0
-              ? `Repaired ${healedGhosts} corrupt/ghost offline entry`
-              : `Synced ${addedCount} background-saved song${addedCount === 1 ? '' : 's'}`;
-            updateSelectionHeader();
-            renderCurrentView();
+          // 1. Authoritative IDB scan & ghost/incomplete record repair (skipped when SmartNetGuard idle < 3 min)
+          if (!netPaused || (Date.now() - smartNetGuard.lastIdbVerifyAt) >= 180000) {
+            const { addedCount, healedGhosts } = await hydrateSavedOfflineTracksFromIdb(true);
+            smartNetGuard.lastIdbVerifyAt = Date.now();
+            if (addedCount > 0 || healedGhosts > 0) {
+              fixedThisPass += Math.max(1, healedGhosts);
+              state.selfHeal.lastAction = healedGhosts > 0
+                ? `Repaired ${healedGhosts} corrupt/ghost offline entry`
+                : `Synced ${addedCount} background-saved song${addedCount === 1 ? '' : 's'}`;
+              updateSelectionHeader();
+              renderCurrentView();
+            }
           }
 
           // 2. Recover hung downloads or dead Service Worker worker (await actual SW reply with 1.5s timeout!)
@@ -3827,8 +3895,8 @@
             }
           }
 
-          // 6. Keep SW auth & registration healthy + retry pending local->cloud uploads
-          if (navigator.onLine && isCloudConfigured()) {
+          // 6. Keep SW auth & registration healthy + retry pending local->cloud uploads (quiet when SmartNetGuard idle)
+          if (navigator.onLine && isCloudConfigured() && (!netPaused || state.tracks.some(t => t.sourceType === 'local'))) {
             syncAgentAuthToSw();
             try {
               const reg = await getSwRegForNotify();
@@ -3841,6 +3909,7 @@
             if (!isUploadingBatch && !isMigratingLocal) {
               const localOnly = state.tracks.filter(t => t.sourceType === 'local');
               if (localOnly.length > 0) {
+                wakeSmartNetGuard();
                 uploadExistingLocalTracksToCloud(true).catch(() => {});
               }
             }
@@ -3931,8 +4000,10 @@
             }
           } catch {}
 
-          // 7. Heartbeat backend health agent + check global preload/cache/quality/hardReload/selfHeal signals
-          if (navigator.onLine && isCloudConfigured()) {
+          // 7. Heartbeat backend health agent (throttled silently to 5 min when SmartNetGuard idle & all songs offline!)
+          const needHealthPing = manual || fixedThisPass > 0 || !smartNetGuard.lastHealthPingAt || (!netPaused) || ((Date.now() - smartNetGuard.lastHealthPingAt) >= 300000);
+          if (navigator.onLine && isCloudConfigured() && needHealthPing) {
+            smartNetGuard.lastHealthPingAt = Date.now();
             try {
               const health = await lumenApi('agent-health', { deviceKey: getOrCreateDeviceKey(), forceAudit: Boolean(manual) });
               state.selfHeal.online = Boolean(health && health.agentOnline && health.ok);
@@ -3954,7 +4025,7 @@
               state.selfHeal.online = false;
               state.selfHeal.lastAction = 'Cloud agent unreachable — offline playback active';
             }
-          } else {
+          } else if (!navigator.onLine) {
             state.selfHeal.online = false;
             state.selfHeal.lastAction = 'Device offline — local offline library active';
           }
@@ -3966,7 +4037,7 @@
           if (manual) {
             showToast(
               state.selfHeal.online
-                ? `Extraordinary Agent Online! ${fixedThisPass > 0 ? `Auto-fixed ${fixedThisPass} issue(s) across app.` : 'All 12 shields healthy.'}`
+                ? `Extraordinary Agent Online! ${fixedThisPass > 0 ? `Auto-fixed ${fixedThisPass} issue(s) across app.` : 'All 14 shields healthy.'}`
                 : 'All-Rounder Agent: Offline mode active (songs play locally).',
               state.selfHeal.online ? 'success' : 'info',
               3200
@@ -5723,7 +5794,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.20';
+            const keepName = 'lumen-music-shell-v1.2.21';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -5855,7 +5926,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.20'
+                version: '1.2.21'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -5879,7 +5950,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.20'
+                version: '1.2.21'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -11375,7 +11446,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.20 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.21 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -11666,7 +11737,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.20_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.21_' + Date.now().toString(36));
             }
           });
         }
@@ -11711,7 +11782,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.20';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.21';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -11737,7 +11808,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.20'
+                version: '1.2.21'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -11762,14 +11833,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.20',
+                deviceVersion: '1.2.21',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.20&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.21&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -12580,10 +12651,12 @@
               navigator.serviceWorker.controller.postMessage({ type: 'GET_BG_STATUS' });
             }
           } catch {}
-          // 2) Silently refresh cloud metadata & signed play URLs in background
+          // 2) Silently refresh cloud metadata & signed play URLs (backs off to 10 min when SmartNetGuard idle!)
           const now = Date.now();
-          if ((forceSync || (now - lastSilentRefreshAt) > 150000) && typeof isCloudConfigured === 'function' && isCloudConfigured() && !isUploadingBatch && !isSyncingCloud) {
+          const minRefreshGapMs = (smartNetGuard.idle && bootInitialSyncDone && !isUploadingBatch) ? 600000 : 150000;
+          if ((forceSync || (now - lastSilentRefreshAt) > minRefreshGapMs) && typeof isCloudConfigured === 'function' && isCloudConfigured() && !isUploadingBatch && !isSyncingCloud) {
             lastSilentRefreshAt = now;
+            if (forceSync) wakeSmartNetGuard();
             try { syncSharedLibrary(false).catch(() => {}); } catch {}
             // Check if Admin removed this device OR notify Admin of newly joined users
             try {
@@ -12617,7 +12690,7 @@
         const startManagedIntervals = () => {
           stopManagedIntervals();
           window.__lumenBgIntervals.push(setInterval(() => {
-            if (!document.hidden || isCachingOffline || isSwDownloading) {
+            if (isCachingOffline || isSwDownloading) {
               selfHealDownloadWatchdog().catch(() => {});
             }
           }, 10000));
@@ -12627,8 +12700,11 @@
           window.__lumenBgIntervals.push(setInterval(() => {
             if (!document.hidden && navigator.onLine) runSelfHealCycle(false);
           }, 30000));
-          // Continuous Background Auto-Push loop: keeps saving pending tracks even if previous attempt cooled down
+          // Continuous Background Auto-Push loop (sleeps silently once SmartNetGuard confirms all songs are saved offline)
           window.__lumenBgIntervals.push(setInterval(() => {
+            if (smartNetGuard.idle && bootInitialSyncDone && !isCachingOffline && !isSwDownloading && (Date.now() - smartNetGuard.lastIdbVerifyAt) < 300000) {
+              return;
+            }
             if ((!document.hidden || isCachingOffline || isSwDownloading) && state.autoOfflineSave && navigator.onLine && !isCachingOffline && !isSyncingCloud && quotaBlockedUntil <= Date.now()) {
               pushDeviceAutoDownloads(false);
             }
@@ -12692,6 +12768,7 @@
         });
         window.addEventListener('focus', onResumeCheckBg);
         window.addEventListener('online', () => {
+          wakeSmartNetGuard();
           failedTrackCooldowns.clear();
           quotaBlockedUntil = 0;
           state.selfHeal.quotaBlocked = false;
@@ -12912,7 +12989,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.20_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.21_' + Date.now().toString(36));
             }
             return;
           }
@@ -13633,6 +13710,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.20"></script>
+  <script src="./update-overlay.js?v=1.2.21"></script>
 </body>
 </html>

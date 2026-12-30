@@ -1,8 +1,13 @@
 {
-  "version": "1.2.20",
-  "minVersion": "1.2.20",
-  "updatedAt": "2026-12-30T11:32:00+05:00",
+  "version": "1.2.21",
+  "minVersion": "1.2.21",
+  "updatedAt": "2026-12-30T11:37:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.21",
+      "title": "Silent SmartNetGuard (Zero-Lag Idle Network Pause)",
+      "note": "Added an invisible background SmartNetGuard agent that pauses redundant cloud & IndexedDB polling once all songs are saved offline and no new tracks arrive on cloud — keeping the app ultra-fast & battery-light with zero UI changes, and waking instantly on upload, manual sync, reconnect, or new cloud tracks."
+    },
     {
       "version": "1.2.20",
       "title": "Real Song-Synced Live Audio Visualizer Bars",
