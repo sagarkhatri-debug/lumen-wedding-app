@@ -1,8 +1,13 @@
 {
-  "version": "1.2.21",
-  "minVersion": "1.2.21",
-  "updatedAt": "2026-12-30T11:37:00+05:00",
+  "version": "1.2.22",
+  "minVersion": "1.2.22",
+  "updatedAt": "2026-12-30T11:50:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.22",
+      "title": "Share App Link Button, Smart Song Link Lookup & Returning User Auto-Entry",
+      "note": "Added Share App Link button right beside Song Link / VidMate in Home & Sidebar, upgraded VidMate modal with smart song link & partial name lookup (noembed + iTunes Search API), Check on YouTube, Copy Link & Share to VidMate/Snaptube with upload reminder, kept all 14 Self-Heal shields active, added Install App button for browser-only returning users, and hardened /install so already-registered users skip straight into the player."
+    },
     {
       "version": "1.2.21",
       "title": "Silent SmartNetGuard (Zero-Lag Idle Network Pause)",

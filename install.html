@@ -67,7 +67,11 @@
           window.navigator.standalone === true ||
           (document.referrer && document.referrer.indexOf('android-app://') === 0);
         var hasInstalledFlag = false;
-        try { hasInstalledFlag = localStorage.getItem('lumen_app_installed_v1') === '1'; } catch (e) {}
+        var hasSavedVisitor = false;
+        try {
+          hasInstalledFlag = localStorage.getItem('lumen_app_installed_v1') === '1';
+          hasSavedVisitor = Boolean((localStorage.getItem('lumen_visitor_name_v1') || '').trim());
+        } catch (e) {}
         var tokIns = null, expIns = 0;
         try {
           tokIns = sessionStorage.getItem('lumen_lounge_token') || localStorage.getItem('lumen_lounge_token');
@@ -82,7 +86,7 @@
           } else if (!forcePreview && hasValidSess) {
             bumpHop();
             window.location.replace('./player');
-          } else if (!forcePreview && hasInstalledFlag) {
+          } else if (!forcePreview && (hasSavedVisitor || hasInstalledFlag)) {
             bumpHop();
             window.location.replace('./?source=pwa');
           }
@@ -578,7 +582,7 @@
         </div>
         <div>
           <div class="brand-title lumen-gradient-text">LUMEN MUSIC PLAYER</div>
-          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.21</div>
+          <div class="brand-sub">Spatial Studio Audio &bull; v1.2.22</div>
         </div>
       </div>
       <div class="top-right">
