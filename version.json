@@ -1,8 +1,13 @@
 {
-  "version": "1.2.25",
-  "minVersion": "1.2.25",
-  "updatedAt": "2026-12-30T12:35:00+05:00",
+  "version": "1.2.26",
+  "minVersion": "1.2.26",
+  "updatedAt": "2026-12-30T12:43:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.26",
+      "title": "Always Search Full Song on YouTube from Any Link",
+      "note": "Pasting any Instagram, TikTok, Spotify, SoundCloud or other song link now resolves the song name and ALWAYS routes YouTube, Copy Link & Share to VidMate/Snaptube straight to the full song search on YouTube (never back to the original social link)."
+    },
     {
       "version": "1.2.25",
       "title": "Launch-Ready Fast Mobile Startup (Zero SW Bandwidth Hang)",

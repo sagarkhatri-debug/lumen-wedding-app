@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.25" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.26" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -5798,7 +5798,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.25';
+            const keepName = 'lumen-music-shell-v1.2.26';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -5987,7 +5987,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.25'
+                version: '1.2.26'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6011,7 +6011,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.25'
+                version: '1.2.26'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -7539,10 +7539,20 @@
 
       function extractYoutubeSearchUrl(queryOrUrl) {
         const raw = String(queryOrUrl || '').trim();
-        if (/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|music\.youtube\.com)\//i.test(raw)) {
-          return raw;
+        let clean = raw;
+        if (/^https?:\/\//i.test(raw)) {
+          try {
+            const u = new URL(raw);
+            // Strip tracking params / path noise so YouTube search gets readable song words (never an Insta/TikTok link!)
+            const segs = decodeURIComponent(u.pathname || '')
+              .split('/')
+              .map(s => s.replace(/[-_+]+/g, ' ').replace(/\b(reel|reels|p|share|watch|track|song|video|music|audio|shorts)\b/gi, '').trim())
+              .filter(s => s.length >= 2 && !/^[a-zA-Z0-9]{10,}$/.test(s));
+            clean = segs.join(' ').trim() || raw;
+          } catch {}
         }
-        return `https://www.youtube.com/results?search_query=${encodeURIComponent(raw || 'latest hindi songs')}`;
+        const finalQuery = /\bfull\s+song\b/i.test(clean) ? clean : `${clean} full song`.trim();
+        return `https://www.youtube.com/results?search_query=${encodeURIComponent(finalQuery || 'latest hindi full song')}`;
       }
 
       async function lookupFullSongDetails(rawInput) {
@@ -7550,12 +7560,12 @@
         if (!input) return { results: [], resolvedUrl: '', resolvedTitle: '' };
         const isUrl = /^https?:\/\//i.test(input);
         let searchSeed = input;
-        let resolvedUrl = isUrl ? input : '';
         let resolvedTitle = '';
         let resolvedArtist = '';
         let resolvedThumb = '';
 
-        // 1. If a link (YouTube / Spotify / SoundCloud / etc.) was pasted, resolve real title via CORS-enabled noembed.com
+        // 1. If ANY link (Instagram / Spotify / TikTok / SoundCloud / YouTube / etc.) is pasted,
+        //    extract its real title first — then ALWAYS search the FULL SONG on YouTube (never back to Insta/source!)
         if (isUrl) {
           try {
             const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -7572,10 +7582,23 @@
                   .replace(/\((official|full|video|audio|lyrical|4k|hd|mp3|lyrics)[^)]*\)/gi, '')
                   .replace(/\[[^\]]*\]/g, '')
                   .replace(/\|.*$/, '')
+                  .replace(/#\S+/g, '')
                   .trim() || resolvedTitle;
               }
             }
           } catch {}
+          if (!resolvedTitle) {
+            try {
+              const u = new URL(input);
+              const slug = decodeURIComponent(u.pathname || '')
+                .split('/')
+                .map(s => s.replace(/[-_+]+/g, ' ').replace(/\b(reel|reels|p|share|watch|track|song|video|music|audio|shorts)\b/gi, '').trim())
+                .filter(s => s.length >= 2 && !/^[a-zA-Z0-9]{10,}$/.test(s))
+                .join(' ')
+                .trim();
+              if (slug) searchSeed = slug;
+            } catch {}
+          }
         }
 
         // 2. Query iTunes Search API (free, CORS-enabled) to expand partial/incomplete song names into full songs
@@ -7592,45 +7615,48 @@
                 if (!item || !item.trackName) return;
                 const fullTitle = String(item.trackName).trim();
                 const fullArtist = String(item.artistName || 'Unknown Artist').trim();
-                const ytSearch = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${fullTitle} ${fullArtist}`)}`;
+                // ALWAYS open & share the full song search on YouTube (never Instagram/source link!)
+                const ytFullUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${fullTitle} ${fullArtist} full song`)}`;
                 results.push({
                   title: fullTitle,
                   artist: fullArtist,
                   album: String(item.collectionName || '').trim(),
                   cover: String(item.artworkUrl100 || '').replace('100x100', '200x200'),
                   durationSec: Math.round((Number(item.trackTimeMillis) || 0) / 1000),
-                  shareUrl: (isUrl && resolvedTitle) ? resolvedUrl : ytSearch,
-                  ytUrl: (isUrl && /youtu/i.test(resolvedUrl)) ? resolvedUrl : ytSearch
+                  shareUrl: ytFullUrl,
+                  ytUrl: ytFullUrl
                 });
               });
             }
           }
         } catch {}
 
-        // If pasted URL resolved via noembed (or raw link) and wasn't already first, keep it right at the top
+        // If URL title resolved (e.g. from Insta/Spotify/YouTube), place a direct YouTube full-song search right at the top too
         if (isUrl && resolvedTitle) {
+          const topYtFull = extractYoutubeSearchUrl(searchSeed || resolvedTitle);
           results.unshift({
             title: resolvedTitle,
-            artist: resolvedArtist || 'From Pasted Link',
-            album: 'Direct Link Match',
+            artist: resolvedArtist ? `${resolvedArtist} • Search Full Song on YouTube` : 'Search Full Song on YouTube',
+            album: 'YouTube Full Song Search',
             cover: resolvedThumb || GENERATED_COVERS[0],
             durationSec: 0,
-            shareUrl: resolvedUrl,
-            ytUrl: extractYoutubeSearchUrl(resolvedUrl)
+            shareUrl: topYtFull,
+            ytUrl: topYtFull
           });
         } else if (isUrl && results.length === 0) {
+          const fallbackYtFull = extractYoutubeSearchUrl(searchSeed || input);
           results.push({
-            title: input,
-            artist: 'Pasted Song Link',
-            album: 'Ready to Open / Share',
+            title: searchSeed || 'Song Search',
+            artist: 'Open Full Song Search on YouTube',
+            album: 'YouTube Full Song Search',
             cover: GENERATED_COVERS[0],
             durationSec: 0,
-            shareUrl: input,
-            ytUrl: extractYoutubeSearchUrl(input)
+            shareUrl: fallbackYtFull,
+            ytUrl: fallbackYtFull
           });
         }
 
-        return { results, resolvedUrl, resolvedTitle };
+        return { results, resolvedUrl: results[0]?.ytUrl || extractYoutubeSearchUrl(searchSeed), resolvedTitle };
       }
 
       async function shareSongToDownloader(songTitle, shareUrl) {
@@ -11706,7 +11732,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.25 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.26 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -11997,7 +12023,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.25_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.26_' + Date.now().toString(36));
             }
           });
         }
@@ -12042,7 +12068,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.25';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.26';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12068,7 +12094,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.25'
+                version: '1.2.26'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12093,14 +12119,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.25',
+                deviceVersion: '1.2.26',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.25&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.26&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -13251,7 +13277,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.25_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.26_' + Date.now().toString(36));
             }
             return;
           }
@@ -13980,6 +14006,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.25"></script>
+  <script src="./update-overlay.js?v=1.2.26"></script>
 </body>
 </html>
