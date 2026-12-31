@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.22",
-  "minVersion": "1.0.0.22",
-  "updatedAt": "2026-12-31T19:58:00+05:00",
+  "version": "1.0.0.23",
+  "minVersion": "1.0.0.23",
+  "updatedAt": "2026-12-31T20:06:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.23",
+      "title": "Share Modal Shows Copy Until Actually Clicked",
+      "note": "Removed automatic copy on Share modal open so the button cleanly shows 'Copy' first and only switches to 'Copied!' (with 'Link copied to clipboard!') after you actually click Copy, then resets back to 'Copy'."
+    },
     {
       "version": "1.0.0.22",
       "title": "Fix Duplicate Share Modal Rows & Add Admin User Search Bar",
