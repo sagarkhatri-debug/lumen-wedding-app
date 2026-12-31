@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.29" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.30" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -1442,7 +1442,7 @@
             <i id="themeIcon" data-lucide="sun" class="w-4 h-4 text-violet-400"></i>
           </button>
 
-          <button id="toggleRightPanelBtn" class="hidden xl:flex w-9 h-9 rounded-full surface-elevated hover:border-[var(--border-strong)] items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Toggle Now Playing Panel" aria-label="Toggle Side Panel">
+          <button id="toggleRightPanelBtn" class="hidden lg:flex w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-[var(--border-strong)] items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Toggle Now Playing Panel" aria-label="Toggle Side Panel">
             <i data-lucide="panel-right" class="w-4 h-4 text-blue-400"></i>
           </button>
 
@@ -1504,7 +1504,7 @@
     </div>
 
     <!-- Desktop Right Now Playing & Queue Side Panel -->
-    <aside id="desktopRightPanel" class="hidden xl:flex xl:flex-col w-80 shrink-0 surface-secondary border-l sticky top-0 h-screen overflow-hidden z-20 p-5 pb-8">
+    <aside id="desktopRightPanel" class="hidden lg:flex lg:flex-col w-72 xl:w-80 shrink-0 surface-secondary border-l sticky top-0 h-screen overflow-hidden z-20 p-4 xl:p-5 pb-8">
       <div class="flex items-center justify-between mb-3.5 shrink-0">
         <div class="flex items-center gap-2">
           <span class="w-1.5 h-1.5 rounded-full bg-violet-400"></span>
@@ -1547,7 +1547,7 @@
   </div>
 
   <!-- Persistent Floating Mini-Player -->
-  <div id="miniPlayer" class="fixed bottom-[calc(100px+env(safe-area-inset-bottom,0px))] lg:bottom-4 left-2.5 right-2.5 sm:left-4 sm:right-4 lg:left-[272px] xl:right-[336px] z-40 transition-all duration-300">
+  <div id="miniPlayer" class="fixed bottom-[calc(100px+env(safe-area-inset-bottom,0px))] lg:bottom-4 left-2.5 right-2.5 sm:left-4 sm:right-4 lg:left-[272px] lg:right-[304px] xl:right-[336px] z-40 transition-all duration-300">
     <div class="max-w-5xl mx-auto glass-bar border rounded-[20px] overflow-hidden">
       <!-- Precision Progress Indicator -->
       <div class="w-full h-1 bg-white/10 cursor-pointer group" id="miniProgressTrack">
@@ -1631,7 +1631,7 @@
   </nav>
 
   <!-- Expanded Luxury Now Playing Stage -->
-  <div id="expandedPlayer" class="fixed inset-y-0 left-0 right-0 lg:left-[256px] xl:right-[320px] z-50 hidden flex-col overflow-hidden lg:border-x lg:border-[var(--border-subtle)] shadow-2xl">
+  <div id="expandedPlayer" class="fixed inset-y-0 left-0 right-0 lg:left-[256px] lg:right-[288px] xl:right-[320px] z-50 hidden flex-col overflow-hidden lg:border-x lg:border-[var(--border-subtle)] shadow-2xl">
     <!-- Ambient Blurred Artwork Backdrop -->
     <div id="expandedBackdrop" class="absolute inset-0 bg-cover bg-center scale-110 blur-[26px] md:blur-[48px] opacity-30 pointer-events-none transition-opacity duration-500"></div>
     <div class="expanded-scrim absolute inset-0 pointer-events-none"></div>
@@ -5658,7 +5658,7 @@
           }
 
           const mainVisible = Boolean(mainCanvas && expandedEl && !expandedEl.classList.contains('hidden'));
-          const sideVisible = Boolean(sideCanvas && window.innerWidth >= 1280 && state.rightPanelOpen);
+          const sideVisible = Boolean(sideCanvas && window.innerWidth >= 1024 && state.rightPanelOpen);
           const isScrolling = document.body.classList.contains('is-scrolling');
           const scrollPaused = isScrolling && (isLow || isMid);
           const wantCanvas = Boolean(isAnyAudioPlaying && state.visualizerEnabled && !document.hidden && !scrollPaused && (mainVisible || sideVisible));
@@ -6033,7 +6033,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.29';
+            const keepName = 'lumen-music-shell-v1.2.30';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -6222,7 +6222,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.29'
+                version: '1.2.30'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6246,7 +6246,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.29'
+                version: '1.2.30'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -12028,7 +12028,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.29 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.30 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12319,7 +12319,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.29_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.30_' + Date.now().toString(36));
             }
           });
         }
@@ -12364,7 +12364,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.29';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.30';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12390,7 +12390,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.29'
+                version: '1.2.30'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12415,14 +12415,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.29',
+                deviceVersion: '1.2.30',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.29&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.30&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -12996,8 +12996,9 @@
           el.style.borderRadius = '';
           el.classList.remove('hidden', 'is-dragging');
           el.classList.add('flex');
+          el.classList.toggle('lg:right-[288px]', state.rightPanelOpen);
           el.classList.toggle('xl:right-[320px]', state.rightPanelOpen);
-          el.classList.toggle('xl:right-0', !state.rightPanelOpen);
+          el.classList.toggle('lg:right-0', !state.rightPanelOpen);
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
               el.classList.add('is-open');
@@ -13391,12 +13392,14 @@
           const panel = document.getElementById('desktopRightPanel');
           const mini = document.getElementById('miniPlayer');
           const expanded = document.getElementById('expandedPlayer');
-          panel.classList.toggle('xl:flex', state.rightPanelOpen);
+          panel.classList.toggle('lg:flex', state.rightPanelOpen);
+          mini.classList.toggle('lg:right-[304px]', state.rightPanelOpen);
           mini.classList.toggle('xl:right-[336px]', state.rightPanelOpen);
-          mini.classList.toggle('xl:right-4', !state.rightPanelOpen);
+          mini.classList.toggle('lg:right-4', !state.rightPanelOpen);
           if (expanded) {
+            expanded.classList.toggle('lg:right-[288px]', state.rightPanelOpen);
             expanded.classList.toggle('xl:right-[320px]', state.rightPanelOpen);
-            expanded.classList.toggle('xl:right-0', !state.rightPanelOpen);
+            expanded.classList.toggle('lg:right-0', !state.rightPanelOpen);
           }
           startVisualizerLoop();
         });
@@ -13573,7 +13576,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.29_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.30_' + Date.now().toString(36));
             }
             return;
           }
@@ -14324,6 +14327,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.29"></script>
+  <script src="./update-overlay.js?v=1.2.30"></script>
 </body>
 </html>

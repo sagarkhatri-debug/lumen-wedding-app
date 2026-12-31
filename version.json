@@ -1,8 +1,13 @@
 {
-  "version": "1.2.29",
-  "minVersion": "1.2.29",
-  "updatedAt": "2026-12-31T09:28:00+05:00",
+  "version": "1.2.30",
+  "minVersion": "1.2.30",
+  "updatedAt": "2026-12-31T09:32:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.30",
+      "title": "Show Now Playing & Up Next Side Panel on All Laptops",
+      "note": "Fixed the right-hand Now Playing & Up Next Queue panel (and its header toggle button) being hidden on laptop/browser widths between 1024px and 1279px for all users. Now visible on every laptop & desktop screen (>=1024px) with crisp responsive sizing."
+    },
     {
       "version": "1.2.29",
       "title": "Easypaisa-Style Instant Skeleton Shimmer Preloading",
