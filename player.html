@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.1" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.2" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -1328,6 +1328,91 @@
     html.low-ram .surface-card,
     html.low-ram .surface-elevated { box-shadow: none !important; }
 
+    /* =====================================================================
+       WHATSAPP-STYLE MESSAGES / TALK TO OTHERS MODAL (Zero-Lag GPU Sheet)
+       ===================================================================== */
+    #chatOverlayModal {
+      position: fixed;
+      inset: 0;
+      z-index: 72;
+      background: rgba(5, 7, 14, 0.74);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    #chatOverlayModal.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #chatOverlaySheet {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      top: clamp(148px, 23dvh, 232px);
+      border-radius: 26px 26px 0 0;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 -24px 64px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transform: translate3d(0, 28px, 0);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+      contain: layout style;
+    }
+    #chatOverlayModal.is-open #chatOverlaySheet {
+      transform: translate3d(0, 0, 0);
+    }
+    @media (min-width: 768px) {
+      #chatOverlaySheet {
+        top: min(2in, 13vh);
+        bottom: min(2in, 13vh);
+        left: min(2in, 12vw);
+        right: min(2in, 12vw);
+        border-radius: 28px;
+        box-shadow: 0 32px 96px rgba(0, 0, 0, 0.74);
+      }
+    }
+    #chatMessageList {
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      contain: layout style;
+    }
+    .chat-msg-row {
+      content-visibility: auto;
+      contain-intrinsic-size: 64px;
+    }
+    @keyframes chatGifBounce {
+      0%, 100% { transform: scale3d(1, 1, 1) translate3d(0, 0, 0); }
+      50% { transform: scale3d(1.13, 1.13, 1) translate3d(0, -4px, 0); }
+    }
+    @keyframes chatGifSpin {
+      0%, 100% { transform: rotate3d(0, 0, 1, -8deg) scale3d(1, 1, 1); }
+      50% { transform: rotate3d(0, 0, 1, 8deg) scale3d(1.1, 1.1, 1); }
+    }
+    .chat-gif-emoji-bounce { animation: chatGifBounce 1.15s ease-in-out infinite; display: inline-block; }
+    .chat-gif-emoji-spin { animation: chatGifSpin 1.3s ease-in-out infinite; display: inline-block; }
+    .chat-members-drawer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(330px, 88vw);
+      background: var(--bg-card);
+      border-left: 1px solid var(--border-subtle);
+      box-shadow: -16px 0 42px rgba(0, 0, 0, 0.45);
+      transform: translate3d(102%, 0, 0);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+    }
+    .chat-members-drawer.is-open {
+      transform: translate3d(0, 0, 0);
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
     }
@@ -1451,6 +1536,10 @@
         <button data-nav="mostplayed" class="sidebar-nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-[var(--text-primary)] hover:bg-white/5 transition-all cursor-pointer">
           <i data-lucide="flame" class="w-4 h-4"></i><span>Most Played</span>
         </button>
+        <button id="sidebarMessagesBtn" type="button" data-open-messages class="w-full flex items-center justify-between px-3.5 py-2.5 mt-1 rounded-xl text-[13.5px] font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-500 dark:text-emerald-300 transition-all cursor-pointer">
+          <span class="flex items-center gap-3"><i data-lucide="message-circle" class="w-4 h-4 text-emerald-400"></i><span>Messages</span></span>
+          <span data-chat-unread-badge class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500 text-white tabular-nums">0</span>
+        </button>
 
         <!-- Sidebar Playlists Quick Access -->
         <div class="px-3 pt-4 pb-1.5 flex items-center justify-between">
@@ -1481,7 +1570,7 @@
               </span>
             </div>
             <div class="text-[11px] font-semibold text-[var(--text-primary)] truncate mt-0.5">
-              By <span class="lumen-gradient-text font-bold group-hover:brightness-125 transition-all">Sagar Khatri</span>
+            <span class="font-semibold text-[var(--text-primary)] whitespace-nowrap">Developed by <span class="lumen-gradient-text font-bold">Sagar Khatri</span></span>
             </div>
           </div>
         </button>
@@ -1543,6 +1632,11 @@
             <i data-lucide="panel-right" class="w-4 h-4 text-blue-400"></i>
           </button>
 
+          <button id="headerMessagesBtn" type="button" data-open-messages class="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-emerald-400/50 flex items-center justify-center text-emerald-500 dark:text-emerald-300 transition-all cursor-pointer shrink-0" title="Messages (Group Chat)" aria-label="Messages">
+            <i data-lucide="message-circle" class="w-4 h-4"></i>
+            <span data-chat-unread-badge class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-extrabold flex items-center justify-center tabular-nums">0</span>
+          </button>
+
           <button id="settingsBtn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full surface-elevated hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] transition-all cursor-pointer shrink-0" title="Settings &amp; Storage" aria-label="Settings">
             <i data-lucide="settings" class="w-4 h-4"></i>
           </button>
@@ -1593,6 +1687,7 @@
           <button data-nav="favorites" class="mobile-pill-btn shrink-0 px-3.5 py-1 rounded-full text-[11.5px] font-semibold surface-card cursor-pointer">Favorites</button>
           <button data-nav="recent" class="mobile-pill-btn shrink-0 px-3.5 py-1 rounded-full text-[11.5px] font-semibold surface-card cursor-pointer">Recent</button>
           <button data-nav="mostplayed" class="mobile-pill-btn shrink-0 px-3.5 py-1 rounded-full text-[11.5px] font-semibold surface-card cursor-pointer">Most Played</button>
+          <button type="button" data-open-messages class="shrink-0 px-3.5 py-1 rounded-full text-[11.5px] font-semibold bg-emerald-500/15 border border-emerald-500/35 text-emerald-500 dark:text-emerald-300 cursor-pointer inline-flex items-center gap-1"><i data-lucide="message-circle" class="w-3 h-3"></i><span>Messages</span></button>
         </div>
 
         <!-- Dynamic Main View Container -->
@@ -1964,6 +2059,143 @@
       </div>
       <div class="mt-4 text-sm font-bold lumen-gradient-text tracking-wide">Sagar Khatri</div>
       <div class="text-[11px] text-slate-400 mt-0.5">Tap anywhere to close</div>
+    </div>
+  </div>
+
+  <!-- WhatsApp-Style Messages / Talk to Others Overlay -->
+  <div id="chatOverlayModal" class="hidden" role="dialog" aria-modal="true" aria-label="Messages Group Chat">
+    <div id="chatOverlaySheet">
+      <!-- Upper Drag Slider (Mobile/Touch swipe-down to close) -->
+      <div id="chatSheetDragBar" class="pt-2 pb-1 flex flex-col items-center justify-center cursor-grab active:cursor-grabbing shrink-0 select-none">
+        <div class="w-12 h-1.5 rounded-full bg-slate-500/45"></div>
+      </div>
+
+      <!-- Chat Top Header -->
+      <div class="px-3.5 sm:px-5 py-2.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 shrink-0 surface-elevated">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button id="chatBackBtn" type="button" class="w-8 h-8 rounded-full surface-card hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0" title="Back to Music" aria-label="Back to Music">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          </button>
+          <div class="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-cyan-500 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm">
+            <i data-lucide="users" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-display font-bold text-sm sm:text-base truncate text-[var(--text-primary)]">Lumen Group Chat</span>
+              <span id="chatHeaderAdminBadge" class="hidden text-[9.5px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-400/45">ADMIN</span>
+            </div>
+            <div id="chatHeaderSubtitle" class="text-[11px] text-slate-400 truncate">Talk, share photos, videos, GIFs &amp; voice notes</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Corner Members / Group Admin Controls Button -->
+          <button id="chatCornerMembersBtn" type="button" class="hidden px-2.5 py-1.5 rounded-full surface-card hover:border-[var(--border-strong)] text-xs font-semibold inline-flex items-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all" title="Group Members &amp; Admin Settings" aria-label="Group Members and Settings">
+            <i data-lucide="users" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span id="chatCornerMembersCount" class="tabular-nums">0</span>
+          </button>
+          <!-- Cut / Close Button (Desktop & Mobile) -->
+          <button id="chatCloseBtn" type="button" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 flex items-center justify-center text-rose-400 hover:text-rose-300 cursor-pointer transition-all shrink-0" title="Close Messages" aria-label="Close Messages">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Body Stack (Join Gate OR Active Room + Slide-Over Corner Members Drawer) -->
+      <div class="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+        <!-- Secret Code + Name Entry Gate (Normal Users Only; Permanent Admin skips straight in!) -->
+        <div id="chatJoinView" class="hidden flex-1 overflow-y-auto p-5 sm:p-8 flex items-center justify-center">
+          <form id="chatJoinForm" class="w-full max-w-sm surface-card rounded-[26px] p-6 space-y-4 border border-[var(--border-subtle)] shadow-xl">
+            <div class="text-center space-y-1.5">
+              <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 flex items-center justify-center">
+                <i data-lucide="lock-keyhole" class="w-6 h-6"></i>
+              </div>
+              <h3 class="font-display text-lg font-extrabold text-[var(--text-primary)]">Join Group Messages</h3>
+              <p id="chatJoinSubtitle" class="text-xs text-slate-400">Enter your name and the room secret code to chat with everyone.</p>
+            </div>
+            <div>
+              <label for="chatJoinNameInput" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Enter Your Name</label>
+              <input id="chatJoinNameInput" type="text" maxlength="40" required placeholder="e.g. Ali Khan" class="w-full px-3.5 py-2.5 rounded-xl surface-inset border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-emerald-400" />
+            </div>
+            <div>
+              <label for="chatJoinCodeInput" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Enter Secret Code</label>
+              <input id="chatJoinCodeInput" type="text" inputmode="text" maxlength="32" required placeholder="Enter secret code" class="w-full px-3.5 py-2.5 rounded-xl surface-inset border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-emerald-400" />
+            </div>
+            <div id="chatJoinError" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2"></div>
+            <button id="chatJoinSubmitBtn" type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-extrabold text-sm cursor-pointer transition-all">Enter Messages &rarr;</button>
+          </form>
+        </div>
+
+        <!-- Active Group Chat Room -->
+        <div id="chatRoomView" class="hidden flex-1 min-h-0 flex flex-col">
+          <!-- Room Admin / Lock Notice Banner -->
+          <div id="chatRoomStatusBanner" class="hidden px-4 py-1.5 text-[11.5px] font-semibold bg-amber-500/15 border-b border-amber-500/30 text-amber-300 flex items-center justify-center gap-2 shrink-0">
+            <i data-lucide="shield-alert" class="w-3.5 h-3.5 shrink-0"></i>
+            <span id="chatRoomStatusText">Only Admins can send messages in this group.</span>
+          </div>
+
+          <!-- Scrollable Messages Area -->
+          <div id="chatMessageList" class="flex-1 min-h-0 p-3 sm:p-5 space-y-2.5">
+            <div class="text-xs text-slate-400 text-center py-8">Loading messages...</div>
+          </div>
+
+          <!-- Upload Progress Strip -->
+          <div id="chatUploadProgress" class="hidden px-4 py-1.5 border-t border-[var(--border-subtle)] surface-inset flex items-center justify-between text-xs text-cyan-300 shrink-0">
+            <span id="chatUploadStatusText">Uploading media to 10 GB backup &amp; IndexedDB...</span>
+            <span class="w-3 h-3 rounded-full bg-cyan-400 animate-pulse"></span>
+          </div>
+
+          <!-- Emoji & GIF Tray (opens right above composer) -->
+          <div id="chatPickerTray" class="hidden border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 max-h-56 overflow-y-auto shrink-0"></div>
+
+          <!-- WhatsApp-Style Composer Bar -->
+          <div id="chatComposerWrap" class="px-2.5 sm:px-4 py-2.5 border-t border-[var(--border-subtle)] surface-elevated shrink-0">
+            <!-- Active Voice Recording Bar -->
+            <div id="chatVoiceRecBar" class="hidden items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-rose-500/15 border border-rose-500/35">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0"></span>
+                <span id="chatVoiceRecTimer" class="text-xs font-bold tabular-nums text-rose-300">0:00</span>
+                <span class="text-xs text-slate-300 truncate">Recording voice note...</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button id="chatVoiceCancelBtn" type="button" class="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-slate-200 cursor-pointer">Cancel</button>
+                <button id="chatVoiceSendBtn" type="button" class="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-xs font-bold text-slate-950 cursor-pointer inline-flex items-center gap-1">
+                  <i data-lucide="send" class="w-3 h-3"></i><span>Send</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Normal Input Row -->
+            <div id="chatInputRow" class="flex items-end gap-1.5 sm:gap-2">
+              <button id="chatEmojiBtn" type="button" class="w-9 h-9 rounded-full surface-card hover:border-[var(--border-strong)] flex items-center justify-center text-amber-400 cursor-pointer shrink-0" title="Emojis" aria-label="Emojis">
+                <i data-lucide="smile" class="w-4 h-4"></i>
+              </button>
+              <button id="chatGifBtn" type="button" class="h-9 px-2.5 rounded-full surface-card hover:border-[var(--border-strong)] flex items-center justify-center text-[11px] font-extrabold tracking-tight text-violet-400 cursor-pointer shrink-0" title="GIFs" aria-label="GIFs">GIF</button>
+              <button id="chatAttachBtn" type="button" class="w-9 h-9 rounded-full surface-card hover:border-[var(--border-strong)] flex items-center justify-center text-cyan-400 cursor-pointer shrink-0" title="Upload Photo, Video or GIF" aria-label="Attach photo video or gif">
+                <i data-lucide="paperclip" class="w-4 h-4"></i>
+              </button>
+              <input id="chatMediaInput" type="file" accept="image/*,video/*,.gif" class="hidden" />
+              <textarea id="chatTextInput" rows="1" maxlength="2000" placeholder="Message everyone..." class="flex-1 min-w-0 px-3.5 py-2 rounded-2xl surface-inset border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] placeholder:text-slate-500 resize-none max-h-24 focus:outline-none focus:border-emerald-400"></textarea>
+              <button id="chatMicBtn" type="button" class="w-9 h-9 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 flex items-center justify-center text-emerald-400 cursor-pointer shrink-0" title="Record Voice Message" aria-label="Record voice message">
+                <i data-lucide="mic" class="w-4 h-4"></i>
+              </button>
+              <button id="chatSendBtn" type="button" class="hidden w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-cyan-500 text-slate-950 flex items-center justify-center cursor-pointer shrink-0 shadow-md" title="Send Message" aria-label="Send Message">
+                <i data-lucide="send" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Corner Group Members & Admin Controls Slide-Over Drawer -->
+        <div id="chatMembersDrawer" class="chat-members-drawer" aria-label="Group Members and Settings">
+          <div class="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 shrink-0">
+            <div class="font-display font-bold text-sm text-[var(--text-primary)]">Group Info &amp; Members</div>
+            <button id="chatDrawerCloseBtn" type="button" class="w-7 h-7 rounded-full surface-elevated flex items-center justify-center text-slate-400 hover:text-[var(--text-primary)] cursor-pointer" aria-label="Close members drawer">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div id="chatMembersDrawerBody" class="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -5185,7 +5417,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.1',
+          lastDeviceVersion: '1.0.0.2',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6152,7 +6384,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.1';
+            const keepName = 'lumen-music-shell-v1.0.0.2';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6341,7 +6573,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.1'
+                version: '1.0.0.2'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6365,7 +6597,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.1'
+                version: '1.0.0.2'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6414,13 +6646,13 @@
           const now = Date.now();
           if ((now - lastSelfHealReportMs) < 8000) return;
           lastSelfHealReportMs = now;
-          lumenApi('report-self-heal', {
-            deviceKey: getOrCreateDeviceKey(),
-            module: String(moduleName || 'client'),
-            event: String(eventText || 'Auto-fixed transient error'),
-            fixesDelta: Number(fixesDelta) || 1,
-            version: '1.0.0.1'
-          }).then((res) => {
+            lumenApi('report-self-heal', {
+              deviceKey: getOrCreateDeviceKey(),
+              module: String(moduleName || 'client'),
+              event: String(eventText || 'Auto-fixed transient error'),
+              fixesDelta: Number(fixesDelta) || 1,
+              version: '1.0.0.2'
+            }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
         } catch {}
@@ -6436,7 +6668,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.1',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.2',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6456,7 +6688,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.1',
+            deviceVersion: ev.deviceVersion || '1.0.0.2',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6487,8 +6719,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.1')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.1')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.2')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.2')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -8893,7 +9125,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.1';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.2';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -9639,6 +9871,11 @@
           if (!t) return '';
           const realIdx = state.queueIndex + 1 + i;
           return `
+            <div class="group flex items-center gap-2.5 p-2 rounded-xl hover:bg-white/5 transition-colors">
+              <img src="${t.cover}" alt="" decoding="async" class="w-9 h-9 rounded-lg object-cover shrink-0 cursor-pointer" data-play-queue-idx="${realIdx}" />
+              <div class="min-w-0 flex-1 cursor-pointer" data-play-queue-idx="${realIdx}">
+                <div class="text-xs font-semibold truncate">${escapeHtml(t.title)}</div>
+                <div class="text-[11px] text-slate-400 truncate">${escapeHtml(t.artist)}</div>
             <div class="group flex items-center gap-2.5 p-2 rounded-xl hover:bg-white/5 transition-colors">
               <img src="${t.cover}" alt="" decoding="async" class="w-9 h-9 rounded-lg object-cover shrink-0 cursor-pointer" data-play-queue-idx="${realIdx}" />
               <div class="min-w-0 flex-1 cursor-pointer" data-play-queue-idx="${realIdx}">
@@ -12320,7 +12557,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.1 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.2 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12611,7 +12848,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.1_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.2_' + Date.now().toString(36));
             }
           });
         }
@@ -12656,7 +12893,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.1';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.2';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12682,7 +12919,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.1'
+                version: '1.0.0.2'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12707,14 +12944,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.1',
+                deviceVersion: '1.0.0.2',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.1&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.2&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -13867,7 +14104,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.1_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.2_' + Date.now().toString(36));
             }
             return;
           }
@@ -14256,6 +14493,1185 @@
       }
 
       // =========================================================================
+      // 17B. LUMEN GROUP MESSAGES (WHATSAPP-STYLE TALK TO OTHERS ENGINE)
+      // =========================================================================
+      const LUMEN_CHAT_GIFS = [
+        { key: 'heart', emoji: '❤️‍🔥', label: 'Heart Beat', anim: 'chatGifEmojiBounce', bg: 'linear-gradient(135deg,#be123c,#fb7185)' },
+        { key: 'party', emoji: '🎉', label: 'Party Time', anim: 'chatGifEmojiSpin', bg: 'linear-gradient(135deg,#7c3aed,#f59e0b)' },
+        { key: 'dj', emoji: '🎧', label: 'DJ Drop', anim: 'chatGifEmojiBounce', bg: 'linear-gradient(135deg,#0284c7,#22d3ee)' },
+        { key: 'fire', emoji: '🔥', label: 'On Fire', anim: 'chatGifEmojiBounce', bg: 'linear-gradient(135deg,#ea580c,#facc15)' },
+        { key: 'dance', emoji: '💃', label: 'Dance Vibes', anim: 'chatGifEmojiSpin', bg: 'linear-gradient(135deg,#db2777,#8b5cf6)' },
+        { key: 'laugh', emoji: '😂', label: 'Hahaha', anim: 'chatGifEmojiBounce', bg: 'linear-gradient(135deg,#ca8a04,#fb923c)' },
+        { key: 'clap', emoji: '👏', label: 'Bravo!', anim: 'chatGifEmojiBounce', bg: 'linear-gradient(135deg,#059669,#2dd4bf)' },
+        { key: 'crown', emoji: '👑', label: 'King / Queen', anim: 'chatGifEmojiSpin', bg: 'linear-gradient(135deg,#d97706,#fde047)' },
+        { key: 'kiss', emoji: '😘', label: 'Sending Love', anim: 'chatGifEmojiBounce', bg: 'linear-gradient(135deg,#e11d48,#f472b6)' },
+        { key: '100', emoji: '💯', label: '100 Percent', anim: 'chatGifEmojiBounce', bg: 'linear-gradient(135deg,#dc2626,#f97316)' },
+        { key: 'music', emoji: '🎶', label: 'Music Mood', anim: 'chatGifEmojiSpin', bg: 'linear-gradient(135deg,#4f46e5,#06b6d4)' },
+        { key: 'sparkle', emoji: '✨', label: 'Super Vibe', anim: 'chatGifEmojiSpin', bg: 'linear-gradient(135deg,#0d9488,#a3e635)' }
+      ];
+
+      const CHAT_EMOJI_GROUPS = [
+        { label: 'Smileys', list: ['😀','😂','🥹','😍','🥰','😘','😎','🥳','🤩','😜','🤗','🫡','😭','😡','🤯','🙏','👏','🤝','👍','❤️','💔','🔥','💯','✨'] },
+        { label: 'Celebration', list: ['🎉','🎊','💃','🕺','💐','💍','👑','🎁','🥂','🍾','🎂','🎈','🌹','💞','💖','💘','💫','🌟'] },
+        { label: 'Music', list: ['🎵','🎶','🎧','🎤','🥁','🎹','🎷','🔊','📻','🎬','📸','🎥','🫶','✌️','🤟','🙌'] }
+      ];
+
+      const chatState = {
+        initialized: false,
+        isOpen: false,
+        needsJoin: true,
+        codeChanged: false,
+        previousName: '',
+        me: null,
+        room: { onlyAdminsCanText: false, codeEpoch: 1, memberCount: 0, adminRoomSecretCode: '' },
+        messages: [],
+        members: [],
+        pollTimer: null,
+        unreadTimer: null,
+        syncing: false,
+        pickerMode: null, // 'emoji' | 'gif' | null
+        emojiTabIdx: 0,
+        memberSearch: '',
+        lastSig: '',
+        voiceRecorder: null,
+        voiceStream: null,
+        voiceChunks: [],
+        voiceStartedAt: 0,
+        voiceTimer: null,
+        playingAudio: null,
+        playingMsgId: 0
+      };
+
+      const chatBlobUrlCache = new Map();
+      const chatMediaFetching = new Map();
+      let chatVaultDbPromise = null;
+
+      function openChatVaultDb() {
+        if (chatVaultDbPromise) return chatVaultDbPromise;
+        chatVaultDbPromise = new Promise((resolve) => {
+          if (typeof indexedDB === 'undefined') { resolve(null); return; }
+          try {
+            const req = indexedDB.open('lumen_chat_vault_v1', 1);
+            req.onupgradeneeded = (ev) => {
+              const db = ev.target.result;
+              if (!db.objectStoreNames.contains('messages')) db.createObjectStore('messages', { keyPath: 'id' });
+              if (!db.objectStoreNames.contains('media')) db.createObjectStore('media', { keyPath: 'path' });
+            };
+            req.onsuccess = (ev) => resolve(ev.target.result);
+            req.onerror = () => resolve(null);
+          } catch { resolve(null); }
+        });
+        return chatVaultDbPromise;
+      }
+
+      async function cacheChatMessagesLocal(msgs) {
+        const db = await openChatVaultDb();
+        if (!db || !Array.isArray(msgs)) return;
+        try {
+          const tx = db.transaction('messages', 'readwrite');
+          const store = tx.objectStore('messages');
+          store.clear();
+          msgs.slice(-80).forEach((m) => { if (m && m.id) store.put(m); });
+        } catch {}
+      }
+
+      async function loadCachedChatMessagesLocal() {
+        const db = await openChatVaultDb();
+        if (!db) return [];
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction('messages', 'readonly');
+            const req = tx.objectStore('messages').getAll();
+            req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result.sort((a, b) => a.id - b.id) : []);
+            req.onerror = () => resolve([]);
+          } catch { resolve([]); }
+        });
+      }
+
+      async function saveChatMediaBlobLocal(path, blob, mime) {
+        if (!path || !blob) return '';
+        if (!chatBlobUrlCache.has(path)) {
+          try { chatBlobUrlCache.set(path, URL.createObjectURL(blob)); } catch {}
+        }
+        const db = await openChatVaultDb();
+        if (db) {
+          try {
+            const tx = db.transaction('media', 'readwrite');
+            tx.objectStore('media').put({ path, blob, mime: mime || blob.type || '', savedAt: Date.now() });
+          } catch {}
+        }
+        return chatBlobUrlCache.get(path) || '';
+      }
+
+      async function loadChatMediaBlobLocal(path) {
+        if (!path) return null;
+        if (chatBlobUrlCache.has(path)) return chatBlobUrlCache.get(path);
+        const db = await openChatVaultDb();
+        if (!db) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction('media', 'readonly');
+            const req = tx.objectStore('media').get(path);
+            req.onsuccess = () => {
+              const rec = req.result;
+              if (rec && rec.blob) {
+                const u = URL.createObjectURL(rec.blob);
+                chatBlobUrlCache.set(path, u);
+                resolve(u);
+              } else {
+                resolve(null);
+              }
+            };
+            req.onerror = () => resolve(null);
+          } catch { resolve(null); }
+        });
+      }
+
+      function resolveChatMediaForMsg(msg) {
+        if (!msg || !msg.mediaPath) return Promise.resolve('');
+        if (chatBlobUrlCache.has(msg.mediaPath)) return Promise.resolve(chatBlobUrlCache.get(msg.mediaPath));
+        if (chatMediaFetching.has(msg.mediaPath)) return chatMediaFetching.get(msg.mediaPath);
+        const p = (async () => {
+          const cached = await loadChatMediaBlobLocal(msg.mediaPath);
+          if (cached) return cached;
+          let remoteUrl = msg.mediaUrl;
+          if (!remoteUrl || (msg.mediaUrlExpiresAt && Date.now() > msg.mediaUrlExpiresAt - 30000)) {
+            try {
+              const sr = await lumenChatApi('sign-media-read', { deviceKey: getOrCreateDeviceKey(), msgId: msg.id });
+              remoteUrl = sr.mediaUrl;
+            } catch {}
+          }
+          if (!remoteUrl) return '';
+          try {
+            const resp = await fetch(remoteUrl);
+            if (!resp.ok) return remoteUrl;
+            const blob = await resp.blob();
+            const objUrl = await saveChatMediaBlobLocal(msg.mediaPath, blob, msg.mediaMime || blob.type);
+            return objUrl || remoteUrl;
+          } catch {
+            return remoteUrl || '';
+          }
+        })().finally(() => {
+          chatMediaFetching.delete(msg.mediaPath);
+        });
+        chatMediaFetching.set(msg.mediaPath, p);
+        return p;
+      }
+
+      async function lumenChatApi(action, payload = {}) {
+        const token = getLoungeToken();
+        if (!token) throw new Error('Session expired.');
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const t = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, 18000) : null;
+        let resp;
+        try {
+          resp = await fetch(`${getCloudUrl()}/functions/v1/lumen-chat`, {
+            method: 'POST',
+            headers: { ...getCloudAuthHeaders(), 'Content-Type': 'application/json', 'x-lumen-token': token },
+            body: JSON.stringify({ action, ...payload }),
+            signal: ctrl ? ctrl.signal : undefined
+          });
+        } finally {
+          if (t) clearTimeout(t);
+        }
+        let data = null;
+        try { data = await resp.json(); } catch {}
+        if (!resp.ok || !data || !data.ok) {
+          const err = new Error((data && data.error) ? data.error : `Chat failed (${resp.status})`);
+          err.data = data;
+          err.status = resp.status;
+          throw err;
+        }
+        return data;
+      }
+
+      function updateChatUnreadBadges(count) {
+        document.querySelectorAll('[data-chat-unread-badge]').forEach((el) => {
+          if (count > 0 && !chatState.isOpen) {
+            el.textContent = count > 99 ? '99+' : String(count);
+            el.classList.remove('hidden');
+          } else {
+            el.classList.add('hidden');
+          }
+        });
+      }
+
+      function markChatAllRead() {
+        const maxId = chatState.messages.reduce((mx, m) => Math.max(mx, Number(m.id) || 0), 0);
+        if (maxId > 0) {
+          try { localStorage.setItem('lumen_chat_last_seen_id_v1', String(maxId)); } catch {}
+        }
+        updateChatUnreadBadges(0);
+      }
+
+      function formatChatTime(iso) {
+        try {
+          return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        } catch { return ''; }
+      }
+
+      function renderChatGifCardHtml(gifKey) {
+        const g = LUMEN_CHAT_GIFS.find(x => x.key === gifKey) || LUMEN_CHAT_GIFS[0];
+        const animCls = g.anim === 'chatGifEmojiSpin' ? 'chat-gif-emoji-spin' : 'chat-gif-emoji-bounce';
+        return `
+          <div class="rounded-2xl px-4 py-3 text-center shadow-inner select-none min-w-[132px]" style="background:${g.bg}">
+            <div class="text-4xl leading-none ${animCls}">${g.emoji}</div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-white/95 mt-1.5 drop-shadow">${escapeHtml(g.label)}</div>
+          </div>
+        `;
+      }
+
+      function renderChatMessagesList() {
+        const listEl = document.getElementById('chatMessageList');
+        if (!listEl) return;
+        const myDk = getOrCreateDeviceKey();
+        const isMod = Boolean(chatState.me && chatState.me.canModerate);
+        const sig = JSON.stringify(chatState.messages.map(m => `${m.id}:${m.deletedForEveryone ? 1 : 0}:${m.textContent.length}`)).concat(`|${isMod ? 1 : 0}`);
+        if (sig === chatState.lastSig && listEl.children.length > 0 && !listEl.querySelector('.chat-loading-placeholder')) return;
+        const wasNearBottom = (listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight) < 90;
+        chatState.lastSig = sig;
+
+        if (chatState.messages.length === 0) {
+          listEl.innerHTML = `<div class="chat-loading-placeholder text-center py-12 px-4 text-xs text-slate-400">No messages yet. Say salam or drop a GIF, photo, video, or voice note!</div>`;
+          return;
+        }
+
+        listEl.innerHTML = chatState.messages.map((m) => {
+          const isMine = m.senderDeviceKey === myDk;
+          const isDeleted = m.deletedForEveryone === true;
+          const roleBadge = m.senderRole === 'admin'
+            ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">ADMIN</span>`
+            : (m.senderRole === 'chat_admin'
+              ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">Admin</span>`
+              : '');
+
+          let bodyHtml = '';
+          if (isDeleted && !isMod) {
+            bodyHtml = `<div class="italic text-xs text-slate-400 flex items-center gap-1.5 py-0.5"><i data-lucide="ban" class="w-3.5 h-3.5 shrink-0"></i><span>This message was deleted</span></div>`;
+          } else {
+            const adminDeletedTag = isDeleted && isMod
+              ? `<div class="mb-1.5 px-2 py-0.5 rounded-lg bg-rose-500/15 border border-rose-400/35 text-[10px] font-bold text-rose-300 inline-flex items-center gap-1"><i data-lucide="eye" class="w-3 h-3"></i><span>Deleted by ${escapeHtml(m.deletedByName || m.senderName)} (Admin view)</span></div>`
+              : '';
+            let mediaHtml = '';
+            if (m.msgType === 'gif' && m.gifKey) {
+              mediaHtml = renderChatGifCardHtml(m.gifKey);
+            } else if ((m.msgType === 'image' || m.msgType === 'gif') && m.mediaPath) {
+              const cachedSrc = chatBlobUrlCache.get(m.mediaPath) || m.mediaUrl || '';
+              mediaHtml = `
+                <button type="button" data-chat-zoom-img="${escapeHtml(String(m.id))}" class="block rounded-xl overflow-hidden bg-black/25 cursor-zoom-in max-w-[240px]">
+                  <img data-chat-media-id="${escapeHtml(String(m.id))}" src="${escapeHtml(cachedSrc)}" alt="${escapeHtml(m.mediaName || 'Photo')}" loading="lazy" decoding="async" class="max-h-60 w-auto object-cover rounded-xl" />
+                </button>
+              `;
+            } else if (m.msgType === 'video' && m.mediaPath) {
+              const cachedSrc = chatBlobUrlCache.get(m.mediaPath) || m.mediaUrl || '';
+              mediaHtml = `<video data-chat-media-id="${escapeHtml(String(m.id))}" src="${escapeHtml(cachedSrc)}" controls playsinline preload="metadata" class="max-h-60 max-w-[250px] rounded-xl bg-black"></video>`;
+            } else if (m.msgType === 'voice' && m.mediaPath) {
+              const sec = Math.max(1, Math.round((Number(m.mediaDurationMs) || 1000) / 1000));
+              const durTxt = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+              const isPlayingThis = chatState.playingMsgId === m.id && chatState.playingAudio && !chatState.playingAudio.paused;
+              mediaHtml = `
+                <div class="flex items-center gap-2.5 min-w-[188px] py-0.5">
+                  <button type="button" data-chat-voice-play="${escapeHtml(String(m.id))}" class="w-8 h-8 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0 cursor-pointer">
+                    <i data-lucide="${isPlayingThis ? 'pause' : 'play'}" class="w-3.5 h-3.5 fill-current"></i>
+                  </button>
+                  <div class="flex-1 min-w-0">
+                    <div class="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div data-chat-voice-bar="${escapeHtml(String(m.id))}" class="h-full bg-emerald-400 transition-all" style="width:${isPlayingThis ? '40%' : '0%'}"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] text-slate-300 mt-1 tabular-nums">
+                      <span>Voice (${durTxt})</span>
+                      <span>IndexedDB</span>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }
+            const textHtml = m.textContent
+              ? `<div class="text-[13.5px] leading-snug whitespace-pre-wrap break-words text-[var(--text-primary)]">${escapeHtml(m.textContent)}</div>`
+              : '';
+            bodyHtml = `${adminDeletedTag}${mediaHtml}${textHtml ? `<div class="${mediaHtml ? 'mt-1.5' : ''}">${textHtml}</div>` : ''}`;
+          }
+
+          const bubbleBg = isMine
+            ? 'bg-emerald-600/25 border-emerald-400/35 rounded-2xl rounded-tr-sm'
+            : 'surface-card border-[var(--border-subtle)] rounded-2xl rounded-tl-sm';
+
+          return `
+            <div class="chat-msg-row flex ${isMine ? 'justify-end' : 'justify-start'} group">
+              <div class="relative max-w-[84%] sm:max-w-[72%] border px-3 py-2 ${bubbleBg} shadow-sm">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="text-[11px] font-bold truncate ${isMine ? 'text-emerald-300' : 'text-cyan-300'}">${isMine ? 'You' : escapeHtml(m.senderName)}</span>
+                    ${roleBadge}
+                  </div>
+                  <button type="button" data-chat-msg-menu="${escapeHtml(String(m.id))}" class="w-5 h-5 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-[var(--text-primary)] cursor-pointer shrink-0" title="Message Options" aria-label="Message Options">
+                    <i data-lucide="more-vertical" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+                ${bodyHtml}
+                <div class="text-[9.5px] text-slate-400/90 text-right mt-1 tabular-nums">${formatChatTime(m.createdAt)}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        if (window.lucide) lucide.createIcons({ nodes: [listEl] });
+        if (wasNearBottom) listEl.scrollTop = listEl.scrollHeight;
+
+        // Hydrate & cache any new media blobs quietly in IndexedDB
+        chatState.messages.forEach((m) => {
+          if (!m.mediaPath || m.msgType === 'deleted') return;
+          if (m.deletedForEveryone && !isMod) return;
+          if (chatBlobUrlCache.has(m.mediaPath)) return;
+          resolveChatMediaForMsg(m).then((url) => {
+            if (!url) return;
+            const el = listEl.querySelector(`[data-chat-media-id="${m.id}"]`);
+            if (el && el.getAttribute('src') !== url) el.setAttribute('src', url);
+          });
+        });
+      }
+
+      function renderChatHeaderAndRoomBanner() {
+        const me = chatState.me;
+        const room = chatState.room || {};
+        const adminBadge = document.getElementById('chatHeaderAdminBadge');
+        const cornerBtn = document.getElementById('chatCornerMembersBtn');
+        const cornerCnt = document.getElementById('chatCornerMembersCount');
+        const lockBanner = document.getElementById('chatRoomStatusBanner');
+        const composerWrap = document.getElementById('chatComposerWrap');
+        const textInp = document.getElementById('chatTextInput');
+
+        const isAdminOrChatAdmin = Boolean(me && (me.isPermanentAdmin || me.isChatAdmin));
+        if (adminBadge) adminBadge.classList.toggle('hidden', !isAdminOrChatAdmin);
+        if (cornerBtn) cornerBtn.classList.toggle('hidden', chatState.needsJoin);
+        if (cornerCnt) cornerCnt.textContent = String(room.memberCount || chatState.members.length || 0);
+
+        const lockedForMe = Boolean(room.onlyAdminsCanText && !isAdminOrChatAdmin);
+        if (lockBanner) lockBanner.classList.toggle('hidden', !room.onlyAdminsCanText);
+        if (composerWrap) {
+          composerWrap.classList.toggle('opacity-55', lockedForMe);
+          composerWrap.classList.toggle('pointer-events-none', lockedForMe);
+        }
+        if (textInp) {
+          textInp.placeholder = lockedForMe ? 'Only Admins can send messages...' : 'Message everyone...';
+        }
+      }
+
+      function renderChatMembersDrawer() {
+        const body = document.getElementById('chatMembersDrawerBody');
+        if (!body) return;
+        const me = chatState.me || {};
+        const room = chatState.room || {};
+        const isPerm = Boolean(me.isPermanentAdmin);
+        const isMod = Boolean(me.canModerate);
+
+        let adminControlsHtml = '';
+        if (isMod) {
+          const onlyAdminOn = room.onlyAdminsCanText === true;
+          adminControlsHtml = `
+            <div class="p-3 rounded-2xl surface-elevated border border-amber-500/30 space-y-3">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>Admin Group Controls</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-[var(--text-primary)]">Only Admins Can Text</div>
+                  <div class="text-[10.5px] text-slate-400">WhatsApp-style group lock</div>
+                </div>
+                <button id="chatToggleOnlyAdminsBtn" type="button" role="switch" aria-checked="${onlyAdminOn ? 'true' : 'false'}" class="relative inline-flex w-10 h-5 rounded-full transition-colors cursor-pointer shrink-0 ${onlyAdminOn ? 'bg-emerald-500' : 'bg-slate-600'}">
+                  <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${onlyAdminOn ? 'translate-x-5' : 'translate-x-0'}"></span>
+                </button>
+              </div>
+              ${isPerm ? `
+                <div class="pt-2 border-t border-[var(--border-subtle)] space-y-1.5">
+                  <div class="text-xs font-bold text-[var(--text-primary)]">Room Secret Code <span class="text-emerald-400 font-extrabold">(${escapeHtml(room.adminRoomSecretCode || '2027')})</span></div>
+                  <div class="flex gap-1.5">
+                    <input id="chatNewCodeInput" type="text" maxlength="32" placeholder="New secret code..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl surface-inset border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-amber-400" />
+                    <button id="chatSaveCodeBtn" type="button" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer shrink-0">Change</button>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }
+
+        const q = (chatState.memberSearch || '').trim().toLowerCase();
+        const filteredMembers = chatState.members.filter(m => !q || String(m.displayName || '').toLowerCase().includes(q));
+
+        const membersHtml = filteredMembers.map((m) => {
+          const initials = String(m.displayName || '?').split(/\s+/).slice(0, 2).map(s => s[0]).join('').toUpperCase() || 'U';
+          const rolePill = m.isPermanentAdmin
+            ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">MAIN ADMIN</span>`
+            : (m.isChatAdmin
+              ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">Group Admin</span>`
+              : `<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded surface-inset text-slate-400">Member</span>`);
+
+          const promoteBtn = (isPerm && !m.isPermanentAdmin && m.deviceKey)
+            ? `<button type="button" data-chat-toggle-admin="${escapeHtml(m.deviceKey)}" data-next-admin="${m.isChatAdmin ? '0' : '1'}" class="px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer shrink-0 ${m.isChatAdmin ? 'bg-rose-500/15 text-rose-300 border border-rose-500/35' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'}">${m.isChatAdmin ? 'Remove Admin' : 'Make Admin'}</button>`
+            : '';
+
+          return `
+            <div class="flex items-center justify-between gap-2 p-2 rounded-xl surface-elevated border border-[var(--border-subtle)]">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-cyan-500 text-white text-xs font-extrabold flex items-center justify-center shrink-0">${escapeHtml(initials)}</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1 flex-wrap">
+                    <span class="text-xs font-bold truncate text-[var(--text-primary)]">${escapeHtml(m.displayName)}${m.isSelf ? ' (You)' : ''}</span>
+                    ${rolePill}
+                  </div>
+                  <div class="text-[10px] text-slate-400">Active ${formatChatTime(m.lastSeenAt)}</div>
+                </div>
+              </div>
+              ${promoteBtn}
+            </div>
+          `;
+        }).join('');
+
+        body.innerHTML = `
+          ${adminControlsHtml}
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Participants (${chatState.members.length})</span>
+            </div>
+            <input id="chatMemberSearchInput" type="text" value="${escapeHtml(chatState.memberSearch)}" placeholder="Search members..." class="w-full px-3 py-1.5 rounded-xl surface-inset border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-emerald-400" />
+            <div class="space-y-1.5">${membersHtml || '<div class="text-xs text-slate-400 py-4 text-center">No members found.</div>'}</div>
+          </div>
+        `;
+        if (window.lucide) lucide.createIcons({ nodes: [body] });
+      }
+
+      async function syncChatState(force = false) {
+        if (chatState.syncing || !navigator.onLine || !isCloudConfigured()) return;
+        chatState.syncing = true;
+        try {
+          const data = await lumenChatApi('chat-state', {
+            deviceKey: getOrCreateDeviceKey(),
+            includeMembers: Boolean(force || chatState.isOpen)
+          });
+          chatState.needsJoin = Boolean(data.needsJoin);
+          if (chatState.needsJoin) {
+            try { localStorage.removeItem('lumen_chat_joined_epoch_v1'); } catch {}
+          }
+          chatState.codeChanged = Boolean(data.codeChanged);
+          chatState.previousName = data.previousName || '';
+          chatState.room = data.room || chatState.room;
+          if (!chatState.needsJoin) {
+            chatState.me = data.me;
+            chatState.messages = Array.isArray(data.messages) ? data.messages : [];
+            if (Array.isArray(data.members)) chatState.members = data.members;
+            cacheChatMessagesLocal(chatState.messages).catch(() => {});
+            const maxId = chatState.messages.reduce((mx, m) => Math.max(mx, Number(m.id) || 0), 0);
+            let seenId = 0;
+            try { seenId = Number(localStorage.getItem('lumen_chat_last_seen_id_v1') || 0); } catch {}
+            if (chatState.isOpen) {
+              markChatAllRead();
+            } else if (maxId > seenId) {
+              const unread = chatState.messages.filter(m => Number(m.id) > seenId).length;
+              updateChatUnreadBadges(unread);
+            }
+          }
+          if (chatState.isOpen) {
+            const joinEl = document.getElementById('chatJoinView');
+            const roomEl = document.getElementById('chatRoomView');
+            if (joinEl) joinEl.classList.toggle('hidden', !chatState.needsJoin);
+            if (roomEl) roomEl.classList.toggle('hidden', chatState.needsJoin);
+            if (chatState.needsJoin) {
+              const nameInp = document.getElementById('chatJoinNameInput');
+              const subEl = document.getElementById('chatJoinSubtitle');
+              if (nameInp && !nameInp.value && (chatState.previousName || getVisitorName())) {
+                nameInp.value = chatState.previousName || getVisitorName();
+              }
+              if (subEl) {
+                subEl.textContent = chatState.codeChanged
+                  ? 'Admin updated the room Secret Code. Enter your name and the new Secret Code to continue.'
+                  : 'Enter your name and the room Secret Code to chat with everyone.';
+              }
+            } else {
+              renderChatHeaderAndRoomBanner();
+              renderChatMessagesList();
+              const drawer = document.getElementById('chatMembersDrawer');
+              if (drawer && drawer.classList.contains('is-open')) renderChatMembersDrawer();
+            }
+          }
+        } catch {}
+        finally { chatState.syncing = false; }
+      }
+
+      async function sendChatPayload(payload) {
+        const clientMsgId = `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        const res = await lumenChatApi('send-message', {
+          deviceKey: getOrCreateDeviceKey(),
+          clientMsgId,
+          ...payload
+        });
+        if (res && res.message) {
+          chatState.messages.push(res.message);
+          chatState.lastSig = '';
+          renderChatMessagesList();
+          markChatAllRead();
+          cacheChatMessagesLocal(chatState.messages).catch(() => {});
+          const listEl = document.getElementById('chatMessageList');
+          if (listEl) listEl.scrollTop = listEl.scrollHeight;
+        }
+      }
+
+      async function uploadAndSendChatMedia(file, explicitType = null, durationMs = 0) {
+        if (!file) return;
+        if (file.size > 50 * 1024 * 1024) {
+          showToast('File must be under 50 MB.', 'error');
+          return;
+        }
+        const mime = (file.type || '').toLowerCase();
+        const origName = file.name || 'attachment';
+        const extMatch = origName.match(/\.([a-z0-9]{2,5})$/i);
+        let ext = extMatch ? extMatch[1].toLowerCase() : '';
+        if (!ext) {
+          if (mime.includes('gif')) ext = 'gif';
+          else if (mime.includes('png')) ext = 'png';
+          else if (mime.includes('webp')) ext = 'webp';
+          else if (mime.includes('jpeg') || mime.includes('jpg')) ext = 'jpg';
+          else if (mime.includes('mp4')) ext = 'mp4';
+          else if (mime.includes('webm')) ext = explicitType === 'voice' ? 'webm' : 'webm';
+          else if (mime.includes('ogg')) ext = 'ogg';
+          else if (mime.includes('mp4') || mime.includes('aac') || mime.includes('m4a')) ext = 'm4a';
+          else ext = explicitType === 'voice' ? 'webm' : 'jpg';
+        }
+        let msgType = explicitType;
+        if (!msgType) {
+          if (ext === 'gif' || mime.includes('gif')) msgType = 'gif';
+          else if (mime.startsWith('video/') || ['mp4','webm','mov'].includes(ext)) msgType = 'video';
+          else if (mime.startsWith('audio/') || ['m4a','ogg','mp3','aac'].includes(ext)) msgType = 'voice';
+          else msgType = 'image';
+        }
+
+        const progEl = document.getElementById('chatUploadProgress');
+        const progTxt = document.getElementById('chatUploadStatusText');
+        if (progEl) progEl.classList.remove('hidden');
+        if (progTxt) progTxt.textContent = `Saving ${msgType} to IndexedDB & 10 GB backup...`;
+        try {
+          const mediaId = `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+          const init = await lumenChatApi('upload-media-init', {
+            deviceKey: getOrCreateDeviceKey(),
+            mediaId,
+            ext,
+            size: file.size,
+            mimeType: mime
+          });
+          await saveChatMediaBlobLocal(init.mediaPath, file, mime);
+          const putResp = await fetch(init.uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': mime || 'application/octet-stream' },
+            body: file
+          });
+          if (!putResp.ok) throw new Error(`Cloud upload failed (${putResp.status})`);
+          await sendChatPayload({
+            msgType,
+            textContent: '',
+            mediaPath: init.mediaPath,
+            mediaStorage: init.storage,
+            mediaMime: mime,
+            mediaName: origName.slice(0, 100),
+            mediaSize: file.size,
+            mediaDurationMs: durationMs
+          });
+        } catch (err) {
+          showToast(err && err.message ? err.message : 'Could not send media.', 'error');
+        } finally {
+          if (progEl) progEl.classList.add('hidden');
+        }
+      }
+
+      function renderChatPickerTray() {
+        const tray = document.getElementById('chatPickerTray');
+        if (!tray) return;
+        if (!chatState.pickerMode) {
+          tray.classList.add('hidden');
+          return;
+        }
+        tray.classList.remove('hidden');
+        if (chatState.pickerMode === 'emoji') {
+          const grp = CHAT_EMOJI_GROUPS[chatState.emojiTabIdx] || CHAT_EMOJI_GROUPS[0];
+          tray.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-1.5">
+                ${CHAT_EMOJI_GROUPS.map((g, i) => `
+                  <button type="button" data-chat-emoji-tab="${i}" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${i === chatState.emojiTabIdx ? 'bg-emerald-500 text-slate-950' : 'surface-elevated text-slate-300'}">${escapeHtml(g.label)}</button>
+                `).join('')}
+              </div>
+              <button type="button" data-chat-close-tray class="text-xs text-slate-400 hover:text-white cursor-pointer px-2">Close</button>
+            </div>
+            <div class="grid grid-cols-8 sm:grid-cols-12 gap-1.5">
+              ${grp.list.map(em => `<button type="button" data-chat-insert-emoji="${em}" class="h-8 rounded-lg hover:bg-white/10 text-lg flex items-center justify-center cursor-pointer">${em}</button>`).join('')}
+            </div>
+          `;
+        } else if (chatState.pickerMode === 'gif') {
+          tray.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-violet-300">Animated GIFs &amp; Stickers</span>
+              <div class="flex items-center gap-2">
+                <button type="button" data-chat-upload-gif class="px-2.5 py-1 rounded-full bg-violet-500/20 border border-violet-400/40 text-violet-300 text-[11px] font-bold cursor-pointer">+ Upload .GIF</button>
+                <button type="button" data-chat-close-tray class="text-xs text-slate-400 hover:text-white cursor-pointer px-1">Close</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+              ${LUMEN_CHAT_GIFS.map(g => `
+                <button type="button" data-chat-send-gif="${g.key}" class="rounded-xl p-2 text-center cursor-pointer transition-transform active:scale-95 border border-white/15" style="background:${g.bg}">
+                  <div class="text-2xl ${g.anim === 'chatGifEmojiSpin' ? 'chat-gif-emoji-spin' : 'chat-gif-emoji-bounce'}">${g.emoji}</div>
+                  <div class="text-[10px] font-bold text-white mt-0.5 truncate">${escapeHtml(g.label)}</div>
+                </button>
+              `).join('')}
+            </div>
+          `;
+        }
+      }
+
+      function stopActiveVoicePlayback() {
+        if (chatState.playingAudio) {
+          try { chatState.playingAudio.pause(); } catch {}
+          chatState.playingAudio = null;
+        }
+        chatState.playingMsgId = 0;
+      }
+
+      function cancelVoiceRecording() {
+        if (chatState.voiceTimer) { clearInterval(chatState.voiceTimer); chatState.voiceTimer = null; }
+        if (chatState.voiceRecorder && chatState.voiceRecorder.state !== 'inactive') {
+          try { chatState.voiceRecorder.onstop = null; chatState.voiceRecorder.stop(); } catch {}
+        }
+        if (chatState.voiceStream) {
+          try { chatState.voiceStream.getTracks().forEach(tr => tr.stop()); } catch {}
+          chatState.voiceStream = null;
+        }
+        chatState.voiceRecorder = null;
+        chatState.voiceChunks = [];
+        document.getElementById('chatVoiceRecBar')?.classList.add('hidden');
+        document.getElementById('chatVoiceRecBar')?.classList.remove('flex');
+        document.getElementById('chatInputRow')?.classList.remove('hidden');
+      }
+
+      function openMessagesModal() {
+        const modal = document.getElementById('chatOverlayModal');
+        const sheet = document.getElementById('chatOverlaySheet');
+        if (!modal || !sheet) return;
+        chatState.isOpen = true;
+        sheet.style.transform = '';
+        modal.classList.remove('hidden');
+        requestAnimationFrame(() => modal.classList.add('is-open'));
+        document.getElementById('chatMembersDrawer')?.classList.remove('is-open');
+
+        // Paint cached local messages instantly on first open (zero wait)
+        if (chatState.messages.length === 0) {
+          loadCachedChatMessagesLocal().then((cached) => {
+            if (cached.length > 0 && chatState.messages.length === 0) {
+              chatState.messages = cached;
+              if (state.isPermanentAdmin) {
+                chatState.needsJoin = false;
+                chatState.me = { deviceKey: getOrCreateDeviceKey(), displayName: getVisitorName() || 'Sagar Khatri', isPermanentAdmin: true, isChatAdmin: true, canSend: true, canModerate: true };
+                document.getElementById('chatJoinView')?.classList.add('hidden');
+                document.getElementById('chatRoomView')?.classList.remove('hidden');
+                renderChatHeaderAndRoomBanner();
+                renderChatMessagesList();
+              }
+            }
+          });
+        }
+
+        if (state.isPermanentAdmin) {
+          chatState.needsJoin = false;
+          document.getElementById('chatJoinView')?.classList.add('hidden');
+          document.getElementById('chatRoomView')?.classList.remove('hidden');
+        } else if (chatState.needsJoin) {
+          document.getElementById('chatJoinView')?.classList.remove('hidden');
+          document.getElementById('chatRoomView')?.classList.add('hidden');
+        } else {
+          document.getElementById('chatJoinView')?.classList.add('hidden');
+          document.getElementById('chatRoomView')?.classList.remove('hidden');
+        }
+        renderChatHeaderAndRoomBanner();
+        syncChatState(true);
+        if (chatState.pollTimer) clearInterval(chatState.pollTimer);
+        chatState.pollTimer = setInterval(() => {
+          if (chatState.isOpen && !document.hidden) syncChatState(false);
+        }, 3500);
+        if (window.lucide) lucide.createIcons({ nodes: [modal] });
+      }
+
+      function closeMessagesModal() {
+        const modal = document.getElementById('chatOverlayModal');
+        const sheet = document.getElementById('chatOverlaySheet');
+        if (!modal) return;
+        chatState.isOpen = false;
+        chatState.pickerMode = null;
+        renderChatPickerTray();
+        cancelVoiceRecording();
+        stopActiveVoicePlayback();
+        if (chatState.pollTimer) { clearInterval(chatState.pollTimer); chatState.pollTimer = null; }
+        document.getElementById('chatMembersDrawer')?.classList.remove('is-open');
+        modal.classList.remove('is-open');
+        if (sheet) sheet.style.transform = '';
+        setTimeout(() => {
+          if (!chatState.isOpen) modal.classList.add('hidden');
+        }, 240);
+      }
+
+      function initLumenMessages() {
+        if (chatState.initialized) return;
+        chatState.initialized = true;
+        try {
+          if (Number(localStorage.getItem('lumen_chat_joined_epoch_v1') || 0) > 0) {
+            chatState.needsJoin = false;
+          }
+        } catch {}
+
+        const modal = document.getElementById('chatOverlayModal');
+        const sheet = document.getElementById('chatOverlaySheet');
+        const dragBar = document.getElementById('chatSheetDragBar');
+        const closeBtn = document.getElementById('chatCloseBtn');
+        const backBtn = document.getElementById('chatBackBtn');
+        const cornerBtn = document.getElementById('chatCornerMembersBtn');
+        const drawer = document.getElementById('chatMembersDrawer');
+        const drawerClose = document.getElementById('chatDrawerCloseBtn');
+        const joinForm = document.getElementById('chatJoinForm');
+        const textInp = document.getElementById('chatTextInput');
+        const sendBtn = document.getElementById('chatSendBtn');
+        const micBtn = document.getElementById('chatMicBtn');
+        const emojiBtn = document.getElementById('chatEmojiBtn');
+        const gifBtn = document.getElementById('chatGifBtn');
+        const attachBtn = document.getElementById('chatAttachBtn');
+        const mediaInp = document.getElementById('chatMediaInput');
+        const pickerTray = document.getElementById('chatPickerTray');
+        const msgList = document.getElementById('chatMessageList');
+        const drawerBody = document.getElementById('chatMembersDrawerBody');
+
+        // Global [data-open-messages] delegation (Sidebar, Top Header, Mobile Pills)
+        document.addEventListener('click', (e) => {
+          if (e.target.closest('[data-open-messages]')) {
+            openMessagesModal();
+          }
+        });
+
+        closeBtn?.addEventListener('click', closeMessagesModal);
+        backBtn?.addEventListener('click', closeMessagesModal);
+        modal?.addEventListener('click', (e) => {
+          if (e.target === modal) closeMessagesModal();
+        });
+
+        // Upper drag slider (touch & mouse drag down to close sheet!)
+        if (dragBar && sheet) {
+          let dragStartY = 0;
+          let dragging = false;
+          let lastDelta = 0;
+          dragBar.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            lastDelta = 0;
+            dragStartY = e.clientY;
+            sheet.style.transition = 'none';
+            try { dragBar.setPointerCapture(e.pointerId); } catch {}
+          });
+          dragBar.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            lastDelta = Math.max(0, e.clientY - dragStartY);
+            sheet.style.transform = `translate3d(0, ${lastDelta}px, 0)`;
+          });
+          const endDrag = () => {
+            if (!dragging) return;
+            dragging = false;
+            sheet.style.transition = '';
+            if (lastDelta > 75) {
+              closeMessagesModal();
+            } else {
+              sheet.style.transform = '';
+            }
+          };
+          dragBar.addEventListener('pointerup', endDrag);
+          dragBar.addEventListener('pointercancel', endDrag);
+        }
+
+        cornerBtn?.addEventListener('click', () => {
+          drawer?.classList.toggle('is-open');
+          if (drawer?.classList.contains('is-open')) {
+            renderChatMembersDrawer();
+            syncChatState(true);
+          }
+        });
+        drawerClose?.addEventListener('click', () => drawer?.classList.remove('is-open'));
+
+        // Join Room Form (Normal Users with Name + Secret Code 2027)
+        joinForm?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const nameVal = (document.getElementById('chatJoinNameInput')?.value || '').trim();
+          const codeVal = (document.getElementById('chatJoinCodeInput')?.value || '').trim();
+          const errEl = document.getElementById('chatJoinError');
+          const subBtn = document.getElementById('chatJoinSubmitBtn');
+          if (errEl) errEl.classList.add('hidden');
+          if (subBtn) { subBtn.disabled = true; subBtn.textContent = 'Checking code...'; }
+          try {
+            const res = await lumenChatApi('join-room', {
+              deviceKey: getOrCreateDeviceKey(),
+              displayName: nameVal,
+              secretCode: codeVal
+            });
+            chatState.needsJoin = false;
+            chatState.me = res.me;
+            chatState.room = res.room;
+            try { localStorage.setItem('lumen_chat_joined_epoch_v1', String((res.room && res.room.codeEpoch) || 1)); } catch {}
+            document.getElementById('chatJoinView')?.classList.add('hidden');
+            document.getElementById('chatRoomView')?.classList.remove('hidden');
+            await syncChatState(true);
+            showToast('Welcome to Group Messages!', 'success', 2000);
+          } catch (err) {
+            if (errEl) {
+              errEl.textContent = err && err.message ? err.message : 'Invalid secret code.';
+              errEl.classList.remove('hidden');
+            }
+          } finally {
+            if (subBtn) { subBtn.disabled = false; subBtn.textContent = 'Enter Messages →'; }
+          }
+        });
+
+        // Toggle Mic vs Send button dynamically
+        const syncInputButtons = () => {
+          const hasText = Boolean((textInp?.value || '').trim());
+          sendBtn?.classList.toggle('hidden', !hasText);
+          micBtn?.classList.toggle('hidden', hasText);
+        };
+        textInp?.addEventListener('input', () => {
+          syncInputButtons();
+          textInp.style.height = 'auto';
+          textInp.style.height = Math.min(96, textInp.scrollHeight) + 'px';
+        });
+        textInp?.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendBtn?.click();
+          }
+        });
+
+        sendBtn?.addEventListener('click', async () => {
+          const txt = (textInp?.value || '').trim();
+          if (!txt) return;
+          textInp.value = '';
+          textInp.style.height = 'auto';
+          syncInputButtons();
+          chatState.pickerMode = null;
+          renderChatPickerTray();
+          try {
+            await sendChatPayload({ msgType: 'text', textContent: txt });
+          } catch (err) {
+            showToast(err && err.message ? err.message : 'Could not send message.', 'error');
+            textInp.value = txt;
+            syncInputButtons();
+          }
+        });
+
+        emojiBtn?.addEventListener('click', () => {
+          chatState.pickerMode = chatState.pickerMode === 'emoji' ? null : 'emoji';
+          renderChatPickerTray();
+        });
+        gifBtn?.addEventListener('click', () => {
+          chatState.pickerMode = chatState.pickerMode === 'gif' ? null : 'gif';
+          renderChatPickerTray();
+        });
+        attachBtn?.addEventListener('click', () => mediaInp?.click());
+        mediaInp?.addEventListener('change', (e) => {
+          const f = e.target.files && e.target.files[0];
+          e.target.value = '';
+          if (!f) return;
+          chatState.pickerMode = null;
+          renderChatPickerTray();
+          uploadAndSendChatMedia(f, null, 0);
+        });
+
+        pickerTray?.addEventListener('click', async (e) => {
+          if (e.target.closest('[data-chat-close-tray]')) {
+            chatState.pickerMode = null;
+            renderChatPickerTray();
+            return;
+          }
+          const tabBtn = e.target.closest('[data-chat-emoji-tab]');
+          if (tabBtn) {
+            chatState.emojiTabIdx = Number(tabBtn.getAttribute('data-chat-emoji-tab')) || 0;
+            renderChatPickerTray();
+            return;
+          }
+          const emBtn = e.target.closest('[data-chat-insert-emoji]');
+          if (emBtn && textInp) {
+            const em = emBtn.getAttribute('data-chat-insert-emoji') || '';
+            const start = textInp.selectionStart ?? textInp.value.length;
+            const end = textInp.selectionEnd ?? textInp.value.length;
+            textInp.value = textInp.value.slice(0, start) + em + textInp.value.slice(end);
+            textInp.focus();
+            syncInputButtons();
+            return;
+          }
+          if (e.target.closest('[data-chat-upload-gif]')) {
+            mediaInp?.click();
+            return;
+          }
+          const gifCard = e.target.closest('[data-chat-send-gif]');
+          if (gifCard) {
+            const gk = gifCard.getAttribute('data-chat-send-gif');
+            chatState.pickerMode = null;
+            renderChatPickerTray();
+            try {
+              await sendChatPayload({ msgType: 'gif', gifKey: gk, textContent: '' });
+            } catch (err) {
+              showToast(err && err.message ? err.message : 'Could not send GIF.', 'error');
+            }
+          }
+        });
+
+        // Voice Note Recorder (WhatsApp Mic)
+        micBtn?.addEventListener('click', async () => {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+            showToast('Voice recording is not supported on this browser.', 'error');
+            return;
+          }
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+              ? 'audio/webm;codecs=opus'
+              : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+            const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+            chatState.voiceStream = stream;
+            chatState.voiceRecorder = rec;
+            chatState.voiceChunks = [];
+            chatState.voiceStartedAt = Date.now();
+
+            rec.ondataavailable = (ev) => {
+              if (ev.data && ev.data.size > 0) chatState.voiceChunks.push(ev.data);
+            };
+            rec.onstop = () => {
+              const dur = Date.now() - chatState.voiceStartedAt;
+              const chunks = chatState.voiceChunks.slice();
+              const recMime = rec.mimeType || 'audio/webm';
+              cancelVoiceRecording();
+              if (chunks.length > 0 && dur >= 450) {
+                const ext = recMime.includes('mp4') || recMime.includes('aac') ? 'm4a' : (recMime.includes('ogg') ? 'ogg' : 'webm');
+                const blob = new Blob(chunks, { type: recMime });
+                const file = new File([blob], `voice-${Date.now()}.${ext}`, { type: recMime });
+                uploadAndSendChatMedia(file, 'voice', dur);
+              }
+            };
+            rec.start();
+            document.getElementById('chatInputRow')?.classList.add('hidden');
+            const bar = document.getElementById('chatVoiceRecBar');
+            bar?.classList.remove('hidden');
+            bar?.classList.add('flex');
+            const timerEl = document.getElementById('chatVoiceRecTimer');
+            if (timerEl) timerEl.textContent = '0:00';
+            chatState.voiceTimer = setInterval(() => {
+              const s = Math.floor((Date.now() - chatState.voiceStartedAt) / 1000);
+              if (timerEl) timerEl.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+            }, 300);
+          } catch {
+            showToast('Microphone permission denied. Please allow mic access for voice messages.', 'error');
+          }
+        });
+        document.getElementById('chatVoiceCancelBtn')?.addEventListener('click', cancelVoiceRecording);
+        document.getElementById('chatVoiceSendBtn')?.addEventListener('click', () => {
+          if (chatState.voiceRecorder && chatState.voiceRecorder.state === 'recording') {
+            try { chatState.voiceRecorder.stop(); } catch {}
+          }
+        });
+
+        // Message List Interactions (Voice Play, Image Zoom, Delete Options Menu)
+        msgList?.addEventListener('click', async (e) => {
+          const vpBtn = e.target.closest('[data-chat-voice-play]');
+          if (vpBtn) {
+            const msgId = Number(vpBtn.getAttribute('data-chat-voice-play'));
+            const msg = chatState.messages.find(m => m.id === msgId);
+            if (!msg) return;
+            if (chatState.playingMsgId === msgId && chatState.playingAudio) {
+              if (chatState.playingAudio.paused) chatState.playingAudio.play().catch(() => {});
+              else chatState.playingAudio.pause();
+              renderChatMessagesList();
+              return;
+            }
+            stopActiveVoicePlayback();
+            const url = await resolveChatMediaForMsg(msg);
+            if (!url) { showToast('Voice note could not load.', 'error'); return; }
+            const au = new Audio(url);
+            chatState.playingAudio = au;
+            chatState.playingMsgId = msgId;
+            au.addEventListener('timeupdate', () => {
+              const bar = msgList.querySelector(`[data-chat-voice-bar="${msgId}"]`);
+              if (bar && au.duration > 0) bar.style.width = `${Math.min(100, (au.currentTime / au.duration) * 100).toFixed(1)}%`;
+            });
+            au.addEventListener('ended', () => {
+              stopActiveVoicePlayback();
+              chatState.lastSig = '';
+              renderChatMessagesList();
+            });
+            au.play().catch(() => {});
+            chatState.lastSig = '';
+            renderChatMessagesList();
+            return;
+          }
+
+          const zoomBtn = e.target.closest('[data-chat-zoom-img]');
+          if (zoomBtn) {
+            const msgId = Number(zoomBtn.getAttribute('data-chat-zoom-img'));
+            const msg = chatState.messages.find(m => m.id === msgId);
+            if (!msg) return;
+            const url = await resolveChatMediaForMsg(msg);
+            if (url) {
+              openModal(`
+                <div class="space-y-3 text-center">
+                  <img src="${escapeHtml(url)}" alt="Shared photo" class="max-h-[72dvh] mx-auto rounded-2xl object-contain" />
+                  <div class="text-xs text-slate-400">Sent by ${escapeHtml(msg.senderName)}</div>
+                </div>
+              `);
+            }
+            return;
+          }
+
+          const menuBtn = e.target.closest('[data-chat-msg-menu]');
+          if (menuBtn) {
+            e.stopPropagation();
+            const msgId = Number(menuBtn.getAttribute('data-chat-msg-menu'));
+            const msg = chatState.messages.find(m => m.id === msgId);
+            if (!msg) return;
+            const myDk = getOrCreateDeviceKey();
+            const isOwn = msg.senderDeviceKey === myDk;
+            const isMod = Boolean(chatState.me && chatState.me.canModerate);
+            const cm = document.getElementById('contextMenu');
+            if (!cm) return;
+            const r = menuBtn.getBoundingClientRect();
+            cm.innerHTML = `
+              <button type="button" data-chat-del-mode="for_me" data-chat-del-id="${msgId}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold flex items-center gap-2 cursor-pointer">
+                <i data-lucide="eye-off" class="w-3.5 h-3.5 text-slate-400"></i><span>Delete for Me</span>
+              </button>
+              ${(isOwn || isMod) && !msg.deletedForEveryone ? `
+                <button type="button" data-chat-del-mode="for_everyone" data-chat-del-id="${msgId}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-amber-300 flex items-center gap-2 cursor-pointer">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>Delete for Everyone</span>
+                </button>
+              ` : ''}
+              ${isMod ? `
+                <button type="button" data-chat-del-mode="permanent" data-chat-del-id="${msgId}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-500/20 text-xs font-bold text-rose-400 flex items-center gap-2 cursor-pointer">
+                  <i data-lucide="flame" class="w-3.5 h-3.5"></i><span>Delete Permanently (Admin)</span>
+                </button>
+              ` : ''}
+            `;
+            cm.style.left = `${Math.max(10, Math.min(window.innerWidth - 234, r.left - 180))}px`;
+            cm.style.top = `${Math.max(10, Math.min(window.innerHeight - 150, r.bottom + 6))}px`;
+            cm.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons({ nodes: [cm] });
+          }
+        });
+
+        // Handle contextMenu clicks for Chat Delete actions
+        document.getElementById('contextMenu')?.addEventListener('click', async (e) => {
+          const delBtn = e.target.closest('[data-chat-del-mode]');
+          if (!delBtn) return;
+          e.stopPropagation();
+          const mode = delBtn.getAttribute('data-chat-del-mode');
+          const msgId = Number(delBtn.getAttribute('data-chat-del-id'));
+          document.getElementById('contextMenu')?.classList.add('hidden');
+          try {
+            await lumenChatApi('delete-message', { deviceKey: getOrCreateDeviceKey(), msgId, mode });
+            if (mode === 'for_me' || mode === 'permanent') {
+              chatState.messages = chatState.messages.filter(m => m.id !== msgId);
+            } else if (mode === 'for_everyone') {
+              const target = chatState.messages.find(m => m.id === msgId);
+              if (target) {
+                target.deletedForEveryone = true;
+                target.deletedByName = (chatState.me && chatState.me.displayName) || 'User';
+              }
+            }
+            chatState.lastSig = '';
+            renderChatMessagesList();
+            cacheChatMessagesLocal(chatState.messages).catch(() => {});
+          } catch (err) {
+            showToast(err && err.message ? err.message : 'Delete failed.', 'error');
+          }
+        });
+
+        // Corner Members Drawer Actions (Only Admins Can Text, Change Secret Code, Make/Remove Admin)
+        drawerBody?.addEventListener('input', (e) => {
+          if (e.target.id === 'chatMemberSearchInput') {
+            chatState.memberSearch = e.target.value;
+            renderChatMembersDrawer();
+            const inp = document.getElementById('chatMemberSearchInput');
+            if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+          }
+        });
+        drawerBody?.addEventListener('click', async (e) => {
+          if (e.target.closest('#chatToggleOnlyAdminsBtn')) {
+            const nextVal = !(chatState.room && chatState.room.onlyAdminsCanText);
+            try {
+              const res = await lumenChatApi('admin-update-room', {
+                deviceKey: getOrCreateDeviceKey(),
+                onlyAdminsCanText: nextVal
+              });
+              chatState.room = { ...chatState.room, ...res.room };
+              renderChatHeaderAndRoomBanner();
+              renderChatMembersDrawer();
+              showToast(nextVal ? 'Only Admins can send messages now.' : 'All members can send messages now.', 'info', 2500);
+            } catch (err) {
+              showToast(err && err.message ? err.message : 'Could not update group setting.', 'error');
+            }
+            return;
+          }
+          if (e.target.closest('#chatSaveCodeBtn')) {
+            const inp = document.getElementById('chatNewCodeInput');
+            const newCode = (inp?.value || '').trim();
+            if (newCode.length < 2) { showToast('Enter at least 2 characters for secret code.', 'error'); return; }
+            try {
+              const res = await lumenChatApi('admin-update-room', {
+                deviceKey: getOrCreateDeviceKey(),
+                newSecretCode: newCode
+              });
+              chatState.room = { ...chatState.room, ...res.room };
+              if (inp) inp.value = '';
+              renderChatMembersDrawer();
+              showToast(`Secret code updated to "${newCode}"!`, 'success', 3000);
+            } catch (err) {
+              showToast(err && err.message ? err.message : 'Could not update secret code.', 'error');
+            }
+            return;
+          }
+          const admBtn = e.target.closest('[data-chat-toggle-admin]');
+          if (admBtn) {
+            const tdk = admBtn.getAttribute('data-chat-toggle-admin');
+            const nextAdmin = admBtn.getAttribute('data-next-admin') === '1';
+            try {
+              await lumenChatApi('admin-update-room', {
+                deviceKey: getOrCreateDeviceKey(),
+                targetDeviceKey: tdk,
+                setChatAdmin: nextAdmin
+              });
+              await syncChatState(true);
+              renderChatMembersDrawer();
+              showToast(nextAdmin ? 'Member promoted to Group Admin!' : 'Removed Group Admin role.', 'success', 2400);
+            } catch (err) {
+              showToast(err && err.message ? err.message : 'Could not update role.', 'error');
+            }
+          }
+        });
+
+        // Keyboard Esc closes Messages cleanly
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && chatState.isOpen) {
+            if (drawer?.classList.contains('is-open')) drawer.classList.remove('is-open');
+            else if (chatState.pickerMode) { chatState.pickerMode = null; renderChatPickerTray(); }
+            else closeMessagesModal();
+          }
+        });
+
+        // Lightweight background unread count check every 45s (zero lag when closed)
+        chatState.unreadTimer = setInterval(() => {
+          if (!chatState.isOpen && !document.hidden && navigator.onLine) syncChatState(false);
+        }, 45000);
+        window.addEventListener('pagehide', () => {
+          if (chatState.pollTimer) { clearInterval(chatState.pollTimer); chatState.pollTimer = null; }
+          if (chatState.unreadTimer) { clearInterval(chatState.unreadTimer); chatState.unreadTimer = null; }
+          cancelVoiceRecording();
+          stopActiveVoicePlayback();
+        });
+      }
+
+      // =========================================================================
       // 18. INITIALIZATION (INSTANT ZERO-WAIT BOOT + NON-BLOCKING IDB HYDRATE)
       // =========================================================================
       async function boot() {
@@ -14271,6 +15687,7 @@
         // 1. Paint shell + cached track snapshot synchronously in <50ms (zero wait for IDB/network)
         setupPWA();
         bindEvents();
+        initLumenMessages();
         loadCachedSnapshotSync();
 
         const syncBtn = document.getElementById('syncCloudBtn');
@@ -14412,7 +15829,7 @@
       var minInterval = 28;
 
       function isOverlayOpen() {
-        var ids = ['expandedPlayer', 'devProfileModal', 'devPhotoLightbox'];
+        var ids = ['expandedPlayer', 'devProfileModal', 'devPhotoLightbox', 'chatOverlayModal'];
         for (var i = 0; i < ids.length; i++) {
           var el = document.getElementById(ids[i]);
           if (el && !el.classList.contains('hidden')) return true;
@@ -14626,6 +16043,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.1"></script>
+  <script src="./update-overlay.js?v=1.0.0.2"></script>
 </body>
 </html>
