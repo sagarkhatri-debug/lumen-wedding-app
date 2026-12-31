@@ -1,8 +1,13 @@
 {
-  "version": "1.2.26",
-  "minVersion": "1.2.26",
-  "updatedAt": "2026-12-30T12:43:00+05:00",
+  "version": "1.2.27",
+  "minVersion": "1.2.27",
+  "updatedAt": "2026-12-31T08:25:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.27",
+      "title": "Direct Enter-Name Launch + Glowing Install App -> Share App Button",
+      "note": "Removed the intermediate /install gate so new users land straight on Enter Your Name (zero redirects/repeat-open stalls) and /install forwards cleanly. Added an eye-catching glowing 'Install App' button in Home & Sidebar that automatically flips into 'Share App Link' the moment the app is installed."
+    },
     {
       "version": "1.2.26",
       "title": "Always Search Full Song on YouTube from Any Link",

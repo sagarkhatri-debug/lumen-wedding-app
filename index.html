@@ -15,7 +15,7 @@
   <link rel="prefetch" href="./player" as="document" />
   <link rel="prefetch" href="./vendor/tailwind.min.js" as="script" />
   <link rel="prefetch" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.26" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.27" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -68,6 +68,7 @@
         hasWebBypass = sessionStorage.getItem('lumen_web_bypass') === '1';
       } catch (e) {}
 
+      // Clear stale hop counter if returning via bfcache or reopening link fresh after > 3s
       var hopsKey = 'lumen_nav_hops_v1';
       var hopsTsKey = 'lumen_nav_hops_ts_v1';
       var nowHopsMs = Date.now();
@@ -75,9 +76,13 @@
       var prevHops = 0;
       try {
         prevHopsTs = Number(sessionStorage.getItem(hopsTsKey) || 0);
-        prevHops = (nowHopsMs - prevHopsTs < 6000) ? Number(sessionStorage.getItem(hopsKey) || 0) : 0;
+        prevHops = (nowHopsMs - prevHopsTs < 3500) ? Number(sessionStorage.getItem(hopsKey) || 0) : 0;
+        if (nowHopsMs - prevHopsTs >= 3500) {
+          sessionStorage.removeItem(hopsKey);
+          sessionStorage.removeItem(hopsTsKey);
+        }
       } catch (e) {}
-      var loopBlocked = prevHops >= 3;
+      var loopBlocked = prevHops >= 2;
       function bumpNavHop() {
         try {
           sessionStorage.setItem(hopsTsKey, String(Date.now()));
@@ -85,22 +90,24 @@
         } catch (e) {}
       }
 
-      // Logged-in users or installed app launches ALWAYS enter player directly — never stuck on /install
-      if (!loopBlocked && hasValidToken && installParam !== '1') {
+      // Direct single-entry flow (zero /install gate ping-pong!):
+      // 1) Already logged-in user -> straight to ./player
+      // 2) New user -> stays right here on Enter Your Name screen (0 redirect hops!)
+      if (!loopBlocked && hasValidToken && !reasonParam) {
         bumpNavHop();
         document.documentElement.style.visibility = 'hidden';
         window.location.replace('./player');
         setTimeout(function () {
           try { document.documentElement.style.visibility = ''; } catch (e) {}
-        }, 1200);
+        }, 1100);
         return;
       }
 
-      if (!loopBlocked && !isStandaloneApp && !hasInstalledFlag && (installParam === '1' || (sourceParam !== 'pwa' && webParam !== '1' && !hasWebBypass && !reasonParam && !updateParam && !hrParam))) {
-        bumpNavHop();
-        window.location.replace('./install');
-        return;
-      }
+      // Clean stale pending install flags if landing normally
+      try {
+        if (installParam === '1') sessionStorage.setItem('lumen_pending_install', '1');
+        else if (reasonParam) sessionStorage.removeItem('lumen_pending_install');
+      } catch (e) {}
 
       var prefs = null;
       try { prefs = JSON.parse(localStorage.getItem('lumen_music_prefs_v1') || 'null'); } catch (e) {}
@@ -114,23 +121,6 @@
           document.documentElement.classList.add('low-ram');
         }
       } catch (e) {}
-      var wantsInstall = false;
-      try {
-        var sp = new URLSearchParams(window.location.search || '');
-        if (sp.get('install') === '1') {
-          wantsInstall = true;
-          sessionStorage.setItem('lumen_pending_install', '1');
-        } else if (sessionStorage.getItem('lumen_pending_install') === '1') {
-          wantsInstall = true;
-        }
-      } catch (e) {}
-      if (hasValidToken) {
-        document.documentElement.style.visibility = 'hidden';
-        window.location.replace(wantsInstall ? './player?install=1' : './player');
-        setTimeout(function () {
-          try { document.documentElement.style.visibility = ''; } catch (e) {}
-        }, 1200);
-      }
     })();
   </script>
   <style>
@@ -2721,6 +2711,6 @@
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=1.2.26"></script>
+  <script src="./update-overlay.js?v=1.2.27"></script>
 </body>
 </html>

@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.26" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.27" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -937,6 +937,27 @@
     @keyframes ringShimmer { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     .dev-avatar-ring { background: conic-gradient(from 0deg, #7C3AED, #6366F1, #22D3EE, #EC4899, #7C3AED); animation: ringShimmer 6s linear infinite; }
 
+    @keyframes lumenInstallGlowPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55), 0 0 18px rgba(139, 92, 246, 0.55), 0 8px 24px -8px rgba(6, 182, 212, 0.65);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow: 0 0 0 6px rgba(34, 211, 238, 0), 0 0 30px rgba(34, 211, 238, 0.85), 0 10px 30px -6px rgba(139, 92, 246, 0.85);
+        transform: scale(1.03);
+      }
+    }
+    .lumen-install-glow-btn {
+      background: linear-gradient(135deg, #7C3AED 0%, #4F46E5 48%, #06B6D4 100%) !important;
+      color: #FFFFFF !important;
+      border: 1px solid rgba(165, 243, 252, 0.65) !important;
+      animation: lumenInstallGlowPulse 1.9s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+      will-change: transform;
+    }
+    .lumen-install-glow-btn svg { color: #FFFFFF !important; }
+    html.low-ram .lumen-install-glow-btn { animation: none !important; box-shadow: 0 0 14px rgba(34, 211, 238, 0.55); }
+    html.reduced-motion .lumen-install-glow-btn { animation: none !important; }
+
     #splashScreen { transition: opacity 0.26s var(--ios-spring), transform 0.26s var(--ios-spring), visibility 0.26s ease; }
     #splashScreen.hidden-splash { opacity: 0; transform: scale(1.025); visibility: hidden; pointer-events: none; }
 
@@ -1216,9 +1237,9 @@
           <i data-lucide="link-2" class="w-3.5 h-3.5 text-cyan-400"></i>
           <span>Song Link / VidMate</span>
         </button>
-        <button id="sidebarShareAppLinkBtn" type="button" data-share-app-link class="w-full surface-elevated hover:border-[var(--border-strong)] rounded-xl py-2 px-3 font-semibold text-xs flex items-center justify-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all">
-          <i data-lucide="share-2" class="w-3.5 h-3.5 text-violet-400"></i>
-          <span>Share App Link</span>
+        <button id="sidebarShareAppLinkBtn" type="button" data-install-or-share-btn class="w-full rounded-xl py-2.5 px-3 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all lumen-install-glow-btn">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span>Install App</span>
         </button>
       </div>
 
@@ -5798,7 +5819,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.26';
+            const keepName = 'lumen-music-shell-v1.2.27';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -5987,7 +6008,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.26'
+                version: '1.2.27'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6011,7 +6032,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.26'
+                version: '1.2.27'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -8663,6 +8684,11 @@
         window.__lumenDeferredPrompt = e;
         if (typeof state !== 'undefined') {
           state.deferredPrompt = e;
+          // Chrome only fires beforeinstallprompt when the app is NOT currently installed on this device!
+          if (!isAppStandaloneNow()) {
+            state.isInstalled = false;
+            try { localStorage.removeItem('lumen_app_installed_v1'); } catch {}
+          }
           if (typeof updateInstallButtonState === 'function') updateInstallButtonState();
         }
       });
@@ -8676,16 +8702,15 @@
           state.deferredPrompt = captured;
         }
 
-        // Detect standalone installed mode
-        if (
-          window.matchMedia('(display-mode: standalone)').matches ||
-          window.matchMedia('(display-mode: minimal-ui)').matches ||
-          window.matchMedia('(display-mode: fullscreen)').matches ||
-          window.navigator.standalone === true ||
-          (document.referrer && document.referrer.indexOf('android-app://') === 0)
-        ) {
+        // Clear flag if browser isn't standalone and prompt exists; mark installed if standalone
+        if (isAppStandaloneNow()) {
           state.isInstalled = true;
           try { localStorage.setItem('lumen_app_installed_v1', '1'); } catch {}
+        } else if (window.__lumenDeferredPrompt || earlyDeferredPrompt) {
+          state.isInstalled = false;
+          try { localStorage.removeItem('lumen_app_installed_v1'); } catch {}
+        } else {
+          try { state.isInstalled = localStorage.getItem('lumen_app_installed_v1') === '1'; } catch {}
         }
         updateInstallButtonState();
 
@@ -8696,7 +8721,7 @@
           state.isInstalled = true;
           try { localStorage.setItem('lumen_app_installed_v1', '1'); } catch {}
           updateInstallButtonState();
-          showToast('Lumen Music Player installed! Check your home screen / desktop.', 'success');
+          showToast('Lumen Music Player installed! Button switched to Share App Link.', 'success', 3800);
         });
 
         // Handle direct app install link (?install=1)
@@ -8729,10 +8754,10 @@
       function getAppInstallUrl() {
         try {
           if (location.protocol === 'http:' || location.protocol === 'https:') {
-            return new URL('./install', window.location.href).href;
+            return new URL('./', window.location.href).href;
           }
         } catch {}
-        return 'install.html';
+        return './';
       }
 
       async function copyTextToClipboard(text) {
@@ -8820,21 +8845,66 @@
         }
       }
 
+      function isAppStandaloneNow() {
+        try {
+          return (window.matchMedia && (
+            window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: minimal-ui)').matches ||
+            window.matchMedia('(display-mode: fullscreen)').matches ||
+            window.matchMedia('(display-mode: window-controls-overlay)').matches
+          )) || window.navigator.standalone === true || (document.referrer && document.referrer.indexOf('android-app://') === 0);
+        } catch {
+          return false;
+        }
+      }
+
+      function renderInstallOrShareBtnInner(installed, isSidebar = false) {
+        const icoSize = isSidebar ? 'w-3.5 h-3.5' : 'w-4 h-4';
+        if (installed) {
+          return `<i data-lucide="share-2" class="${icoSize} text-violet-400"></i><span>Share App Link</span>`;
+        }
+        return `<i data-lucide="download" class="${icoSize}"></i><span>Install App</span>`;
+      }
+
+      function syncInstallOrShareButtons() {
+        const installed = Boolean(state.isInstalled || isAppStandaloneNow());
+        document.querySelectorAll('[data-install-or-share-btn]').forEach((btn) => {
+          const isSidebar = btn.id === 'sidebarShareAppLinkBtn';
+          btn.setAttribute('data-btn-mode', installed ? 'share' : 'install');
+          btn.title = installed
+            ? 'Share Lumen Music Player link with friends'
+            : 'Install Lumen Music Player on this device';
+          if (isSidebar) {
+            btn.className = installed
+              ? 'w-full surface-elevated hover:border-[var(--border-strong)] rounded-xl py-2 px-3 font-semibold text-xs flex items-center justify-center gap-1.5 text-[var(--text-primary)] cursor-pointer transition-all'
+              : 'w-full rounded-xl py-2.5 px-3 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all lumen-install-glow-btn';
+          } else {
+            btn.className = installed
+              ? 'surface-elevated hover:border-[var(--border-strong)] px-4 py-2.5 rounded-full text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-all'
+              : 'px-4 py-2.5 rounded-full text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-all lumen-install-glow-btn';
+          }
+          btn.innerHTML = renderInstallOrShareBtnInner(installed, isSidebar);
+          if (window.lucide) lucide.createIcons({ nodes: [btn] });
+        });
+      }
+
       function updateInstallButtonState() {
         const btn = document.getElementById('installAppBtn');
         const lbl = document.getElementById('installBtnLabel');
-        if (!btn || !lbl) return;
-        if (state.isInstalled) {
-          btn.classList.add('hidden');
-          btn.classList.remove('flex');
-        } else {
-          btn.classList.remove('hidden');
-          btn.classList.add('flex');
-          lbl.textContent = 'Install App';
-          btn.classList.toggle('border-cyan-500/50', Boolean(state.deferredPrompt));
-          btn.classList.toggle('shadow-md', Boolean(state.deferredPrompt));
-          btn.classList.toggle('shadow-cyan-500/15', Boolean(state.deferredPrompt));
+        if (btn && lbl) {
+          if (state.isInstalled) {
+            btn.classList.add('hidden');
+            btn.classList.remove('flex');
+          } else {
+            btn.classList.remove('hidden');
+            btn.classList.add('flex');
+            lbl.textContent = 'Install App';
+            btn.classList.toggle('border-cyan-500/50', Boolean(state.deferredPrompt));
+            btn.classList.toggle('shadow-md', Boolean(state.deferredPrompt));
+            btn.classList.toggle('shadow-cyan-500/15', Boolean(state.deferredPrompt));
+          }
         }
+        syncInstallOrShareButtons();
       }
 
       async function handleInstallClick() {
@@ -9299,15 +9369,13 @@
                       <i data-lucide="link-2" class="w-4 h-4 text-cyan-400"></i>
                       <span>Song Link / VidMate</span>
                     </button>
-                    <button type="button" data-share-app-link class="surface-elevated hover:border-[var(--border-strong)] px-4 py-2.5 rounded-full text-sm font-semibold inline-flex items-center gap-2 cursor-pointer">
-                      <i data-lucide="share-2" class="w-4 h-4 text-violet-400"></i>
-                      <span>Share App Link</span>
+                    <button type="button" data-install-or-share-btn data-btn-mode="${state.isInstalled ? 'share' : 'install'}" class="${state.isInstalled ? 'surface-elevated hover:border-[var(--border-strong)] px-4 py-2.5 rounded-full text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-all' : 'px-4 py-2.5 rounded-full text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-all lumen-install-glow-btn'}">
+                      ${renderInstallOrShareBtnInner(Boolean(state.isInstalled), false)}
                     </button>
                   </div>
                   <div id="homeHeroBadgesRow" class="mt-4 flex flex-wrap items-center gap-2">
                     ${renderNetworkStatusBadge()}
                     ${renderAppVersionBadge()}
-                    ${!state.isInstalled ? `<button type="button" data-trigger-install-app class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-500 dark:text-emerald-300 text-xs font-semibold cursor-pointer transition-all"><i data-lucide="download" class="w-3.5 h-3.5"></i><span>Install App</span></button>` : ''}
                   </div>
                 </div>
                 <div class="hidden sm:grid grid-cols-2 gap-2.5 shrink-0 w-44 p-2 rounded-[24px] surface-inset">
@@ -11732,7 +11800,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.26 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.27 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12023,7 +12091,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.26_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.27_' + Date.now().toString(36));
             }
           });
         }
@@ -12068,7 +12136,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.26';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.27';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12094,7 +12162,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.26'
+                version: '1.2.27'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12119,14 +12187,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.26',
+                deviceVersion: '1.2.27',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.26&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.27&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -13277,7 +13345,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.26_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.27_' + Date.now().toString(36));
             }
             return;
           }
@@ -13296,6 +13364,15 @@
           }
           if (e.target.closest('[data-open-share-helper]')) {
             openShareHelperModal();
+            return;
+          }
+          const smartBtn = e.target.closest('[data-install-or-share-btn]');
+          if (smartBtn) {
+            if (state.isInstalled || isAppStandaloneNow()) {
+              shareDirectAppLink();
+            } else {
+              handleInstallClick();
+            }
             return;
           }
           if (e.target.closest('[data-share-app-link]')) {
@@ -14006,6 +14083,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.26"></script>
+  <script src="./update-overlay.js?v=1.2.27"></script>
 </body>
 </html>
