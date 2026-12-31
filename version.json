@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.17",
-  "minVersion": "1.0.0.17",
-  "updatedAt": "2026-12-31T14:32:00+05:00",
+  "version": "1.0.0.18",
+  "minVersion": "1.0.0.18",
+  "updatedAt": "2026-12-31T19:00:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.18",
+      "title": "Permanent Frosted Blur & Dark Dim Behind Developer Card & Modals",
+      "note": "Fixed the intermittent vanishing blur & dim behind the Developer Profile modal, Photo Lightbox, Drop Overlay, and generic modals (replaced invalid Tailwind opacity classes bg-black/72, /82, /88 with explicit CSS rgba backdrops and kept lightweight frosted blur active even during low-RAM or temporary FPS dips)."
+    },
     {
       "version": "1.0.0.17",
       "title": "Online/Offline Presence, Antigravity Cursor & Chat Photo Lightbox Fix",

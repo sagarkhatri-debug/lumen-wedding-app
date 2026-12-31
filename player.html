@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.17" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.18" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -996,6 +996,26 @@
       opacity: 0;
       transition: opacity 0.24s var(--ios-spring);
     }
+    #modalBackdrop {
+      background-color: rgba(6, 8, 16, 0.72);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+    #devProfileModal {
+      background-color: rgba(6, 8, 16, 0.74);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+    }
+    #devPhotoLightbox {
+      background-color: rgba(5, 6, 12, 0.88);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+    }
+    #dropOverlay {
+      background-color: rgba(6, 8, 16, 0.82);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
     #modalBackdrop.is-open,
     #devProfileModal.is-open,
     #devPhotoLightbox.is-open {
@@ -1204,10 +1224,6 @@
     html.low-ram[data-theme="liquid-glass"] .surface-card::after { display: none !important; }
     html.low-ram .glass-bar,
     html.low-ram #selectionHeader,
-    html.low-ram #modalBackdrop,
-    html.low-ram #devProfileModal,
-    html.low-ram #devPhotoLightbox,
-    html.low-ram #dropOverlay,
     html.low-ram[data-theme="liquid-glass"] .surface-secondary,
     html.low-ram[data-theme="liquid-glass"] .glass-bar,
     html.low-ram[data-theme="liquid-glass"] #themePickerMenu,
@@ -1218,6 +1234,18 @@
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
     }
+    /* Keep dark frosted glass blur on full-screen modal overlays even during low-ram / FPS dips */
+    html.low-ram #modalBackdrop,
+    html.low-ram #devProfileModal,
+    html.low-ram #devPhotoLightbox,
+    html.low-ram #dropOverlay {
+      -webkit-backdrop-filter: blur(8px) !important;
+      backdrop-filter: blur(8px) !important;
+    }
+    html.low-ram #modalBackdrop { background-color: rgba(6, 8, 16, 0.78) !important; }
+    html.low-ram #devProfileModal { background-color: rgba(6, 8, 16, 0.80) !important; }
+    html.low-ram #devPhotoLightbox { background-color: rgba(5, 6, 12, 0.90) !important; }
+    html.low-ram #dropOverlay { background-color: rgba(6, 8, 16, 0.84) !important; }
     html.low-ram .glass-bar { background: rgba(14, 15, 24, 0.96); }
     html.low-ram:not(.dark) .glass-bar { background: rgba(255, 255, 255, 0.97); }
     html.low-ram[data-theme="liquid-glass"] #miniPlayer > div { background: rgba(14, 21, 48, 0.96) !important; }
@@ -1643,7 +1671,7 @@
   </div>
 
   <!-- Drag & Drop Overlay -->
-  <div id="dropOverlay" class="fixed inset-0 z-[90] hidden items-center justify-center bg-black/82 backdrop-blur-sm md:backdrop-blur-md p-6">
+  <div id="dropOverlay" class="fixed inset-0 z-[90] hidden items-center justify-center bg-black/80 backdrop-blur-sm md:backdrop-blur-md p-6">
     <div class="max-w-md w-full rounded-[30px] border-2 border-dashed border-violet-400/70 bg-[#121521]/95 p-10 text-center shadow-xl">
       <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-violet-500/20 text-violet-300 flex items-center justify-center">
         <i data-lucide="upload-cloud" class="w-8 h-8"></i>
@@ -2145,7 +2173,7 @@
   </div>
 
   <!-- Developer Profile Modal (Single lightweight backdrop, zero nested heavy blurs) -->
-  <div id="devProfileModal" class="fixed inset-0 z-[85] hidden items-center justify-center p-4 bg-black/72 backdrop-blur-sm md:backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="devProfileName">
+  <div id="devProfileModal" class="fixed inset-0 z-[85] hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm md:backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="devProfileName">
     <div class="relative max-w-sm w-full rounded-[32px] overflow-hidden border border-white/15 bg-[#10121C]/95 shadow-[0_20px_60px_-16px_rgba(124,58,237,0.4)] p-6 pt-8 text-center dev-modal-card-anim">
       <!-- Zero-blur radial ambient glows -->
       <div class="absolute -top-24 -left-20 w-64 h-64 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(124,58,237,0.34) 0%, transparent 70%);"></div>
@@ -2252,7 +2280,7 @@
   </div>
 
   <!-- Developer Profile Photo Lightbox (tap photo to zoom) -->
-  <div id="devPhotoLightbox" class="fixed inset-0 z-[95] hidden items-center justify-center p-6 bg-black/88 backdrop-blur-sm md:backdrop-blur-md cursor-zoom-out" role="dialog" aria-modal="true" aria-label="Enlarged profile photo">
+  <div id="devPhotoLightbox" class="fixed inset-0 z-[95] hidden items-center justify-center p-6 bg-black/90 backdrop-blur-sm md:backdrop-blur-md cursor-zoom-out" role="dialog" aria-modal="true" aria-label="Enlarged profile photo">
     <button id="closeDevPhotoBtn" type="button" class="absolute top-5 right-5 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" aria-label="Close enlarged photo">
       <i data-lucide="x" class="w-5 h-5"></i>
     </button>
@@ -5687,7 +5715,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.17',
+          lastDeviceVersion: '1.0.0.18',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6654,7 +6682,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.17';
+            const keepName = 'lumen-music-shell-v1.0.0.18';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6843,7 +6871,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.17'
+                version: '1.0.0.18'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6867,7 +6895,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.17'
+                version: '1.0.0.18'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6921,7 +6949,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.17'
+              version: '1.0.0.18'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6938,7 +6966,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.17',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.18',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6958,7 +6986,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.17',
+            deviceVersion: ev.deviceVersion || '1.0.0.18',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6989,8 +7017,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.17')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.17')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.18')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.18')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -9426,7 +9454,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.17';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.18';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12864,7 +12892,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.17 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.18 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -13155,7 +13183,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.17_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.18_' + Date.now().toString(36));
             }
           });
         }
@@ -13200,7 +13228,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.17';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.18';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -13226,7 +13254,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.17'
+                version: '1.0.0.18'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -13251,14 +13279,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.17',
+                deviceVersion: '1.0.0.18',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.17&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.18&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14432,7 +14460,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.17_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.18_' + Date.now().toString(36));
             }
             return;
           }
@@ -16911,6 +16939,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.17"></script>
+  <script src="./update-overlay.js?v=1.0.0.18"></script>
 </body>
 </html>
