@@ -539,12 +539,17 @@ Deno.serve(async (req: Request) => {
   const hasJoinedValid = isPermAdmin || (Boolean(member) && Number(member.code_epoch) === cfg.codeEpoch);
 
   if (action === 'chat-state') {
-    const { count: memberCount } = await admin.from('lumen_chat_members').select('*', { count: 'exact', head: true });
+    const { count: memberCount } = await admin
+      .from('lumen_chat_members')
+      .select('*', { count: 'exact', head: true })
+      .or(`is_permanent_admin.eq.true,code_epoch.eq.${cfg.codeEpoch}`);
     if (!hasJoinedValid) {
+      const removedByAdmin = Boolean(member && Number(member.code_epoch) === 0);
       return jsonResp(200, {
         ok: true,
         needsJoin: true,
-        codeChanged: Boolean(member && Number(member.code_epoch) !== cfg.codeEpoch),
+        removedByAdmin,
+        codeChanged: Boolean(member && Number(member.code_epoch) > 0 && Number(member.code_epoch) !== cfg.codeEpoch),
         previousName: member?.display_name || '',
         room: {
           onlyAdminsCanText: cfg.onlyAdminsCanText,
@@ -587,7 +592,8 @@ Deno.serve(async (req: Request) => {
     if (body.includeMembers !== false) {
       const { data: mList } = await admin
         .from('lumen_chat_members')
-        .select('id, device_key, display_name, is_permanent_admin, is_chat_admin, joined_at, last_seen_at')
+        .select('id, device_key, display_name, is_permanent_admin, is_chat_admin, code_epoch, joined_at, last_seen_at')
+        .or(`is_permanent_admin.eq.true,code_epoch.eq.${cfg.codeEpoch}`)
         .order('is_permanent_admin', { ascending: false })
         .order('is_chat_admin', { ascending: false })
         .order('last_seen_at', { ascending: false })
@@ -629,7 +635,15 @@ Deno.serve(async (req: Request) => {
   }
 
   if (!hasJoinedValid) {
-    return jsonResp(403, { ok: false, needsJoin: true, error: 'Please enter your Name and Secret Code first.' }, cors);
+    const removedByAdmin = Boolean(member && Number(member.code_epoch) === 0);
+    return jsonResp(403, {
+      ok: false,
+      needsJoin: true,
+      removedByAdmin,
+      error: removedByAdmin
+        ? 'You were removed by Admin. Enter the Secret Code to join again.'
+        : 'Please enter your Name and Secret Code first.',
+    }, cors);
   }
 
   const isChatAdmin = isPermAdmin || member?.is_chat_admin === true;
@@ -809,6 +823,30 @@ Deno.serve(async (req: Request) => {
     }
 
     return jsonResp(400, { ok: false, error: 'Invalid delete mode.' }, cors);
+  }
+
+  if (action === 'remove-member') {
+    if (!isPermAdmin) return jsonResp(403, { ok: false, error: 'Only Permanent Admin can remove members.' }, cors);
+    const tdk = sanitizeDeviceKey(body.targetDeviceKey);
+    if (!tdk || tdk.length < 8) return jsonResp(400, { ok: false, error: 'Invalid member target.' }, cors);
+    if (tdk === dk) return jsonResp(400, { ok: false, error: 'You cannot remove yourself.' }, cors);
+    const { data: tgt } = await admin
+      .from('lumen_chat_members')
+      .select('device_key, display_name, is_permanent_admin')
+      .eq('device_key', tdk)
+      .maybeSingle();
+    if (!tgt) return jsonResp(404, { ok: false, error: 'Member not found.' }, cors);
+    if (tgt.is_permanent_admin) return jsonResp(400, { ok: false, error: 'Permanent Admin cannot be removed.' }, cors);
+    const { error: remErr } = await admin
+      .from('lumen_chat_members')
+      .update({ code_epoch: 0, is_chat_admin: false, last_seen_at: nowIso })
+      .eq('device_key', tdk);
+    if (remErr) return jsonResp(502, { ok: false, error: 'Could not remove member.' }, cors);
+    await patchChatAgent(admin, (cur) => ({
+      ...cur,
+      lastHealNote: `Member "${tgt.display_name}" removed (must re-enter Secret Code)`,
+    }));
+    return jsonResp(200, { ok: true, removedDeviceKey: tdk, removedName: tgt.display_name }, cors);
   }
 
   if (action === 'admin-update-room') {

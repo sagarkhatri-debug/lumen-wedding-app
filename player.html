@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.12" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.13" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -5532,7 +5532,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.12',
+          lastDeviceVersion: '1.0.0.13',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6499,7 +6499,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.12';
+            const keepName = 'lumen-music-shell-v1.0.0.13';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6688,7 +6688,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.12'
+                version: '1.0.0.13'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6712,7 +6712,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.12'
+                version: '1.0.0.13'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6766,7 +6766,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.12'
+              version: '1.0.0.13'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6783,7 +6783,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.12',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.13',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6803,7 +6803,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.12',
+            deviceVersion: ev.deviceVersion || '1.0.0.13',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6834,8 +6834,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.12')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.12')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.13')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.13')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -9240,7 +9240,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.12';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.13';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12678,7 +12678,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.12 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.13 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12969,7 +12969,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.12_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.13_' + Date.now().toString(36));
             }
           });
         }
@@ -13014,7 +13014,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.12';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.13';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -13040,7 +13040,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.12'
+                version: '1.0.0.13'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -13065,14 +13065,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.12',
+                deviceVersion: '1.0.0.13',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.12&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.13&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14225,7 +14225,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.12_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.13_' + Date.now().toString(36));
             }
             return;
           }
@@ -15069,8 +15069,11 @@
               ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">Group Admin</span>`
               : `<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded surface-inset text-slate-400">Member</span>`);
 
-          const promoteBtn = (isPerm && !m.isPermanentAdmin && m.deviceKey)
-            ? `<button type="button" data-chat-toggle-admin="${escapeHtml(m.deviceKey)}" data-next-admin="${m.isChatAdmin ? '0' : '1'}" class="px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer shrink-0 ${m.isChatAdmin ? 'bg-rose-500/15 text-rose-300 border border-rose-500/35' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'}">${m.isChatAdmin ? 'Remove Admin' : 'Make Admin'}</button>`
+          const memberActions = (isPerm && !m.isPermanentAdmin && m.deviceKey)
+            ? `<div class="flex items-center gap-1 shrink-0">
+                 <button type="button" data-chat-toggle-admin="${escapeHtml(m.deviceKey)}" data-next-admin="${m.isChatAdmin ? '0' : '1'}" class="px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer ${m.isChatAdmin ? 'bg-amber-500/15 text-amber-300 border border-amber-500/35' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'}">${m.isChatAdmin ? 'Unadmin' : 'Make Admin'}</button>
+                 <button type="button" data-chat-remove-member="${escapeHtml(m.deviceKey)}" data-member-name="${escapeHtml(m.displayName)}" class="px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35" title="Remove user (must re-enter Secret Code)">Remove</button>
+               </div>`
             : '';
 
           return `
@@ -15085,7 +15088,7 @@
                   <div class="text-[10px] text-slate-400">Active ${formatChatTime(m.lastSeenAt)}</div>
                 </div>
               </div>
-              ${promoteBtn}
+              ${memberActions}
             </div>
           `;
         }).join('');
@@ -15123,8 +15126,13 @@
             includeMembers: Boolean(force || chatState.isOpen)
           });
           chatState.needsJoin = Boolean(data.needsJoin);
+          chatState.removedByAdmin = Boolean(data.removedByAdmin);
           if (chatState.needsJoin) {
             try { localStorage.removeItem('lumen_chat_joined_epoch_v1'); } catch {}
+            chatState.me = null;
+            chatState.messages = [];
+            chatState.members = [];
+            chatState.lastSig = '';
           }
           chatState.codeChanged = Boolean(data.codeChanged);
           chatState.previousName = data.previousName || '';
@@ -15167,9 +15175,16 @@
                 nameInp.value = chatState.previousName || getVisitorName();
               }
               if (subEl) {
-                subEl.textContent = chatState.codeChanged
-                  ? 'Admin updated the room Secret Code. Enter your name and the new Secret Code to continue.'
-                  : 'Enter your name and the room Secret Code to chat with everyone.';
+                subEl.textContent = chatState.removedByAdmin
+                  ? 'Admin removed you from the group. Enter your name and the Secret Code to join again.'
+                  : (chatState.codeChanged
+                    ? 'Admin updated the room Secret Code. Enter your name and the new Secret Code to continue.'
+                    : 'Enter your name and the room Secret Code to chat with everyone.');
+              }
+              const joinErrEl = document.getElementById('chatJoinError');
+              if (joinErrEl && chatState.removedByAdmin) {
+                joinErrEl.textContent = 'You were removed by Admin. Re-enter the Secret Code to rejoin.';
+                joinErrEl.classList.remove('hidden');
               }
             } else {
               renderChatHeaderAndRoomBanner();
@@ -16113,6 +16128,31 @@
             }
             return;
           }
+          const remBtn = e.target.closest('[data-chat-remove-member]');
+          if (remBtn) {
+            const tdk = remBtn.getAttribute('data-chat-remove-member');
+            const mName = remBtn.getAttribute('data-member-name') || 'this user';
+            if (!tdk) return;
+            if (!window.confirm(`Remove "${mName}" from Messages? They will need to re-enter the Secret Code to join again.`)) return;
+            remBtn.disabled = true;
+            remBtn.textContent = 'Removing...';
+            try {
+              await lumenChatApi('remove-member', {
+                deviceKey: getOrCreateDeviceKey(),
+                targetDeviceKey: tdk
+              });
+              chatState.members = chatState.members.filter(m => m.deviceKey !== tdk);
+              if (chatState.room) chatState.room.memberCount = chatState.members.length;
+              renderChatHeaderAndRoomBanner();
+              renderChatMembersDrawer();
+              showToast(`"${mName}" removed — they must re-enter the Secret Code to rejoin.`, 'success', 3000);
+            } catch (err) {
+              remBtn.disabled = false;
+              remBtn.textContent = 'Remove';
+              showToast(err && err.message ? err.message : 'Could not remove member.', 'error');
+            }
+            return;
+          }
           const admBtn = e.target.closest('[data-chat-toggle-admin]');
           if (admBtn) {
             const tdk = admBtn.getAttribute('data-chat-toggle-admin');
@@ -16525,6 +16565,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.12"></script>
+  <script src="./update-overlay.js?v=1.0.0.13"></script>
 </body>
 </html>

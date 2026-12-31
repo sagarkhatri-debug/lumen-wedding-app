@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.12",
-  "minVersion": "1.0.0.12",
-  "updatedAt": "2026-12-31T13:37:00+05:00",
+  "version": "1.0.0.13",
+  "minVersion": "1.0.0.13",
+  "updatedAt": "2026-12-31T13:41:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.13",
+      "title": "Admin Remove Member (Re-Enter Secret Code to Rejoin)",
+      "note": "Permanent Admin can now remove any member directly from the Group Members drawer. Removed users are immediately returned to the Secret Code join screen and can rejoin anytime by re-entering the valid Secret Code."
+    },
     {
       "version": "1.0.0.12",
       "title": "Fix New Secret Code Input Losing Focus / Blocking Typing",
