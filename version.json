@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.20",
-  "minVersion": "1.0.0.20",
-  "updatedAt": "2026-12-31T19:15:00+05:00",
+  "version": "1.0.0.21",
+  "minVersion": "1.0.0.21",
+  "updatedAt": "2026-12-31T19:40:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.21",
+      "title": "Rename Rooms (My Personal Room & Public Room), 10 GB B2 Chat Backup & Fix Editor Red Lines",
+      "note": "Renamed chat rooms to My Personal Room (2027) and Public Room (0000), added automatic server-side Backblaze B2 10 GB backup for all chat messages & media (zero CORS, silent background mirror), and restored the 39 accidentally deleted lines in theme picker to eliminate SyntaxError red lines."
+    },
     {
       "version": "1.0.0.20",
       "title": "Dual Secret Rooms in Messages (Main Room 2027 & Room 2 0000)",

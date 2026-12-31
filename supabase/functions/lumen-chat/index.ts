@@ -21,8 +21,8 @@ const DEFAULT_SECRET_CODE_ROOM2 = '0000';
 const ROOM_IDS = ['main', 'room2'] as const;
 type ChatRoomId = typeof ROOM_IDS[number];
 const ROOM_DEFS: Record<ChatRoomId, { id: ChatRoomId; label: string; configKey: string; defaultCode: string }> = {
-  main: { id: 'main', label: 'Main Room', configKey: 'chat_room_config', defaultCode: DEFAULT_SECRET_CODE },
-  room2: { id: 'room2', label: 'Room 2', configKey: 'chat_room_config_room2', defaultCode: DEFAULT_SECRET_CODE_ROOM2 },
+  main: { id: 'main', label: 'My Personal Room', configKey: 'chat_room_config', defaultCode: DEFAULT_SECRET_CODE },
+  room2: { id: 'room2', label: 'Public Room', configKey: 'chat_room_config_room2', defaultCode: DEFAULT_SECRET_CODE_ROOM2 },
 };
 function normalizeRoomId(raw: unknown): ChatRoomId {
   return String(raw || '').trim().toLowerCase() === 'room2' ? 'room2' : 'main';
@@ -119,6 +119,71 @@ async function hmacRaw(key: Uint8Array | string, msg: string): Promise<Uint8Arra
 }
 
 const isBackupS3Configured = () => Boolean(BACKUP_S3_ENDPOINT && BACKUP_S3_BUCKET && BACKUP_S3_ACCESS_KEY_ID && BACKUP_S3_SECRET_ACCESS_KEY);
+
+async function putBackupObject(objectKey: string, body: Uint8Array | string, contentType: string): Promise<boolean> {
+  if (!isBackupS3Configured() || !objectKey) return false;
+  try {
+    const putUrl = await presignBackupS3Url('PUT', objectKey, 600);
+    const payload = typeof body === 'string' ? encoder.encode(body) : body;
+    const resp = await fetch(putUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': contentType || 'application/octet-stream' },
+      body: payload as unknown as BodyInit,
+    });
+    return resp.ok;
+  } catch (err: any) {
+    console.error('[lumen-chat-b2-put]', objectKey, err?.message || String(err));
+    return false;
+  }
+}
+
+async function mirrorMessageToBackupB2(admin: any, row: any): Promise<{ jsonOk: boolean; mediaOk: boolean }> {
+  if (!isBackupS3Configured() || !row || !row.id) return { jsonOk: false, mediaOk: false };
+  const rid = normalizeRoomId(row.room_id);
+  const backupKey = `chat_backup/${rid}/${row.id}.json`;
+  const snapshot = {
+    id: Number(row.id),
+    roomId: rid,
+    clientMsgId: String(row.client_msg_id || ''),
+    senderName: String(row.sender_name || ''),
+    senderRole: String(row.sender_role || ''),
+    msgType: String(row.msg_type || 'text'),
+    textContent: String(row.text_content || ''),
+    mediaPath: String(row.media_path || ''),
+    mediaStorage: String(row.media_storage || ''),
+    mediaMime: String(row.media_mime || ''),
+    mediaName: String(row.media_name || ''),
+    mediaSize: Number(row.media_size) || 0,
+    mediaDurationMs: Number(row.media_duration_ms) || 0,
+    gifKey: String(row.gif_key || ''),
+    deletedForEveryone: row.deleted_for_everyone === true,
+    createdAt: row.created_at,
+    backedUpAt: new Date().toISOString(),
+  };
+  const jsonOk = await putBackupObject(backupKey, JSON.stringify(snapshot), 'application/json; charset=utf-8');
+  let mediaOk = false;
+  if (row.media_path && CHAT_MEDIA_PATH_RE.test(String(row.media_path)) && row.media_storage === 'supabase') {
+    try {
+      const { data: dl } = await admin.storage.from(BUCKET).download(String(row.media_path));
+      if (dl) {
+        const bytes = new Uint8Array(await dl.arrayBuffer());
+        mediaOk = await putBackupObject(String(row.media_path), bytes, String(row.media_mime || dl.type || 'application/octet-stream'));
+      }
+    } catch {}
+  }
+  return { jsonOk, mediaOk };
+}
+
+function scheduleBackgroundTask(p: Promise<unknown>): void {
+  try {
+    const er = (globalThis as any).EdgeRuntime;
+    if (er && typeof er.waitUntil === 'function') {
+      er.waitUntil(p);
+      return;
+    }
+  } catch {}
+  p.catch(() => {});
+}
 const awsEnc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 
 async function presignBackupS3Url(method: 'GET' | 'PUT' | 'DELETE' | 'HEAD', objectKey: string, expiresSec = 3600): Promise<string> {
@@ -219,6 +284,9 @@ interface ChatAgentStatus {
   secretCodeGateActive: boolean;
   mediaUploadMode: 'supabase' | 'backup' | 'degraded';
   mediaUploadsReady: boolean;
+  backupConfigured: boolean;
+  backupSyncedCount: number;
+  backupMediaCount: number;
   dbHealthy: boolean;
   autoHeals: number;
   storageFailovers: number;
@@ -235,6 +303,9 @@ const DEFAULT_CHAT_AGENT_STATUS: ChatAgentStatus = {
   secretCodeGateActive: true,
   mediaUploadMode: 'supabase',
   mediaUploadsReady: true,
+  backupConfigured: false,
+  backupSyncedCount: 0,
+  backupMediaCount: 0,
   dbHealthy: true,
   autoHeals: 0,
   storageFailovers: 0,
@@ -896,6 +967,11 @@ Deno.serve(async (req: Request) => {
       await admin.from('lumen_chat_members').update({ last_seen_at: nowIso }).eq('room_id', roomId).eq('device_key', dk);
     }
 
+    // Silent server-side backup copy to 10 GB Backblaze B2 (zero CORS, zero UI lag)
+    if (isBackupS3Configured()) {
+      scheduleBackgroundTask(mirrorMessageToBackupB2(admin, savedRow));
+    }
+
     const [formatted] = await formatMessagesForViewer(admin, [savedRow], isChatAdmin);
     return jsonResp(200, { ok: true, message: formatted }, cors);
   }
@@ -955,11 +1031,15 @@ Deno.serve(async (req: Request) => {
         return jsonResp(403, { ok: false, error: 'Admin permission required to erase permanently.' }, cors);
       }
       if (msg.media_path && CHAT_MEDIA_PATH_RE.test(msg.media_path)) {
-        if (msg.media_storage === 'backup' && isBackupS3Configured()) {
+        if (isBackupS3Configured()) {
           try { await fetch(await presignBackupS3Url('DELETE', msg.media_path, 300), { method: 'DELETE' }); } catch {}
-        } else if (msg.media_storage === 'supabase') {
+        }
+        if (msg.media_storage === 'supabase') {
           try { await admin.storage.from(BUCKET).remove([msg.media_path]); } catch {}
         }
+      }
+      if (isBackupS3Configured()) {
+        try { await fetch(await presignBackupS3Url('DELETE', `chat_backup/${msgRoom}/${msgId}.json`, 300), { method: 'DELETE' }); } catch {}
       }
       await admin.from('lumen_chat_messages').delete().eq('id', msgId);
       return jsonResp(200, { ok: true, mode: 'permanent', id: msgId }, cors);
@@ -1047,6 +1127,30 @@ Deno.serve(async (req: Request) => {
     }, cors);
   }
 
+  if (action === 'backup-sync-all') {
+    if (!isChatAdmin) return jsonResp(403, { ok: false, error: 'Admin access required.' }, cors);
+    if (!isBackupS3Configured()) {
+      return jsonResp(200, { ok: true, backupConfigured: false, syncedMessages: 0, syncedMedia: 0, error: '10 GB B2 backup secrets not configured.' }, cors);
+    }
+    const { data: allRows, error: aErr } = await admin.from('lumen_chat_messages').select('*').order('id', { ascending: true }).limit(500);
+    if (aErr) return jsonResp(502, { ok: false, error: 'Could not read messages for backup.' }, cors);
+    let syncedMessages = 0;
+    let syncedMedia = 0;
+    for (const r of (allRows || [])) {
+      const res = await mirrorMessageToBackupB2(admin, r);
+      if (res.jsonOk) syncedMessages++;
+      if (res.mediaOk) syncedMedia++;
+    }
+    const updatedStatus = await patchChatAgent(admin, (cur) => ({
+      ...cur,
+      backupConfigured: true,
+      backupSyncedCount: syncedMessages,
+      backupMediaCount: syncedMedia,
+      lastHealNote: `10 GB Cloud Backup synced: ${syncedMessages} msgs & ${syncedMedia} media`,
+    }));
+    return jsonResp(200, { ok: true, backupConfigured: true, syncedMessages, syncedMedia, totalScanned: (allRows || []).length, agentStatus: updatedStatus }, cors);
+  }
+
   if (action === 'chat-agent-heal') {
     if (!isChatAdmin) return jsonResp(403, { ok: false, error: 'Admin access required.' }, cors);
     let dbHealthy = false;
@@ -1079,6 +1183,7 @@ Deno.serve(async (req: Request) => {
     const healedStatus = await patchChatAgent(admin, (cur) => ({
       ...cur,
       secretCodeGateActive: true,
+      backupConfigured: isBackupS3Configured(),
       dbHealthy,
       mediaUploadsReady,
       mediaUploadMode,
@@ -1086,7 +1191,7 @@ Deno.serve(async (req: Request) => {
       lastHealedAt: nowIso,
       lastHealNote: healsApplied.length > 0
         ? `Auto-healed: ${healsApplied.join(', ')}`
-        : (dbHealthy && mediaUploadsReady ? 'Verified OK — Secret Code, DB & Media Uploads ready' : 'Check storage or DB permissions'),
+        : (dbHealthy && mediaUploadsReady ? `Verified OK — Both rooms, DB & Media ready${isBackupS3Configured() ? ' (10 GB B2 Backup ON)' : ''}` : 'Check storage or DB permissions'),
     }));
 
     return jsonResp(200, {

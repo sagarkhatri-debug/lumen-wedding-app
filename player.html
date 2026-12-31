@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.20" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.21" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2334,17 +2334,17 @@
         </div>
       </div>
 
-      <!-- Room Switcher Bar (Main Room | Room 2 — Admin accesses both without code; users unlock once then switch freely!) -->
+      <!-- Room Switcher Bar (My Personal Room | Public Room — Admin accesses both without code; users unlock once then switch freely!) -->
       <div id="chatRoomSwitcherBar" class="hidden px-3.5 sm:px-5 py-2 border-b border-[var(--border-subtle)] bg-black/20 flex items-center gap-2 shrink-0 overflow-x-auto no-scrollbar">
         <button type="button" data-chat-switch-room="main" class="px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 border border-emerald-400/45 bg-emerald-500/20 text-emerald-200">
           <i data-lucide="messages-square" class="w-3.5 h-3.5"></i>
-          <span>Main Room</span>
+          <span>My Personal Room</span>
           <span data-room-lock="main" class="hidden text-[10px]">&#x1F512;</span>
           <span data-room-count="main" class="text-[10px] opacity-80 tabular-nums">0</span>
         </button>
         <button type="button" data-chat-switch-room="room2" class="px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 border border-[var(--border-subtle)] surface-elevated text-slate-300">
-          <i data-lucide="shield" class="w-3.5 h-3.5"></i>
-          <span>Room 2</span>
+          <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+          <span>Public Room</span>
           <span data-room-lock="room2" class="hidden text-[10px]">&#x1F512;</span>
           <span data-room-count="room2" class="text-[10px] opacity-80 tabular-nums">0</span>
         </button>
@@ -5732,7 +5732,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.20',
+          lastDeviceVersion: '1.0.0.21',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6699,7 +6699,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.20';
+            const keepName = 'lumen-music-shell-v1.0.0.21';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6888,7 +6888,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.20'
+                version: '1.0.0.21'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6912,7 +6912,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.20'
+                version: '1.0.0.21'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6966,7 +6966,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.20'
+              version: '1.0.0.21'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6983,7 +6983,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.20',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.21',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -7003,7 +7003,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.20',
+            deviceVersion: ev.deviceVersion || '1.0.0.21',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -7034,8 +7034,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.20')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.20')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.21')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.21')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -9471,7 +9471,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.20';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.21';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12909,7 +12909,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.20 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.21 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -13200,7 +13200,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.20_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.21_' + Date.now().toString(36));
             }
           });
         }
@@ -13245,7 +13245,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.20';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.21';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -13271,7 +13271,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.20'
+                version: '1.0.0.21'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -13296,14 +13296,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.20',
+                deviceVersion: '1.0.0.21',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.20&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.21&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14477,7 +14477,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.20_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.21_' + Date.now().toString(36));
             }
             return;
           }
@@ -14901,14 +14901,14 @@
         pendingJoinRoomId: 'auto',
         unlockedRooms: [],
         roomsSummary: [
-          { id: 'main', label: 'Main Room', unlocked: false, memberCount: 0 },
-          { id: 'room2', label: 'Room 2', unlocked: false, memberCount: 0 }
+          { id: 'main', label: 'My Personal Room', unlocked: false, memberCount: 0 },
+          { id: 'room2', label: 'Public Room', unlocked: false, memberCount: 0 }
         ],
         needsJoin: true,
         codeChanged: false,
         previousName: '',
         me: null,
-        room: { id: 'main', label: 'Main Room', onlyAdminsCanText: false, codeEpoch: 1, memberCount: 0, adminRoomSecretCode: '' },
+        room: { id: 'main', label: 'My Personal Room', onlyAdminsCanText: false, codeEpoch: 1, memberCount: 0, adminRoomSecretCode: '' },
         agentStatus: null,
         roomMutationLockUntil: 0,
         toggleInFlight: false,
@@ -14930,7 +14930,7 @@
         playingMsgId: 0
       };
 
-      const getChatRoomLabel = (rid) => rid === 'room2' ? 'Room 2' : 'Main Room';
+      const getChatRoomLabel = (rid) => rid === 'room2' ? 'Public Room' : 'My Personal Room';
       const getEffectiveChatRoomId = () => (chatState.activeRoomId === 'room2' ? 'room2' : 'main');
       const saveActiveRoomPref = (rid) => {
         if (rid === 'main' || rid === 'room2') {
@@ -16147,7 +16147,7 @@
           });
         }
 
-        // Room Switcher pills (Main Room | Room 2)
+        // Room Switcher pills (My Personal Room | Public Room)
         document.getElementById('chatRoomSwitcherBar')?.addEventListener('click', (e) => {
           const btn = e.target.closest('[data-chat-switch-room]');
           if (!btn) return;
@@ -16212,7 +16212,7 @@
         });
         drawerClose?.addEventListener('click', () => drawer?.classList.remove('is-open'));
 
-        // Join Room Form (Smart auto-route: 2027 -> Main Room, 0000 -> Room 2; once unlocked, no re-prompt!)
+        // Join Room Form (Smart auto-route: 2027 -> My Personal Room, 0000 -> Public Room; once unlocked, no re-prompt!)
         joinForm?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const nameVal = (document.getElementById('chatJoinNameInput')?.value || '').trim();
@@ -17176,6 +17176,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.20"></script>
+  <script src="./update-overlay.js?v=1.0.0.21"></script>
 </body>
 </html>
