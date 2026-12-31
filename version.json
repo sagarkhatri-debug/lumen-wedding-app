@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.16",
-  "minVersion": "1.0.0.16",
-  "updatedAt": "2026-12-31T14:13:00+05:00",
+  "version": "1.0.0.17",
+  "minVersion": "1.0.0.17",
+  "updatedAt": "2026-12-31T14:32:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.17",
+      "title": "Online/Offline Presence, Antigravity Cursor & Chat Photo Lightbox Fix",
+      "note": "Added lightweight 30s presence heartbeats so Admin sees true live Online/Offline status for every user across the entire app (not only chat members), restored the smooth Antigravity cursor particle canvas on all laptops/desktops (>=1024px), and raised the photo preview modal above the Messages overlay (z-[92]) with a close button & tap-to-close so clicked chat photos always open cleanly on top."
+    },
     {
       "version": "1.0.0.16",
       "title": "All-in-One Fix: Right Panel Toggle, 18-Shield Auto-Heal AI Agent, Mobile Zero-Lag & Online/Offline",

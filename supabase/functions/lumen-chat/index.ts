@@ -456,6 +456,15 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  // 0. Lightweight app-wide Online/Offline presence heartbeat (works even if user never joined chat!)
+  if (action === 'presence-ping') {
+    try { await admin.from('lumen_visitors').update({ updated_at: nowIso }).eq('device_key', dk); } catch {}
+    if (member) {
+      try { await admin.from('lumen_chat_members').update({ last_seen_at: nowIso }).eq('device_key', dk); } catch {}
+    }
+    return jsonResp(200, { ok: true, ts: nowIso }, cors);
+  }
+
   // 1. Join Group Room with Name + Secret Code (non-Admin users)
   if (action === 'join-room') {
     if (isPermAdmin) {
@@ -559,7 +568,8 @@ Deno.serve(async (req: Request) => {
       }, cors);
     }
 
-    // Update last_seen gently
+    // Update live app-wide presence gently
+    try { await admin.from('lumen_visitors').update({ updated_at: nowIso }).eq('device_key', dk); } catch {}
     if (!isPermAdmin) {
       await admin.from('lumen_chat_members').update({ last_seen_at: nowIso }).eq('device_key', dk);
     }
@@ -610,6 +620,15 @@ Deno.serve(async (req: Request) => {
       }));
     }
 
+    let visitorPresence: any[] | undefined = undefined;
+    if (isPermAdmin && body.includeMembers !== false) {
+      const { data: vRows } = await admin.from('lumen_visitors').select('device_key, updated_at').limit(400);
+      visitorPresence = (vRows || []).map((v: any) => ({
+        deviceKey: v.device_key,
+        lastSeenAt: v.updated_at,
+      }));
+    }
+
     const agentStatus = isChatAdmin ? await getChatAgentStatus(admin) : undefined;
     return jsonResp(200, {
       ok: true,
@@ -629,6 +648,7 @@ Deno.serve(async (req: Request) => {
         adminRoomSecretCode: isPermAdmin ? cfg.secretCodeAdminView : undefined,
       },
       agentStatus,
+      visitorPresence,
       messages: formattedMsgs,
       members: membersPayload,
     }, cors);

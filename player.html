@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.16" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.17" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2137,8 +2137,8 @@
     </div>
   </div>
 
-  <!-- Generic Modal Backdrop & Container (iOS bottom sheet on phones, spring dialog on desktop) -->
-  <div id="modalBackdrop" class="fixed inset-0 z-[70] hidden items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
+  <!-- Generic Modal Backdrop & Container (iOS bottom sheet on phones, spring dialog on desktop; z-[92] stays above Messages & Dev modals) -->
+  <div id="modalBackdrop" class="fixed inset-0 z-[92] hidden items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
     <div id="modalBox" class="surface-card rounded-t-[28px] sm:rounded-[28px] max-w-lg w-full max-h-[88dvh] sm:max-h-[85dvh] overflow-hidden flex flex-col shadow-xl">
       <div id="modalScroll" class="overflow-y-auto flex-1 min-h-0 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6 modal-slider"></div>
     </div>
@@ -5687,7 +5687,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.16',
+          lastDeviceVersion: '1.0.0.17',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6654,7 +6654,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.16';
+            const keepName = 'lumen-music-shell-v1.0.0.17';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6843,7 +6843,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.16'
+                version: '1.0.0.17'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6867,7 +6867,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.16'
+                version: '1.0.0.17'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6921,7 +6921,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.16'
+              version: '1.0.0.17'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6938,7 +6938,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.16',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.17',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6958,7 +6958,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.16',
+            deviceVersion: ev.deviceVersion || '1.0.0.17',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6989,8 +6989,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.16')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.16')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.17')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.17')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -7278,21 +7278,32 @@
             name: getVisitorName()
           });
           const rows = Array.isArray(res && res.visitors) ? res.visitors : [];
-          // Fetch live online/offline presence map from chat members (Admin-only, non-blocking)
+          // Fetch live online/offline presence map for ALL app visitors + chat members (Admin-only)
           const presenceMap = new Map();
           try {
             const pRes = await lumenChatApi('chat-state', { deviceKey: getOrCreateDeviceKey(), includeMembers: true });
+            if (pRes && Array.isArray(pRes.visitorPresence)) {
+              pRes.visitorPresence.forEach((v) => {
+                if (v && v.deviceKey && v.lastSeenAt) presenceMap.set(v.deviceKey, v.lastSeenAt);
+              });
+            }
             if (pRes && Array.isArray(pRes.members)) {
               pRes.members.forEach((m) => {
-                if (m && m.deviceKey && m.lastSeenAt) presenceMap.set(m.deviceKey, m.lastSeenAt);
+                if (m && m.deviceKey && m.lastSeenAt) {
+                  const prevMs = presenceMap.has(m.deviceKey) ? Date.parse(presenceMap.get(m.deviceKey)) : 0;
+                  const curMs = Date.parse(m.lastSeenAt) || 0;
+                  if (curMs > prevMs) presenceMap.set(m.deviceKey, m.lastSeenAt);
+                }
               });
             }
           } catch {}
+          const myDkForPresence = getOrCreateDeviceKey();
           const nowMs = Date.now();
           const isRowOnline = (r) => {
-            const ts = presenceMap.get(r.device_key) || '';
+            if (r && r.device_key === myDkForPresence) return navigator.onLine !== false;
+            const ts = presenceMap.get(r.device_key) || (r && r.updated_at) || '';
             const ms = ts ? Date.parse(ts) : 0;
-            return Number.isFinite(ms) && ms > 0 && (nowMs - ms) <= 95000;
+            return Number.isFinite(ms) && ms > 0 && (nowMs - ms) <= 120000;
           };
           const onlineCount = rows.filter(isRowOnline).length;
           const seen = getAdminSeenUserIds() || new Set();
@@ -9415,7 +9426,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.16';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.17';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12853,7 +12864,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.16 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.17 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -13144,7 +13155,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.16_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.17_' + Date.now().toString(36));
             }
           });
         }
@@ -13189,7 +13200,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.16';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.17';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -13215,7 +13226,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.16'
+                version: '1.0.0.17'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -13240,14 +13251,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.16',
+                deviceVersion: '1.0.0.17',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.16&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.17&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14200,7 +14211,7 @@
             if (window.innerWidth >= 768 && (state.isPlaying || (typeof mashupState !== 'undefined' && mashupState.active))) {
               startVisualizerLoop();
             }
-            if (window.innerWidth >= 1280) {
+            if (window.innerWidth >= 1024) {
               try { window.dispatchEvent(new Event('lumen:bg-resume')); } catch {}
             }
           }, 180);
@@ -14421,7 +14432,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.16_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.17_' + Date.now().toString(36));
             }
             return;
           }
@@ -14718,6 +14729,11 @@
             const lb = document.getElementById('devPhotoLightbox');
             if (lb && !lb.classList.contains('hidden')) {
               closeDevLightbox();
+              return;
+            }
+            const mb = document.getElementById('modalBackdrop');
+            if (mb && !mb.classList.contains('hidden')) {
+              if (!state.isBulkDeleting) closeModal();
               return;
             }
             if (!state.isBulkDeleting) closeModal();
@@ -15278,7 +15294,7 @@
         const isMemberOnline = (m) => {
           if (m && m.isSelf) return navigator.onLine !== false;
           const ms = m && m.lastSeenAt ? Date.parse(m.lastSeenAt) : 0;
-          return Number.isFinite(ms) && ms > 0 && (nowMs - ms) <= 95000;
+          return Number.isFinite(ms) && ms > 0 && (nowMs - ms) <= 120000;
         };
         const onlineMembersCount = chatState.members.filter(isMemberOnline).length;
         const membersHtml = filteredMembers.map((m) => {
@@ -16243,17 +16259,25 @@
 
           const zoomBtn = e.target.closest('[data-chat-zoom-img]');
           if (zoomBtn) {
-            const msgId = Number(zoomBtn.getAttribute('data-chat-zoom-img'));
-            const msg = chatState.messages.find(m => m.id === msgId);
+            e.stopPropagation();
+            const rawId = zoomBtn.getAttribute('data-chat-zoom-img') || '';
+            const msg = chatState.messages.find(m => String(m.id) === rawId);
             if (!msg) return;
             const url = await resolveChatMediaForMsg(msg);
             if (url) {
               openModal(`
-                <div class="space-y-3 text-center">
-                  <img src="${escapeHtml(url)}" alt="Shared photo" class="max-h-[72dvh] mx-auto rounded-2xl object-contain" />
-                  <div class="text-xs text-slate-400">Sent by ${escapeHtml(msg.senderName)}</div>
+                <div class="relative space-y-3 text-center">
+                  <button id="chatZoomCloseBtn" type="button" class="absolute -top-1 -right-1 w-8 h-8 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-white flex items-center justify-center cursor-pointer z-10" aria-label="Close photo">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                  </button>
+                  <img id="chatZoomImg" src="${escapeHtml(url)}" alt="Shared photo" class="max-h-[74dvh] w-auto max-w-full mx-auto rounded-2xl object-contain cursor-zoom-out" />
+                  <div class="text-xs text-slate-400">Sent by ${escapeHtml(msg.senderName || 'Member')} &bull; Tap photo to close</div>
                 </div>
               `);
+              const zClose = document.getElementById('chatZoomCloseBtn');
+              const zImg = document.getElementById('chatZoomImg');
+              if (zClose) zClose.addEventListener('click', () => closeModal(), { once: true });
+              if (zImg) zImg.addEventListener('click', () => closeModal(), { once: true });
             }
             return;
           }
@@ -16483,6 +16507,18 @@
           }
         });
 
+        // App-wide live Online/Offline presence heartbeat (runs quietly for every active user!)
+        const sendPresencePing = () => {
+          if (document.hidden || !navigator.onLine || !isCloudConfigured() || !getLoungeToken()) return;
+          lumenChatApi('presence-ping', { deviceKey: getOrCreateDeviceKey() }).catch(() => {});
+        };
+        setTimeout(sendPresencePing, 1200);
+        chatState.presenceTimer = setInterval(sendPresencePing, 30000);
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) setTimeout(sendPresencePing, 400);
+        });
+        window.addEventListener('online', () => setTimeout(sendPresencePing, 500));
+
         // Lightweight background unread count check every 45s (zero lag when closed)
         chatState.unreadTimer = setInterval(() => {
           if (!chatState.isOpen && !document.hidden && navigator.onLine) syncChatState(false);
@@ -16490,6 +16526,7 @@
         window.addEventListener('pagehide', () => {
           if (chatState.pollTimer) { clearInterval(chatState.pollTimer); chatState.pollTimer = null; }
           if (chatState.unreadTimer) { clearInterval(chatState.unreadTimer); chatState.unreadTimer = null; }
+          if (chatState.presenceTimer) { clearInterval(chatState.presenceTimer); chatState.presenceTimer = null; }
           cancelVoiceRecording();
           stopActiveVoicePlayback();
         });
@@ -16643,8 +16680,11 @@
       if (!ctx) return;
       var perf = window.__LUMEN_PERF;
       var reduceMotion = perf ? perf.reduceMotion : Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-      var isHighTier = perf ? (perf.isHigh() && window.innerWidth >= 1280) : !((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || window.innerWidth < 1280);
-      if (!isHighTier || reduceMotion) { canvas.style.display = 'none'; return; }
+      function isDesktopCursorMode() {
+        var coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        return window.innerWidth >= 1024 && !coarse && !reduceMotion;
+      }
+      if (!isDesktopCursorMode()) { canvas.style.display = 'none'; }
       var w = 0, h = 0, dpr = 1;
       var particles = [];
       var pointer = { x: -9999, y: -9999, tx: -9999, ty: -9999, active: false, lastMove: 0 };
@@ -16680,17 +16720,18 @@
       }
 
       function buildGrid() {
-        if (perf && !perf.isHigh()) { canvas.style.display = 'none'; rafId = null; return; }
+        if (!isDesktopCursorMode()) { canvas.style.display = 'none'; rafId = null; return; }
+        canvas.style.display = 'block';
         w = window.innerWidth;
         h = window.innerHeight;
-        var lowMode = w < 640;
-        dpr = lowMode ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-        minInterval = lowMode ? 33 : 20;
+        var midMode = Boolean(perf && !perf.isHigh());
+        dpr = midMode ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+        minInterval = midMode ? 32 : 20;
         canvas.width = Math.floor(w * dpr);
         canvas.height = Math.floor(h * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        var step = lowMode ? 68 : 60;
+        var step = midMode ? 68 : 58;
         var cols = Math.ceil(w / step) + 1;
         var rows = Math.ceil(h / step) + 1;
         particles = [];
@@ -16715,11 +16756,12 @@
       }
 
       function drawFrame(now) {
-        if ((perf && !perf.isHigh()) || window.innerWidth < 1280) {
+        if (!isDesktopCursorMode()) {
           canvas.style.display = 'none';
           rafId = null;
           return;
         }
+        if (particles.length === 0) buildGrid();
         if (document.hidden || isOverlayOpen() || shouldThrottleBgCanvas()) {
           rafId = null;
           return;
@@ -16812,7 +16854,8 @@
       }
 
       function start() {
-        if (rafId !== null || document.hidden || isOverlayOpen()) return;
+        if (!isDesktopCursorMode() || rafId !== null || document.hidden || isOverlayOpen()) return;
+        if (particles.length === 0) buildGrid();
         rafId = requestAnimationFrame(drawFrame);
       }
 
@@ -16833,6 +16876,7 @@
         pointer.ty = e.clientY;
         pointer.active = true;
         pointer.lastMove = performance.now();
+        if (rafId === null && isDesktopCursorMode()) start();
         if (reduceMotion) drawFrame(performance.now());
       }, { passive: true });
       window.addEventListener('pointerleave', function () { pointer.active = false; }, { passive: true });
@@ -16844,7 +16888,7 @@
         obs = new MutationObserver(function () {
           if (!isOverlayOpen() && !reduceMotion) start();
         });
-        ['expandedPlayer', 'devProfileModal', 'devPhotoLightbox'].forEach(function (id) {
+        ['expandedPlayer', 'devProfileModal', 'devPhotoLightbox', 'chatOverlayModal'].forEach(function (id) {
           var el = document.getElementById(id);
           if (el) obs.observe(el, { attributes: true, attributeFilter: ['class'] });
         });
@@ -16867,6 +16911,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.16"></script>
+  <script src="./update-overlay.js?v=1.0.0.17"></script>
 </body>
 </html>
