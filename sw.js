@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumen-music-shell-v1.2.27';
+const CACHE_NAME = 'lumen-music-shell-v1.2.28';
 const VENDOR_CACHE_NAME = 'lumen-vendor-v1';
 const SHELL_ASSETS = [
   './',
@@ -64,8 +64,10 @@ async function ensureAssetCached(cache, url, forceRefresh = false) {
 }
 
 let swPreloadInFlight = null;
+let swLastPreloadAt = 0;
 async function runSwPreloadAll(forceShellRefresh = false) {
   if (swPreloadInFlight) return swPreloadInFlight;
+  if (!forceShellRefresh && swLastPreloadAt && (Date.now() - swLastPreloadAt) < 30000) return 0;
   swPreloadInFlight = (async () => {
     let okCount = 0;
     try {
@@ -89,7 +91,8 @@ async function runSwPreloadAll(forceShellRefresh = false) {
         );
         lazyRes.forEach((r) => { if (r.status === 'fulfilled' && r.value) okCount++; });
       }
-      await postToClients({ type: 'SW_PRELOAD_DONE', okCount, ts: Date.now(), cache: CACHE_NAME });
+      swLastPreloadAt = Date.now();
+      await postToClients({ type: 'SW_PRELOAD_DONE', okCount, ts: swLastPreloadAt, cache: CACHE_NAME });
     } catch {} finally {
       swPreloadInFlight = null;
     }
@@ -99,43 +102,45 @@ async function runSwPreloadAll(forceShellRefresh = false) {
 }
 
 self.addEventListener('install', (event) => {
+  // Fast non-blocking install: never trap mobile or Chrome navigations waiting for SW install
   event.waitUntil((async () => {
-    const shellCache = await caches.open(CACHE_NAME);
-    // Keep SW install tiny (~45KB Brotli: /, /install, update-overlay.js) so mobile NEVER stalls installing SW!
-    await Promise.race([
-      Promise.allSettled(
-        ['./', './install', './update-overlay.js'].map((u) => cacheFreshUrl(shellCache, u, true))
-      ),
-      new Promise((resolve) => setTimeout(resolve, 3500))
-    ]);
+    try {
+      const shellCache = await caches.open(CACHE_NAME);
+      await Promise.race([
+        Promise.allSettled(
+          ['./', './install', './update-overlay.js'].map((u) => cacheFreshUrl(shellCache, u, true))
+        ),
+        new Promise((resolve) => setTimeout(resolve, 2500))
+      ]);
+    } catch {}
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', (event) => {
+  // Complete activate in <50ms so Chrome NEVER queues navigations behind state="activating"!
+  // Defer cleanupLegacyNotifsAndFetches, IndexedDB queue checks, and preload outside event.waitUntil.
   event.waitUntil((async () => {
-    // Only delete outdated shell caches — preserve VENDOR_CACHE_NAME (763KB+ vendor libs stay instant!)
-    const keys = await caches.keys();
-    await Promise.all(
-      keys
-        .filter((k) => k !== CACHE_NAME && k !== VENDOR_CACHE_NAME)
-        .map((k) => caches.delete(k))
-    );
-    await self.clients.claim();
     try {
-      const clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      clientsList.forEach((cl) => {
-        try { cl.postMessage({ type: 'SW_ACTIVATED_NEW_VERSION', cache: CACHE_NAME }); } catch {}
-      });
-    } catch {}
-    // Defer heavy background preload (4s) so the user's active mobile screen gets 100% bandwidth first!
-    setTimeout(() => { runSwPreloadAll(false).catch(() => {}); }, 4000);
-    await cleanupLegacyNotifsAndFetches();
-    try {
-      const q = await loadBgQueue();
-      if (q.length > 0) await scheduleBgPushSync();
+      const keys = await caches.keys();
+      await Promise.race([
+        Promise.all(
+          keys
+            .filter((k) => k !== CACHE_NAME && k !== VENDOR_CACHE_NAME)
+            .map((k) => caches.delete(k).catch(() => {}))
+        ),
+        new Promise((resolve) => setTimeout(resolve, 900))
+      ]);
     } catch {}
   })());
+  setTimeout(() => {
+    postToClients({ type: 'SW_ACTIVATED_NEW_VERSION', cache: CACHE_NAME }).catch(() => {});
+    cleanupLegacyNotifsAndFetches().catch(() => {});
+    loadBgQueue().then((q) => {
+      if (q && q.length > 0) return scheduleBgPushSync();
+    }).catch(() => {});
+  }, 600);
+  setTimeout(() => { runSwPreloadAll(false).catch(() => {}); }, 5000);
 });
 
 // =========================================================================
@@ -1071,8 +1076,38 @@ self.addEventListener('fetch', (event) => {
         }
       }
 
-      // Large /player (718KB) & / pages: serve cached shell INSTANTLY (<15ms, zero 720KB background download storm on mobile!)
-      // Version bumps in CACHE_NAME + update-overlay.js handle fresh updates cleanly.
+      // Navigation requests (/, /player, /install): network-first (4.5s timeout) -> cached fallback offline!
+      // Eliminates Chrome COOP + Service Worker cached-navigation deadlocks and stale-HTML loops.
+      if (event.request.mode === 'navigate') {
+        const acNav = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const navTimer = acNav ? setTimeout(() => acNav.abort(), 4500) : null;
+        try {
+          const netResp = await fetch(event.request.url, {
+            cache: 'no-store',
+            redirect: 'follow',
+            signal: acNav ? acNav.signal : undefined
+          });
+          if (netResp && netResp.status === 200) {
+            const clean = await stripRedirect(netResp);
+            cache.put(reqUrl.pathname, clean.clone()).catch(() => {});
+            return clean;
+          }
+          return await stripRedirect(netResp);
+        } catch {
+          const cachedNav = await cache.match(reqUrl.pathname, { ignoreSearch: true })
+            || await cache.match(event.request, { ignoreSearch: true })
+            || await caches.match(reqUrl.pathname, { ignoreSearch: true });
+          if (cachedNav) return await stripRedirect(cachedNav);
+          return new Response('Offline — please check internet and refresh.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+          });
+        } finally {
+          if (navTimer) clearTimeout(navTimer);
+        }
+      }
+
+      // Non-navigate prefetch/subresource requests: serve cached shell fast when available
       const cached = await cache.match(reqUrl.pathname, { ignoreSearch: true })
         || await cache.match(event.request, { ignoreSearch: true })
         || await caches.match(reqUrl.pathname, { ignoreSearch: true });
@@ -1096,7 +1131,7 @@ self.addEventListener('fetch', (event) => {
         }
         return await stripRedirect(netResp);
       } catch {
-        const fb = await caches.match('./player', { ignoreSearch: true }) || await caches.match('./', { ignoreSearch: true });
+        const fb = await caches.match(reqUrl.pathname, { ignoreSearch: true });
         if (fb) return await stripRedirect(fb);
         return new Response('Offline — please check internet and refresh.', {
           status: 503,

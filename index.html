@@ -15,7 +15,7 @@
   <link rel="prefetch" href="./player" as="document" />
   <link rel="prefetch" href="./vendor/tailwind.min.js" as="script" />
   <link rel="prefetch" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.27" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.28" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -76,13 +76,13 @@
       var prevHops = 0;
       try {
         prevHopsTs = Number(sessionStorage.getItem(hopsTsKey) || 0);
-        prevHops = (nowHopsMs - prevHopsTs < 3500) ? Number(sessionStorage.getItem(hopsKey) || 0) : 0;
-        if (nowHopsMs - prevHopsTs >= 3500) {
+        prevHops = (nowHopsMs - prevHopsTs < 3000) ? Number(sessionStorage.getItem(hopsKey) || 0) : 0;
+        if (nowHopsMs - prevHopsTs >= 3000) {
           sessionStorage.removeItem(hopsKey);
           sessionStorage.removeItem(hopsTsKey);
         }
       } catch (e) {}
-      var loopBlocked = prevHops >= 2;
+      var loopBlocked = prevHops >= 3;
       function bumpNavHop() {
         try {
           sessionStorage.setItem(hopsTsKey, String(Date.now()));
@@ -2008,40 +2008,39 @@
         card.classList.add('is-unlocked');
         lockIconClosed.style.display = 'none';
         lockIconOpen.style.display = 'block';
+        var goInstall = false;
+        try {
+          goInstall = (new URLSearchParams(window.location.search || '').get('install') === '1') ||
+            sessionStorage.getItem('lumen_pending_install') === '1';
+          sessionStorage.removeItem('lumen_pending_install');
+          sessionStorage.removeItem('lumen_nav_hops_v1');
+          sessionStorage.removeItem('lumen_nav_hops_ts_v1');
+        } catch (e) {}
+        var destUrl = goInstall ? './player?install=1' : './player';
+        window.__lumenReadyEnterUrl = destUrl;
         unlockBtn.classList.add('is-done');
         unlockBtnText.textContent = 'Access Granted — Entering...';
-        setStatus('Welcome inside!', true);
-        var readyToEnterUrl = '';
+        setStatus('Welcome inside! Opening player...', true);
+        // Navigate straight into ./player immediately (zero artificial delay)
+        try {
+          window.location.replace(destUrl);
+        } catch (e) {
+          try { window.location.href = destUrl; } catch (e2) {}
+        }
+        // Clean manual fallback only if STILL visible after 2.8s (e.g. slow mobile data / WebView)
         setTimeout(function () {
-          var goInstall = false;
-          try {
-            goInstall = (new URLSearchParams(window.location.search || '').get('install') === '1') ||
-              sessionStorage.getItem('lumen_pending_install') === '1';
-            sessionStorage.removeItem('lumen_pending_install');
-            sessionStorage.removeItem('lumen_nav_hops_v1');
-            sessionStorage.removeItem('lumen_nav_hops_ts_v1');
-          } catch (e) {}
-          var destUrl = goInstall ? './player?install=1' : './player';
-          readyToEnterUrl = destUrl;
-          window.__lumenReadyEnterUrl = destUrl;
-          try {
-            window.location.replace(destUrl);
-          } catch (e) {
-            try { window.location.href = destUrl; } catch (e2) {}
+          if (document.visibilityState !== 'hidden' && unlockBtn) {
+            unlockBtn.disabled = false;
+            if (unlockBtnText) unlockBtnText.textContent = 'Open Player Now →';
+            if (unlockBtnArrow) unlockBtnArrow.style.display = 'none';
           }
-          // Only reveal manual button if STILL on this page after 5.5s (never cancel an in-flight /player load!)
-          setTimeout(function () {
-            if (document.visibilityState !== 'hidden' && unlockBtn) {
-              unlockBtn.disabled = false;
-              if (unlockBtnText) unlockBtnText.textContent = 'Open Player Now →';
-            }
-          }, 5500);
-        }, 120);
+        }, 2800);
       }
 
-      // Quietly warm player shell & vendor scripts (default auto-preload on idle + honors server preload signal)
+      // Quietly warm player shell & vendor scripts (skip if already entering ./player!)
       (function warmPlayerAssets(forceRefresh) {
         var runWarm = function () {
+          if (window.__lumenReadyEnterUrl || document.visibilityState === 'hidden') return;
           try {
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.preloadAppShell === 'function') {
               window.LumenUpdateScreen.preloadAppShell(Boolean(forceRefresh));
@@ -2327,7 +2326,7 @@
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
         if (window.__lumenReadyEnterUrl) {
-          window.location.href = window.__lumenReadyEnterUrl;
+          try { window.location.assign(window.__lumenReadyEnterUrl); } catch (e2) { window.location.href = window.__lumenReadyEnterUrl; }
           return;
         }
         if (checking) return;
@@ -2711,6 +2710,6 @@
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=1.2.27"></script>
+  <script src="./update-overlay.js?v=1.2.28"></script>
 </body>
 </html>
