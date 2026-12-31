@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.28" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.29" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -958,8 +958,80 @@
     html.low-ram .lumen-install-glow-btn { animation: none !important; box-shadow: 0 0 14px rgba(34, 211, 238, 0.55); }
     html.reduced-motion .lumen-install-glow-btn { animation: none !important; }
 
-    #splashScreen { transition: opacity 0.26s var(--ios-spring), transform 0.26s var(--ios-spring), visibility 0.26s ease; }
-    #splashScreen.hidden-splash { opacity: 0; transform: scale(1.025); visibility: hidden; pointer-events: none; }
+    #splashScreen { transition: opacity 0.14s ease, visibility 0.14s ease; }
+    #splashScreen.hidden-splash { opacity: 0; visibility: hidden; pointer-events: none; display: none; }
+
+    /* Easypaisa-style Progressive GPU Shimmer Skeletons (60/120 FPS, non-blocking) */
+    @keyframes lumenSkeletonSweep {
+      0% { transform: translate3d(-100%, 0, 0); }
+      100% { transform: translate3d(100%, 0, 0); }
+    }
+    @keyframes lumenSkeletonPulse {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 0.92; }
+    }
+    @keyframes lumenContentReveal {
+      from { opacity: 0; transform: translate3d(0, 6px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    .lumen-skel {
+      position: relative;
+      overflow: hidden;
+      background: rgba(148, 163, 184, 0.14);
+      pointer-events: none;
+      contain: paint;
+    }
+    html:not(.dark) .lumen-skel {
+      background: rgba(15, 23, 42, 0.09);
+    }
+    .lumen-skel::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      transform: translate3d(-100%, 0, 0);
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.11) 45%,
+        rgba(165, 243, 252, 0.14) 55%,
+        transparent 100%
+      );
+      animation: lumenSkeletonSweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      will-change: transform;
+    }
+    html:not(.dark) .lumen-skel::after {
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.65) 50%,
+        transparent 100%
+      );
+    }
+    .lumen-skel-card { border-radius: 18px; }
+    .lumen-skel-tile { border-radius: 20px; min-height: 88px; }
+    .lumen-skel-line { height: 11px; border-radius: 999px; }
+    .lumen-skel-line.sm { height: 9px; }
+    .lumen-skel-line.lg { height: 15px; }
+    .lumen-skel-thumb { width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0; }
+    .lumen-skel-circle { border-radius: 9999px; }
+    .lumen-skel-pill { display: inline-block; width: 22px; height: 12px; border-radius: 999px; vertical-align: middle; }
+    .lumen-content-reveal { animation: lumenContentReveal 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .lumen-sync-strip {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 14px; border-radius: 14px;
+      border: 1px solid rgba(34, 211, 238, 0.24);
+      background: rgba(6, 182, 212, 0.08);
+      font-size: 12px; font-weight: 600;
+      color: var(--text-primary);
+    }
+    html.low-ram .lumen-skel::after {
+      background: none;
+      animation: lumenSkeletonPulse 1.5s ease-in-out infinite;
+      background-color: rgba(255, 255, 255, 0.06);
+      transform: none;
+    }
+    html.reduced-motion .lumen-skel::after { animation: none !important; }
+    html.reduced-motion .lumen-content-reveal { animation: none !important; }
 
     /* Mobile GPU Budget, Mid-Range Tier & Low-RAM Safeguards */
     @media (max-width: 768px) {
@@ -1166,8 +1238,8 @@
 </head>
 <body class="antialiased selection:bg-violet-500/30 selection:text-violet-200">
 
-  <!-- Splash Loading Screen -->
-  <div id="splashScreen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#09090F]">
+  <!-- Instant Zero-Block Splash (starts hidden so user enters immediately into interactive app with skeletons) -->
+  <div id="splashScreen" class="fixed inset-0 z-[100] hidden-splash flex flex-col items-center justify-center bg-[#09090F]" aria-hidden="true">
     <div class="relative flex items-center justify-center mb-5">
       <div class="absolute w-32 h-32 rounded-full pointer-events-none" style="background: radial-gradient(circle, rgba(124,58,237,0.42) 0%, rgba(59,130,246,0.22) 45%, transparent 72%);"></div>
       <div class="relative w-16 h-16 rounded-[20px] bg-gradient-to-br from-violet-600 via-blue-500 to-cyan-400 p-[2px] shadow-xl">
@@ -2094,6 +2166,148 @@
       let adaptiveDlConcurrency = 0; // 0 = auto (low-ram: 2, mid/high: 3), drops to 1 on issues
       let quotaBlockedUntil = 0;
       let bootInitialSyncDone = false;
+      let idbHydrated = false;
+      function isLibraryHydrating() {
+        return !idbHydrated || (!bootInitialSyncDone && isCloudConfigured() && navigator.onLine);
+      }
+      function shouldShowLoadingSkeleton() {
+        return state.tracks.length === 0 && isLibraryHydrating();
+      }
+      function renderSyncingStrip(label = 'Loading more songs in background...') {
+        return `<div class="lumen-sync-strip lumen-skel" aria-live="polite"><span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0"></span><span class="truncate">${escapeHtml(label)}</span></div>`;
+      }
+      function renderTrackRowsSkeleton(count = 6) {
+        const widths = [['58%','38%'],['72%','44%'],['52%','34%'],['66%','42%'],['60%','36%'],['75%','48%'],['55%','35%'],['68%','40%']];
+        return `<div class="surface-card rounded-[24px] p-2.5 sm:p-3 space-y-2" aria-hidden="true">
+          ${Array.from({ length: count }, (_, i) => {
+            const [wt, wa] = widths[i % widths.length];
+            return `<div class="flex items-center gap-3 p-2 rounded-xl">
+              <div class="lumen-skel lumen-skel-thumb"></div>
+              <div class="flex-1 min-w-0 space-y-2">
+                <div class="lumen-skel lumen-skel-line" style="width:${wt}"></div>
+                <div class="lumen-skel lumen-skel-line sm" style="width:${wa}"></div>
+              </div>
+              <div class="lumen-skel lumen-skel-line sm shrink-0" style="width:36px"></div>
+            </div>`;
+          }).join('')}
+        </div>`;
+      }
+      function renderAlbumsSkeleton(count = 8) {
+        return `<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" aria-hidden="true">
+          ${Array.from({ length: count }, () => `
+            <div class="surface-card rounded-[22px] p-3.5 space-y-3">
+              <div class="lumen-skel lumen-skel-card aspect-square w-full"></div>
+              <div class="lumen-skel lumen-skel-line" style="width:72%"></div>
+              <div class="lumen-skel lumen-skel-line sm" style="width:52%"></div>
+            </div>
+          `).join('')}
+        </div>`;
+      }
+      function renderArtistsSkeleton(count = 8) {
+        return `<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" aria-hidden="true">
+          ${Array.from({ length: count }, () => `
+            <div class="surface-card rounded-[22px] p-4 flex flex-col items-center gap-2.5">
+              <div class="lumen-skel lumen-skel-circle w-24 h-24"></div>
+              <div class="lumen-skel lumen-skel-line" style="width:68%"></div>
+              <div class="lumen-skel lumen-skel-line sm" style="width:42%"></div>
+            </div>
+          `).join('')}
+        </div>`;
+      }
+      function renderPlaylistsSkeleton(count = 3) {
+        return `<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4" aria-hidden="true">
+          ${Array.from({ length: count }, () => `
+            <div class="surface-card rounded-[24px] p-4 space-y-3">
+              <div class="lumen-skel lumen-skel-card aspect-[16/10] w-full"></div>
+              <div class="lumen-skel lumen-skel-line lg" style="width:62%"></div>
+              <div class="lumen-skel lumen-skel-line sm" style="width:38%"></div>
+            </div>
+          `).join('')}
+        </div>`;
+      }
+      function renderQueueSkeleton(count = 5) {
+        return `<div class="space-y-1.5" aria-hidden="true">
+          ${Array.from({ length: count }, (_, i) => `
+            <div class="flex items-center gap-2.5 p-2 rounded-xl">
+              <div class="lumen-skel w-9 h-9 rounded-lg shrink-0"></div>
+              <div class="flex-1 min-w-0 space-y-1.5">
+                <div class="lumen-skel lumen-skel-line sm" style="width:${58 + (i % 3) * 11}%"></div>
+                <div class="lumen-skel lumen-skel-line sm" style="width:${36 + (i % 2) * 14}%"></div>
+              </div>
+            </div>
+          `).join('')}
+        </div>`;
+      }
+      function renderHomeSkeletonSections() {
+        return `
+          <!-- Easypaisa-style Quick Shimmer Tiles (interactive studio buttons stay usable above & in sidebar!) -->
+          <section class="space-y-3">
+            ${renderSyncingStrip('Loading your cloud library — feel free to tap any button or explore while songs arrive...')}
+            <div class="grid grid-cols-3 sm:grid-cols-4 gap-3" aria-hidden="true">
+              ${Array.from({ length: 4 }, (_, i) => `
+                <div class="lumen-skel lumen-skel-tile surface-card p-3 flex flex-col justify-between ${i === 3 ? 'hidden sm:flex' : ''}">
+                  <div class="w-8 h-8 rounded-xl bg-white/10"></div>
+                  <div class="lumen-skel-line sm w-3/4 bg-white/10"></div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          <section aria-hidden="true">
+            <div class="flex items-center justify-between mb-3">
+              <div class="lumen-skel lumen-skel-line lg" style="width:140px"></div>
+              <div class="lumen-skel lumen-skel-line sm" style="width:58px"></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              ${Array.from({ length: 3 }, (_, i) => `
+                <div class="surface-card rounded-2xl p-2.5 flex items-center gap-3">
+                  <div class="lumen-skel w-12 h-12 rounded-xl shrink-0"></div>
+                  <div class="flex-1 space-y-2">
+                    <div class="lumen-skel lumen-skel-line" style="width:${64 + (i % 2) * 14}%"></div>
+                    <div class="lumen-skel lumen-skel-line sm" style="width:42%"></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-6" aria-hidden="true">
+            <section>
+              <div class="lumen-skel lumen-skel-line lg mb-3" style="width:132px"></div>
+              <div class="grid grid-cols-2 gap-3">
+                ${Array.from({ length: 4 }, () => `
+                  <div class="surface-card rounded-[20px] p-3 space-y-2.5">
+                    <div class="lumen-skel lumen-skel-card aspect-[4/3] w-full"></div>
+                    <div class="lumen-skel lumen-skel-line" style="width:68%"></div>
+                    <div class="lumen-skel lumen-skel-line sm" style="width:46%"></div>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+            <section>
+              <div class="lumen-skel lumen-skel-line lg mb-3" style="width:96px"></div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                ${Array.from({ length: 6 }, () => `
+                  <div class="surface-card rounded-[20px] p-3 flex flex-col items-center gap-2">
+                    <div class="lumen-skel lumen-skel-circle w-16 h-16"></div>
+                    <div class="lumen-skel lumen-skel-line sm" style="width:70%"></div>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          </div>
+
+          <section>
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2">
+                <h2 class="font-display text-lg font-bold tracking-tight">Music Library</h2>
+                <span class="lumen-skel lumen-skel-pill"></span>
+              </div>
+            </div>
+            ${renderTrackRowsSkeleton(6)}
+          </section>
+        `;
+      }
       const failedTrackCooldowns = new Map(); // trackId -> { count, nextTryAt, reason }
       const activeDownloadAborts = new Set();
       const syncChannel = (typeof BroadcastChannel !== 'undefined')
@@ -5819,7 +6033,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.28';
+            const keepName = 'lumen-music-shell-v1.2.29';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
@@ -6008,7 +6222,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.28'
+                version: '1.2.29'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6032,7 +6246,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.28'
+                version: '1.2.29'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -8994,7 +9208,13 @@
       function updateSidebarCounts() {
         const sc = document.getElementById('sidebarSongCount');
         const fc = document.getElementById('sidebarFavCount');
-        if (sc) sc.textContent = state.tracks.length;
+        if (sc) {
+          if (shouldShowLoadingSkeleton()) {
+            sc.innerHTML = '<span class="lumen-skel lumen-skel-pill"></span>';
+          } else {
+            sc.textContent = state.tracks.length;
+          }
+        }
         if (fc) fc.textContent = state.favorites.size;
 
         const plList = document.getElementById('sidebarPlaylistList');
@@ -9106,6 +9326,11 @@
         const count = document.getElementById('sideQueueCount');
         if (!list) return;
         const upcoming = state.queue.slice(state.queueIndex + 1);
+        if (upcoming.length === 0 && shouldShowLoadingSkeleton()) {
+          if (count) count.textContent = 'loading...';
+          list.innerHTML = renderQueueSkeleton(5);
+          return;
+        }
         count.textContent = `${upcoming.length} up next`;
         if (upcoming.length === 0) {
           list.innerHTML = `<div class="text-xs text-slate-500 py-6 text-center">Queue is clear. Add songs from any track menu.</div>`;
@@ -9348,7 +9573,7 @@
                 <div class="min-w-0">
                   <div id="homeHeroBadge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full surface-inset text-violet-400 text-[11px] font-bold tracking-wide mb-3">
                     <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
-                    <span>${localTracks.length} Song${localTracks.length === 1 ? '' : 's'} &bull; Spatial Cloud Library</span>
+                    <span>${shouldShowLoadingSkeleton() ? 'Loading Library...' : `${localTracks.length} Song${localTracks.length === 1 ? '' : 's'} &bull; Spatial Cloud Library`}</span>
                   </div>
                   <h1 class="font-display text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight leading-tight">${getGreeting()}</h1>
                   <p class="text-slate-400 text-sm sm:text-[15px] mt-2 max-w-lg leading-relaxed">${isCloudConfigured()
@@ -9386,7 +9611,7 @@
               </div>
             </section>
 
-            ${localTracks.length === 0 ? `
+            ${shouldShowLoadingSkeleton() ? renderHomeSkeletonSections() : localTracks.length === 0 ? `
               <!-- Luxury Onboarding Empty State -->
               <section class="surface-card rounded-[28px] p-8 sm:p-12 text-center space-y-6">
                 <div>
@@ -9464,7 +9689,7 @@
                     ${state.playlists.length > 0 ? `<button data-nav="playlists" class="text-xs font-semibold text-slate-400 hover:text-[var(--text-primary)] cursor-pointer">See All</button>` : ''}
                   </div>
                 </div>
-                ${state.playlists.length === 0 ? `
+                ${(state.playlists.length === 0 && !idbHydrated) ? renderPlaylistsSkeleton(3) : state.playlists.length === 0 ? `
                   <div class="surface-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
                       <div class="w-10 h-10 rounded-xl surface-inset flex items-center justify-center text-violet-400 shrink-0"><i data-lucide="list-music" class="w-5 h-5"></i></div>
@@ -9670,7 +9895,10 @@
             </div>
 
             <!-- Track List -->
-            ${tracks.length === 0 ? `
+            ${(tracks.length === 0 && shouldShowLoadingSkeleton()) ? `
+              ${renderSyncingStrip('Loading all songs — filters, search & buttons stay ready...')}
+              ${renderTrackRowsSkeleton(8)}
+            ` : tracks.length === 0 ? `
               <div class="surface-card rounded-[28px] p-12 text-center">
                 <div class="w-14 h-14 mx-auto mb-4 rounded-2xl surface-inset text-violet-400 flex items-center justify-center">
                   <i data-lucide="music" class="w-7 h-7"></i>
@@ -9994,7 +10222,7 @@
               <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">Albums</h1>
               <p class="text-xs text-slate-400 mt-1">${albums.length} collection${albums.length === 1 ? '' : 's'} in your library</p>
             </div>
-            ${albums.length === 0 ? `
+            ${(albums.length === 0 && shouldShowLoadingSkeleton()) ? renderAlbumsSkeleton(8) : albums.length === 0 ? `
               <div class="surface-card rounded-[28px] p-12 text-center">
                 <i data-lucide="disc-3" class="w-10 h-10 mx-auto text-violet-400/70 mb-3"></i>
                 <h3 class="font-display font-bold text-lg">No albums yet</h3>
@@ -10068,7 +10296,7 @@
               <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">Artists</h1>
               <p class="text-xs text-slate-400 mt-1">${artists.length} artist${artists.length === 1 ? '' : 's'} in your library</p>
             </div>
-            ${artists.length === 0 ? `
+            ${(artists.length === 0 && shouldShowLoadingSkeleton()) ? renderArtistsSkeleton(8) : artists.length === 0 ? `
               <div class="surface-card rounded-[28px] p-12 text-center">
                 <i data-lucide="mic-2" class="w-10 h-10 mx-auto text-cyan-400/70 mb-3"></i>
                 <h3 class="font-display font-bold text-lg">No artists yet</h3>
@@ -10925,7 +11153,7 @@
               </button>
             </div>
 
-            ${state.playlists.length === 0 ? `
+            ${(state.playlists.length === 0 && !idbHydrated) ? renderPlaylistsSkeleton(3) : state.playlists.length === 0 ? `
               <div class="surface-card rounded-[28px] p-12 text-center">
                 <i data-lucide="list-music" class="w-10 h-10 mx-auto text-violet-400 mb-3"></i>
                 <h3 class="font-display font-bold text-lg">No playlists yet</h3>
@@ -11259,7 +11487,7 @@
           </div>
           <p class="text-xs text-slate-400 mb-3 truncate">Track: <span class="text-[var(--text-primary)] font-semibold">${escapeHtml(track.title)}</span></p>
           <div class="space-y-2 max-h-60 overflow-y-auto">
-            ${state.playlists.length === 0 ? `
+            ${(state.playlists.length === 0 && !idbHydrated) ? renderPlaylistsSkeleton(3) : state.playlists.length === 0 ? `
               <div class="p-4 rounded-2xl surface-elevated text-center space-y-1.5">
                 <div class="text-xs font-semibold text-[var(--text-primary)]">No playlists created yet</div>
                 <div class="text-[11px] text-slate-400">Tap "+ Create New Playlist" below to start organizing songs.</div>
@@ -11800,7 +12028,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.28 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.29 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12091,7 +12319,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.28_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.29_' + Date.now().toString(36));
             }
           });
         }
@@ -12136,7 +12364,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.28';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.29';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12162,7 +12390,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.28'
+                version: '1.2.29'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12187,14 +12415,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.28',
+                deviceVersion: '1.2.29',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.28&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.29&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -13345,7 +13573,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.28_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.29_' + Date.now().toString(36));
             }
             return;
           }
@@ -13776,7 +14004,7 @@
         }
 
         clearTimeout(splashGuard);
-        requestAnimationFrame(() => setTimeout(hideSplash, 90));
+        hideSplash();
 
         // 2. Verify session token & check server preload broadcast in background
         if (navigator.onLine && isCloudConfigured()) {
@@ -13810,6 +14038,7 @@
         } catch {}
         registerBgPushSchedules();
         loadPersistentData().then(() => {
+          idbHydrated = true;
           updatePlayerUI();
           renderSideQueue();
           renderCurrentView();
@@ -13821,21 +14050,33 @@
           if (isCloudConfigured()) {
             syncSharedLibrary(false).catch(() => {
               bootInitialSyncDone = true;
+              renderSideQueue();
+              renderCurrentView();
               if (state.autoOfflineSave && navigator.onLine) pushDeviceAutoDownloads(false).catch(() => {});
             });
           } else {
             bootInitialSyncDone = true;
+            renderSideQueue();
+            renderCurrentView();
           }
-          // Safety kick if initial cloud sync hangs > 4.5s
+          // Safety kick if initial cloud sync hangs > 4.5s (and hard skeleton release at 7.5s)
           setTimeout(() => {
+            const neededRefresh = !bootInitialSyncDone && state.tracks.length === 0;
             bootInitialSyncDone = true;
+            if (neededRefresh) {
+              renderSideQueue();
+              renderCurrentView();
+            }
             if (state.autoOfflineSave && navigator.onLine && !isCachingOffline && !isSyncingCloud) {
               pushDeviceAutoDownloads(false).catch(() => {});
             }
           }, 4500);
         }).catch((err) => {
           console.error('Startup data load failed:', err);
+          idbHydrated = true;
           bootInitialSyncDone = true;
+          renderSideQueue();
+          renderCurrentView();
           if (isCloudConfigured()) syncSharedLibrary(false).catch(() => {});
         });
         // Check if a song was shared directly from VidMate / Snaptube / WhatsApp via Android Share Target
@@ -14083,6 +14324,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.28"></script>
+  <script src="./update-overlay.js?v=1.2.29"></script>
 </body>
 </html>
