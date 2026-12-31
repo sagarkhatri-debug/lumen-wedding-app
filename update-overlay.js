@@ -1,8 +1,8 @@
-/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.0.0.14) */
+/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.0.0.15) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.0.14';
+  var APP_VERSION = '1.0.0.15';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';

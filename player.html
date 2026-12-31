@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.14" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.15" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -648,6 +648,7 @@
     #mainScrollArea {
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-y: contain;
+      touch-action: pan-y;
       will-change: scroll-position;
       transform: translate3d(0, 0, 0);
       contain: layout style;
@@ -661,7 +662,7 @@
     #chatMembersDrawerBody {
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-y: contain;
-      will-change: scroll-position;
+      touch-action: pan-y;
       transform: translate3d(0, 0, 0);
       contain: layout style;
     }
@@ -681,8 +682,7 @@
     body.is-scrolling .surface-card::after { display: none !important; }
     body.is-scrolling [data-track-row],
     body.is-scrolling .surface-card,
-    body.is-scrolling .chat-msg-row > div { transition: none !important; box-shadow: none !important; }
-    body.is-scrolling .glass-bar { backdrop-filter: blur(4px) saturate(110%) !important; -webkit-backdrop-filter: blur(4px) saturate(110%) !important; }
+    body.is-scrolling .chat-msg-row > div { transition: none !important; }
     html[data-theme="liquid-glass"] body.is-scrolling::before,
     body.is-scrolling .lumen-install-glow-btn,
     body.is-scrolling .lumen-skel::after,
@@ -1146,7 +1146,28 @@
 
     /* Mobile GPU Budget, Mid-Range Tier & Low-RAM Safeguards */
     @media (max-width: 768px) {
-      .glass-bar, #selectionHeader { backdrop-filter: blur(8px) !important; -webkit-backdrop-filter: blur(8px) !important; }
+      .glass-bar,
+      #selectionHeader,
+      #miniPlayer > div,
+      #mobileBottomNav,
+      #chatOverlaySheet {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .glass-bar { background-color: rgba(14, 16, 26, 0.94); }
+      html:not(.dark) .glass-bar { background-color: rgba(255, 255, 255, 0.96); }
+      html[data-theme="liquid-glass"] body::before { animation: none !important; will-change: auto !important; }
+      html[data-theme="liquid-glass"] .surface-card::after { display: none !important; }
+      [data-track-row],
+      #mashupTrackList > button {
+        content-visibility: visible !important;
+        contain: layout style;
+      }
+      button, [role="button"] {
+        transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+      }
+      .surface-card,
+      .surface-elevated { box-shadow: none !important; }
       #devProfileModal, #devPhotoLightbox, #modalBackdrop, #dropOverlay { backdrop-filter: blur(6px) !important; -webkit-backdrop-filter: blur(6px) !important; }
       .artwork-aura { animation: none; opacity: 0.6; }
       .dev-avatar-ring { animation-duration: 12s; }
@@ -5602,7 +5623,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.14',
+          lastDeviceVersion: '1.0.0.15',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6569,7 +6590,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.14';
+            const keepName = 'lumen-music-shell-v1.0.0.15';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6758,7 +6779,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.14'
+                version: '1.0.0.15'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6782,7 +6803,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.14'
+                version: '1.0.0.15'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6836,7 +6857,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.14'
+              version: '1.0.0.15'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6853,7 +6874,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.14',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.15',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6873,7 +6894,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.14',
+            deviceVersion: ev.deviceVersion || '1.0.0.15',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6904,8 +6925,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.14')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.14')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.15')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.15')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -7193,6 +7214,23 @@
             name: getVisitorName()
           });
           const rows = Array.isArray(res && res.visitors) ? res.visitors : [];
+          // Fetch live online/offline presence map from chat members (Admin-only, non-blocking)
+          const presenceMap = new Map();
+          try {
+            const pRes = await lumenChatApi('chat-state', { deviceKey: getOrCreateDeviceKey(), includeMembers: true });
+            if (pRes && Array.isArray(pRes.members)) {
+              pRes.members.forEach((m) => {
+                if (m && m.deviceKey && m.lastSeenAt) presenceMap.set(m.deviceKey, m.lastSeenAt);
+              });
+            }
+          } catch {}
+          const nowMs = Date.now();
+          const isRowOnline = (r) => {
+            const ts = presenceMap.get(r.device_key) || '';
+            const ms = ts ? Date.parse(ts) : 0;
+            return Number.isFinite(ms) && ms > 0 && (nowMs - ms) <= 95000;
+          };
+          const onlineCount = rows.filter(isRowOnline).length;
           const seen = getAdminSeenUserIds() || new Set();
           const newUserIds = new Set(rows.filter(r => !r.is_admin && !seen.has(Number(r.id))).map(r => Number(r.id)));
           // Mark all currently viewed users as seen
@@ -7220,7 +7258,7 @@
                 </div>
                 <div>
                   <h3 class="text-base font-bold leading-tight">Admin Control Panel</h3>
-                  <p class="text-[11px] text-slate-400">${rows.length} user${rows.length === 1 ? '' : 's'} &bull; ${cloudSongs.length} cloud songs</p>
+                  <p class="text-[11px] text-slate-400">${rows.length} user${rows.length === 1 ? '' : 's'} &bull; <span class="text-emerald-400 font-semibold">${onlineCount} online</span> &bull; ${cloudSongs.length} cloud songs</p>
                 </div>
               </div>
               <button data-close-modal type="button" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -7240,6 +7278,7 @@
               <div class="space-y-2 max-h-[50vh] overflow-y-auto pr-1 modal-slider">
                 ${rows.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">No users registered yet.</p>` : rows.map(r => {
                   const isNew = newUserIds.has(Number(r.id));
+                  const isOn = isRowOnline(r);
                   const userSongCount = uploaderCounts.get(String(r.name || '').trim()) || 0;
                   return `
                   <div class="flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl surface-elevated border ${r.is_admin ? 'border-amber-400/50' : (isNew ? 'border-emerald-400/50' : 'border-white/10')}">
@@ -7247,8 +7286,10 @@
                       <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums shrink-0 ${r.is_admin ? 'bg-amber-500/25 text-amber-300' : 'bg-white/10 text-slate-300'}">#${Number(r.id)}</span>
                       <div class="min-w-0 flex-1">
                         <div class="text-sm font-semibold truncate flex items-center gap-1.5">
+                          <span class="w-2 h-2 rounded-full shrink-0 ${isOn ? 'bg-emerald-400' : 'bg-slate-500'}" title="${isOn ? 'Online now' : 'Offline'}"></span>
                           <span class="truncate">${escapeHtml(r.name || 'Unnamed')}</span>
-                          ${isNew ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 text-[9px] font-extrabold shrink-0">NEW</span>` : ''}
+                          <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${isOn ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35' : 'bg-slate-500/20 text-slate-400 border border-slate-500/30'}">${isOn ? 'Online' : 'Offline'}</span>
+                          ${isNew ? `<span class="px-1.5 py-0.5 rounded-full bg-cyan-500/25 text-cyan-300 text-[9px] font-extrabold shrink-0">NEW</span>` : ''}
                         </div>
                         <div class="text-[10px] text-slate-400">${new Date(r.created_at).toLocaleDateString()} &bull; ${userSongCount} upload${userSongCount === 1 ? '' : 's'}</div>
                       </div>
@@ -9310,7 +9351,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.14';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.15';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12748,7 +12789,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.14 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.15 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -13039,7 +13080,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.14_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.15_' + Date.now().toString(36));
             }
           });
         }
@@ -13084,7 +13125,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.14';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.15';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -13110,7 +13151,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.14'
+                version: '1.0.0.15'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -13135,14 +13176,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.14',
+                deviceVersion: '1.0.0.15',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.14&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.15&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14090,11 +14131,13 @@
           clearTimeout(scrollIdleTimer);
           scrollIdleTimer = setTimeout(() => {
             document.body.classList.remove('is-scrolling');
-            if (state.isPlaying || (typeof mashupState !== 'undefined' && mashupState.active)) startVisualizerLoop();
+            if (window.innerWidth >= 768 && (state.isPlaying || (typeof mashupState !== 'undefined' && mashupState.active))) {
+              startVisualizerLoop();
+            }
             if (window.innerWidth >= 1280) {
               try { window.dispatchEvent(new Event('lumen:bg-resume')); } catch {}
             }
-          }, 120);
+          }, 180);
         };
         scrollAreaEl?.addEventListener('scroll', markScrolling, { passive: true });
         window.addEventListener('scroll', markScrolling, { passive: true });
@@ -14295,7 +14338,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.14_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.15_' + Date.now().toString(36));
             }
             return;
           }
@@ -15148,13 +15191,25 @@
         const q = (chatState.memberSearch || '').trim().toLowerCase();
         const filteredMembers = chatState.members.filter(m => !q || String(m.displayName || '').toLowerCase().includes(q));
 
+        const nowMs = Date.now();
+        const isMemberOnline = (m) => {
+          if (m && m.isSelf) return navigator.onLine !== false;
+          const ms = m && m.lastSeenAt ? Date.parse(m.lastSeenAt) : 0;
+          return Number.isFinite(ms) && ms > 0 && (nowMs - ms) <= 95000;
+        };
+        const onlineMembersCount = chatState.members.filter(isMemberOnline).length;
         const membersHtml = filteredMembers.map((m) => {
+          const isOnlineNow = isMemberOnline(m);
           const initials = String(m.displayName || '?').split(/\s+/).slice(0, 2).map(s => s[0]).join('').toUpperCase() || 'U';
           const rolePill = m.isPermanentAdmin
             ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">MAIN ADMIN</span>`
             : (m.isChatAdmin
               ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">Group Admin</span>`
               : `<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded surface-inset text-slate-400">Member</span>`);
+
+          const presenceBadge = isMod
+            ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold ${isOnlineNow ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35' : 'bg-slate-500/15 text-slate-400 border border-slate-500/25'}"><span class="w-1.5 h-1.5 rounded-full ${isOnlineNow ? 'bg-emerald-400' : 'bg-slate-500'}"></span>${isOnlineNow ? 'Online' : 'Offline'}</span>`
+            : '';
 
           const memberActions = (isPerm && !m.isPermanentAdmin && m.deviceKey)
             ? `<div class="flex items-center gap-1 shrink-0">
@@ -15166,13 +15221,17 @@
           return `
             <div class="flex items-center justify-between gap-2 p-2 rounded-xl surface-elevated border border-[var(--border-subtle)]">
               <div class="flex items-center gap-2.5 min-w-0">
-                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-cyan-500 text-white text-xs font-extrabold flex items-center justify-center shrink-0">${escapeHtml(initials)}</div>
+                <div class="relative w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-cyan-500 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                  ${escapeHtml(initials)}
+                  ${isMod ? `<span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#141724] ${isOnlineNow ? 'bg-emerald-400' : 'bg-slate-500'}"></span>` : ''}
+                </div>
                 <div class="min-w-0">
                   <div class="flex items-center gap-1 flex-wrap">
                     <span class="text-xs font-bold truncate text-[var(--text-primary)]">${escapeHtml(m.displayName)}${m.isSelf ? ' (You)' : ''}</span>
                     ${rolePill}
+                    ${presenceBadge}
                   </div>
-                  <div class="text-[10px] text-slate-400">Active ${formatChatTime(m.lastSeenAt)}</div>
+                  <div class="text-[10px] text-slate-400">${isMod && isOnlineNow ? 'Online now' : `Last seen ${formatChatTime(m.lastSeenAt)}`}</div>
                 </div>
               </div>
               ${memberActions}
@@ -15184,7 +15243,7 @@
           ${adminControlsHtml}
           <div class="space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Participants (${chatState.members.length})</span>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Participants (${chatState.members.length})${isMod ? ` &bull; <span class="text-emerald-400">${onlineMembersCount} Online</span>` : ''}</span>
             </div>
             <input id="chatMemberSearchInput" type="text" value="${escapeHtml(chatState.memberSearch)}" placeholder="Search members..." class="w-full px-3 py-1.5 rounded-xl surface-inset border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-emerald-400" />
             <div class="space-y-1.5">${membersHtml || '<div class="text-xs text-slate-400 py-4 text-center">No members found.</div>'}</div>
@@ -16717,6 +16776,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.14"></script>
+  <script src="./update-overlay.js?v=1.0.0.15"></script>
 </body>
 </html>

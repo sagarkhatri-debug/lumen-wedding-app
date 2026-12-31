@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.14",
-  "minVersion": "1.0.0.14",
-  "updatedAt": "2026-12-31T13:45:00+05:00",
+  "version": "1.0.0.15",
+  "minVersion": "1.0.0.15",
+  "updatedAt": "2026-12-31T14:10:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.15",
+      "title": "Butter-Smooth Mobile Scrolling + Admin Online/Offline Status",
+      "note": "Removed mobile backdrop-filter blur & scroll-time GPU thrashing, disabled content-visibility jump on small mobile track rows, freed secondary container VRAM, and added live Online/Offline presence badges for Admin inside both Group Members & Admin Control Panel."
+    },
     {
       "version": "1.0.0.14",
       "title": "Animated 24-Bar Voice Note Waveform Player",
