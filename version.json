@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.23",
-  "minVersion": "1.0.0.23",
-  "updatedAt": "2026-12-31T20:06:00+05:00",
+  "version": "1.0.0.24",
+  "minVersion": "1.0.0.24",
+  "updatedAt": "2026-12-31T20:09:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.24",
+      "title": "Fix Stuck EQ Bars Animation & White Border on Previous Song Row",
+      "note": "Fixed highlightActiveTrackRows() to restore border-transparent (removing the stuck white default border on previously played tracks), move the dancing EQ bars, pause/play artwork overlay icon, and violet title highlight cleanly onto whichever song is currently playing, and sync instantly on every play/pause/skip."
+    },
     {
       "version": "1.0.0.23",
       "title": "Share Modal Shows Copy Until Actually Clicked",
