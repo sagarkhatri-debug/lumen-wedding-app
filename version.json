@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.5",
-  "minVersion": "1.0.0.5",
-  "updatedAt": "2026-12-31T11:13:00+05:00",
+  "version": "1.0.0.6",
+  "minVersion": "1.0.0.6",
+  "updatedAt": "2026-12-31T11:19:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.6",
+      "title": "Fix Messages Sheet Jumping Up on Enter/Send",
+      "note": "Locked the Group Messages sheet height & scroll anchor (stable vh, overscroll-behavior: contain, removed content-visibility jump, preventScroll refocus, and fixed 38px cleared composer height) so the chat div never shifts up when pressing Enter."
+    },
     {
       "version": "1.0.0.5",
       "title": "WhatsApp-Speed Instant Messages + Fixed 3-Dot Copy/Delete Menu",

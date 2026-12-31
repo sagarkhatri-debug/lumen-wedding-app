@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.5" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.6" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -1338,6 +1338,8 @@
       background: rgba(5, 7, 14, 0.74);
       opacity: 0;
       pointer-events: none;
+      overflow: hidden;
+      overscroll-behavior: contain;
       transition: opacity 0.22s ease;
     }
     #chatOverlayModal.is-open {
@@ -1349,7 +1351,7 @@
       left: 0;
       right: 0;
       bottom: 0;
-      top: clamp(148px, 23dvh, 232px);
+      top: clamp(148px, 23vh, 228px);
       border-radius: 26px 26px 0 0;
       background: var(--bg-secondary);
       border: 1px solid var(--border-subtle);
@@ -1357,6 +1359,7 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      overscroll-behavior: contain;
       transform: translate3d(0, 28px, 0);
       transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
       will-change: transform;
@@ -1377,12 +1380,13 @@
     }
     #chatMessageList {
       overflow-y: auto;
+      overflow-anchor: auto;
+      overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
       contain: layout style;
     }
     .chat-msg-row {
-      content-visibility: auto;
-      contain-intrinsic-size: 64px;
+      min-width: 0;
     }
     @keyframes chatGifBounce {
       0%, 100% { transform: scale3d(1, 1, 1) translate3d(0, 0, 0); }
@@ -5417,7 +5421,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.5',
+          lastDeviceVersion: '1.0.0.6',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6384,7 +6388,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.5';
+            const keepName = 'lumen-music-shell-v1.0.0.6';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6573,7 +6577,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.5'
+                version: '1.0.0.6'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6597,7 +6601,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.5'
+                version: '1.0.0.6'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6651,7 +6655,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.5'
+              version: '1.0.0.6'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6668,7 +6672,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.5',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.6',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6688,7 +6692,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.5',
+            deviceVersion: ev.deviceVersion || '1.0.0.6',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6719,8 +6723,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.5')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.5')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.6')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.6')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -9125,7 +9129,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.5';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.6';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12552,7 +12556,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.5 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.6 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12843,7 +12847,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.5_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.6_' + Date.now().toString(36));
             }
           });
         }
@@ -12888,7 +12892,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.5';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.6';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12914,7 +12918,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.5'
+                version: '1.0.0.6'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12939,14 +12943,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.5',
+                deviceVersion: '1.0.0.6',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.5&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.6&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14099,7 +14103,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.5_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.6_' + Date.now().toString(36));
             }
             return;
           }
@@ -15063,6 +15067,10 @@
             renderChatMessagesList();
             markChatAllRead();
             cacheChatMessagesLocal(chatState.messages).catch(() => {});
+            try {
+              if (syncChannel) syncChannel.postMessage({ type: 'chat-new-msg', id: res.message.id, message: res.message });
+            } catch {}
+            setTimeout(() => { if (chatState.isOpen && !chatState.syncing) syncChatState(false); }, 60);
           }
         } catch (err) {
           const idx = chatState.messages.findIndex(m => m.clientMsgId === clientMsgId);
@@ -15256,7 +15264,7 @@
         if (chatState.pollTimer) clearInterval(chatState.pollTimer);
         chatState.pollTimer = setInterval(() => {
           if (chatState.isOpen && !document.hidden) syncChatState(false);
-        }, 1500);
+        }, 900);
         if (window.lucide) lucide.createIcons({ nodes: [modal] });
       }
 
@@ -15306,6 +15314,22 @@
         const pickerTray = document.getElementById('chatPickerTray');
         const msgList = document.getElementById('chatMessageList');
         const drawerBody = document.getElementById('chatMembersDrawerBody');
+
+        // Instant zero-latency same-device / multi-tab message delivery
+        if (syncChannel) {
+          syncChannel.addEventListener('message', (ev) => {
+            const d = ev && ev.data;
+            if (!d || d.type !== 'chat-new-msg' || !d.message) return;
+            if (!chatState.messages.some(m => m.id === d.message.id || (d.message.clientMsgId && m.clientMsgId === d.message.clientMsgId))) {
+              chatState.messages.push(d.message);
+              chatState.lastSig = '';
+              if (chatState.isOpen) {
+                renderChatMessagesList();
+                markChatAllRead();
+              }
+            }
+          });
+        }
 
         // Global [data-open-messages] delegation (Sidebar, Top Header, Mobile Pills)
         document.addEventListener('click', (e) => {
@@ -15411,14 +15435,16 @@
           }
         });
 
-        sendBtn?.addEventListener('click', async () => {
+        sendBtn?.addEventListener('click', async (e) => {
+          e.preventDefault();
           const txt = (textInp?.value || '').trim();
           if (!txt) return;
           textInp.value = '';
-          textInp.style.height = 'auto';
+          textInp.style.height = '38px';
           syncInputButtons();
           chatState.pickerMode = null;
           renderChatPickerTray();
+          try { textInp.focus({ preventScroll: true }); } catch {}
           try {
             await sendChatPayload({ msgType: 'text', textContent: txt });
           } catch (err) {
@@ -16139,6 +16165,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.5"></script>
+  <script src="./update-overlay.js?v=1.0.0.6"></script>
 </body>
 </html>
