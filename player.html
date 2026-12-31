@@ -9631,6 +9631,70 @@
                 <p id="quickShareStatusTxt" class="text-[11px] text-cyan-400 font-semibold">Copying link...</p>
               </div>
             </div>
+            <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <div class="flex items-center gap-2 mb-4">
+            <input id="quickShareLinkInput" type="text" readonly value="${escapeHtml(url)}" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl surface-inset text-xs font-mono text-[var(--text-primary)] select-all focus:outline-none" />
+            <button id="quickShareCopyBtn" type="button" class="lumen-btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold cursor-pointer shrink-0">Copy</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <a href="https://wa.me/?text=${encMsg}" target="_blank" rel="noopener noreferrer" class="surface-elevated hover:border-emerald-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
+              <i data-lucide="message-circle" class="w-5 h-5 text-emerald-400"></i><span>WhatsApp</span>
+            </a>
+            <a href="https://t.me/share/url?url=${encUrl}&text=${encodeURIComponent(shareText)}" target="_blank" rel="noopener noreferrer" class="surface-elevated hover:border-sky-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
+              <i data-lucide="send" class="w-5 h-5 text-sky-400"></i><span>Telegram</span>
+            </a>
+            <a href="https://www.facebook.com/sharer/sharer.php?u=${encUrl}" target="_blank" rel="noopener noreferrer" class="surface-elevated hover:border-blue-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
+              <i data-lucide="globe" class="w-5 h-5 text-blue-400"></i><span>Facebook</span>
+            </a>
+            <a href="mailto:?subject=${encodeURIComponent('Lumen Music Player')}&body=${encMsg}" class="surface-elevated hover:border-violet-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
+              <i data-lucide="mail" class="w-5 h-5 text-violet-400"></i><span>Email</span>
+            </a>
+          </div>
+        `);
+        const copyBtn = document.getElementById('quickShareCopyBtn');
+        const linkInp = document.getElementById('quickShareLinkInput');
+        const statusTxt = document.getElementById('quickShareStatusTxt');
+        copyTextToClipboard(url).then((copied) => {
+          if (statusTxt) {
+            statusTxt.textContent = copied ? 'Link copied to clipboard!' : 'Copy or pick an app below';
+            statusTxt.className = copied ? 'text-[11px] text-emerald-400 font-semibold' : 'text-[11px] text-slate-400 font-semibold';
+          }
+          if (copyBtn && copied) copyBtn.textContent = 'Copied!';
+        }).catch(() => {});
+        if (copyBtn && linkInp) {
+          copyBtn.addEventListener('click', async () => {
+            linkInp.select();
+            const ok = await copyTextToClipboard(linkInp.value);
+            copyBtn.textContent = ok ? 'Copied!' : 'Select & Ctrl+C';
+            if (ok) showToast('App link copied!', 'success', 2000);
+          });
+        }
+      }
+
+      function openDirectInstallPromptModal() {
+        if (state.isInstalled) {
+          showToast('Lumen Music Player is already installed on this device!', 'info');
+          return;
+        }
+        const promptEvent = state.deferredPrompt || earlyDeferredPrompt || window.__lumenDeferredPrompt;
+        if (!promptEvent) {
+          handleInstallClick();
+          return;
+        }
+        openModal(`
+          <div class="flex items-center justify-between mb-5">
+            <div class="flex items-center gap-3.5">
+              <img src="./icons/icon-192.png" alt="Lumen Music Player" class="w-14 h-14 rounded-2xl shadow-xl border border-white/10 shrink-0" />
+              <div>
+                <h3 class="text-lg font-bold leading-tight">Install Lumen Music Player</h3>
+                <p class="text-xs text-cyan-400 font-medium">Direct App Installation</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Fast &bull; Offline Ready &bull; No App Store Needed</p>
+              </div>
+            </div>
+            <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed mb-5">
             Install <strong>Lumen Music Player</strong> to dive into studio-grade spatial audio, 10-band DJ &amp; Bass FX, live Mashup Mix, and automatic offline song sync.
           </p>
           <div class="flex items-center justify-end gap-2">
