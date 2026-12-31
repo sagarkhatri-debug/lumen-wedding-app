@@ -7,6 +7,7 @@ const SERVICE_ROLE_KEY = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim(
 const LOUNGE_PASSWORD = Deno.env.get('LOUNGE_PASSWORD') || '';
 const DELETE_PIN = (Deno.env.get('DELETE_PIN') || '2009').trim();
 const ADMIN_LOCK_PASSWORD = 'lumen2009';
+const NISHA_ADMIN_LOCK_PASSWORD = 'lumen2007';
 const ENV_ADMIN_LOCK_PASSWORD = (Deno.env.get('ADMIN_LOCK_PASSWORD') || '').trim();
 const SESSION_SECRET = Deno.env.get('SESSION_SECRET') || '';
 const ALLOWED_ORIGIN_RAW = (Deno.env.get('ALLOWED_ORIGIN') || '').trim();
@@ -259,7 +260,14 @@ async function getSupabaseUsedBytes(admin: any): Promise<number> {
 async function getPasswordFingerprint(): Promise<string> { return base64UrlEncode(await hmacRaw(SESSION_SECRET, `pw-ver-v1::${LOUNGE_PASSWORD}`)).slice(0, 16); }
 async function verifyPasswordConstantTime(candidate: string): Promise<boolean> { return timingSafeEqualBytes(await hmacRaw(SESSION_SECRET, `pw-check-v1::${LOUNGE_PASSWORD}`), await hmacRaw(SESSION_SECRET, `pw-check-v1::${candidate}`)); }
 async function verifyDeletePinConstantTime(candidate: string): Promise<boolean> { return timingSafeEqualBytes(await hmacRaw(SESSION_SECRET, `del-pin-v1::${DELETE_PIN}`), await hmacRaw(SESSION_SECRET, `del-pin-v1::${candidate}`)); }
-async function verifyAdminLockPasswordConstantTime(candidate: string): Promise<boolean> {
+async function verifyAdminLockPasswordConstantTime(candidate: string, claimedName = '', existingAdminName = ''): Promise<boolean> {
+  const claimIsNisha = (hasNishaName(claimedName) && !hasSagarName(claimedName)) || (!claimedName && hasNishaName(existingAdminName) && !hasSagarName(existingAdminName));
+  if (claimIsNisha) {
+    return timingSafeEqualBytes(
+      await hmacRaw(SESSION_SECRET, `admin-lock-v1::${NISHA_ADMIN_LOCK_PASSWORD}`),
+      await hmacRaw(SESSION_SECRET, `admin-lock-v1::${candidate}`),
+    );
+  }
   if (await timingSafeEqualBytes(await hmacRaw(SESSION_SECRET, `admin-lock-v1::${ADMIN_LOCK_PASSWORD}`), await hmacRaw(SESSION_SECRET, `admin-lock-v1::${candidate}`))) {
     return true;
   }
@@ -322,9 +330,10 @@ const sanitizeAudioMime = (v: unknown) => { const s = typeof v === 'string' ? v.
 const sanitizeDeviceKey = (v: unknown) => typeof v === 'string' ? v.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) : '';
 
 const hasSagarName = (raw: unknown) => /sagar/i.test(normalizeNameKey(raw));
-const isAdminReservedName = (raw: unknown) => hasSagarName(raw);
+const hasNishaName = (raw: unknown) => /nisha/i.test(normalizeNameKey(raw));
+const isAdminReservedName = (raw: unknown) => hasSagarName(raw) || hasNishaName(raw);
 async function matchesAdminName(admin: any, rawName: unknown): Promise<boolean> {
-  if (hasSagarName(rawName)) return true;
+  if (hasSagarName(rawName) || hasNishaName(rawName)) return true;
   const nk = normalizeNameKey(rawName);
   if (!nk) return false;
   try {
@@ -337,7 +346,7 @@ async function matchesAdminName(admin: any, rawName: unknown): Promise<boolean> 
 }
 async function isExactAdminFullName(admin: any, rawName: unknown): Promise<boolean> {
   const nk = normalizeNameKey(rawName);
-  if (!nk || nk === 'sagar' || nk === 'sagar khatri') return true;
+  if (!nk || nk === 'sagar' || nk === 'sagar khatri' || nk === 'nisha') return true;
   try {
     const { data: admins } = await admin.from('lumen_visitors').select('name').or('is_admin.eq.true,id.eq.1').limit(20);
     return Array.isArray(admins) && admins.some((a: any) => normalizeNameKey(a.name) === nk);
@@ -858,7 +867,7 @@ Deno.serve(async (req: Request) => {
       return jsonResp(403, { ok: false, error: 'Admin password unlock requires an Admin name.' }, cors);
     }
 
-    if (!pw || pw.length > 200 || !(await verifyAdminLockPasswordConstantTime(pw))) {
+    if (!pw || pw.length > 200 || !(await verifyAdminLockPasswordConstantTime(pw, requestedName, adminCheck.name || ''))) {
       // Existing verified Admin ID #1 keeps unlimited attempts ("no limit")
       if (adminCheck.ok) {
         return jsonResp(401, { ok: false, error: 'Incorrect Admin password. Please try again (unlimited attempts).' }, cors);
