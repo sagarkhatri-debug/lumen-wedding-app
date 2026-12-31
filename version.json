@@ -1,8 +1,13 @@
 {
-  "version": "1.2.32",
-  "minVersion": "1.2.32",
-  "updatedAt": "2026-12-31T09:47:00+05:00",
+  "version": "1.2.33",
+  "minVersion": "1.2.33",
+  "updatedAt": "2026-12-31T10:00:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.33",
+      "title": "9 New Luxury Zero-Lag Themes + Backend Song Link Inspector",
+      "note": "Kept iOS Liquid Glass untouched and replaced the other 6 themes with 9 curated luxury zero-lag themes inspired by matte charcoal, neon lime, royal navy, indigo velvet, ocean teal, crimson ember, bronze amber, pearl slate, magenta silk, and mint glacier. Deployed a backend song-lookup Edge Function so pasted non-YouTube links are inspected for the real song title (and raw URLs are never searched on YouTube)."
+    },
     {
       "version": "1.2.32",
       "title": "Instant Laptop Share Modal + Slimmer Song-Reactive DJ Strips",

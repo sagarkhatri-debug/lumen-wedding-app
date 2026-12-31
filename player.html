@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.32" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.33" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -202,149 +202,239 @@
       --shadow-elevated: 0 20px 48px -18px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
     }
 
-    /* Dark Theme 2: Royal Gold (Luxury Midnight Amber) */
-    html[data-theme="midnight-gold"] {
-      --bg-primary: #0B0907;
-      --bg-secondary: #130F0B;
-      --bg-card: #1A140F;
-      --bg-elevated: #251C14;
-      --surface-inset: rgba(251, 191, 36, 0.05);
-      --glass-bg: rgba(19, 15, 11, 0.84);
-      --border-subtle: rgba(251, 191, 36, 0.14);
-      --border-strong: rgba(245, 158, 11, 0.42);
-      --text-primary: #FEF9EE;
-      --text-secondary: #D6C3A5;
-      --text-muted: #9C8768;
-      --accent-purple: #F59E0B;
-      --accent-blue: #D97706;
-      --accent-cyan: #FB7185;
-      --glow-purple: rgba(245, 158, 11, 0.24);
-      --glow-cyan: rgba(251, 113, 133, 0.16);
-    }
+    /* =====================================================================
+       9 NEW LUXURY ZERO-LAG THEMES (Pure CSS Variables, 0 Blur/Lag Cost)
+       iOS Liquid Glass stays untouched below!
+       ===================================================================== */
 
-    /* Dark Theme 3: Emerald Night */
-    html[data-theme="cyber-emerald"] {
-      --bg-primary: #060D0B;
-      --bg-secondary: #0B1613;
-      --bg-card: #11201C;
-      --bg-elevated: #172E28;
-      --surface-inset: rgba(16, 185, 129, 0.055);
-      --glass-bg: rgba(11, 22, 19, 0.84);
-      --border-subtle: rgba(16, 185, 129, 0.15);
-      --border-strong: rgba(16, 185, 129, 0.42);
-      --text-primary: #ECFDF5;
-      --text-secondary: #99C9BC;
-      --text-muted: #5D8F82;
-      --accent-purple: #10B981;
-      --accent-blue: #14B8A6;
+    /* Dark 1: Moss Obsidian (Screenshot 1 charcoal + Electric Lime & Aqua) */
+    html[data-theme="lime-obsidian"] {
+      --bg-primary: #0B0D0C;
+      --bg-secondary: #121614;
+      --bg-card: #171D1A;
+      --bg-elevated: #202824;
+      --surface-inset: rgba(163, 230, 53, 0.045);
+      --surface-inset-hover: rgba(163, 230, 53, 0.09);
+      --glass-bg: rgba(18, 22, 20, 0.86);
+      --border-subtle: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(163, 230, 53, 0.42);
+      --text-primary: #F4F7F5;
+      --text-secondary: #B4C2BA;
+      --text-muted: #7C8F85;
+      --accent-purple: #A3E635;
+      --accent-blue: #2DD4BF;
       --accent-cyan: #22D3EE;
-      --glow-purple: rgba(16, 185, 129, 0.22);
+      --glow-purple: rgba(163, 230, 53, 0.22);
       --glow-cyan: rgba(34, 211, 238, 0.16);
     }
 
-    /* Light Theme 2: Rose Blush */
-    html[data-theme="rose-blush"] {
-      --bg-primary: #FDF4F7;
-      --bg-secondary: #FFF9FB;
+    /* Dark 2: Navy Aurora (Royal Navy + Cobalt Blue & Turquoise) */
+    html[data-theme="navy-aurora"] {
+      --bg-primary: #060B18;
+      --bg-secondary: #0B1328;
+      --bg-card: #101B36;
+      --bg-elevated: #17264A;
+      --surface-inset: rgba(56, 189, 248, 0.05);
+      --surface-inset-hover: rgba(56, 189, 248, 0.10);
+      --glass-bg: rgba(11, 19, 40, 0.86);
+      --border-subtle: rgba(96, 165, 250, 0.14);
+      --border-strong: rgba(56, 189, 248, 0.44);
+      --text-primary: #F1F6FF;
+      --text-secondary: #A9BFE0;
+      --text-muted: #6C86AE;
+      --accent-purple: #3B82F6;
+      --accent-blue: #06B6D4;
+      --accent-cyan: #2DD4BF;
+      --glow-purple: rgba(59, 130, 246, 0.24);
+      --glow-cyan: rgba(45, 212, 191, 0.18);
+    }
+
+    /* Dark 3: Indigo Velvet (Midnight Indigo + Royal Purple & Violet) */
+    html[data-theme="indigo-velvet"] {
+      --bg-primary: #090813;
+      --bg-secondary: #100E21;
+      --bg-card: #16142C;
+      --bg-elevated: #201D3D;
+      --surface-inset: rgba(139, 92, 246, 0.05);
+      --surface-inset-hover: rgba(139, 92, 246, 0.10);
+      --glass-bg: rgba(16, 14, 33, 0.86);
+      --border-subtle: rgba(167, 139, 250, 0.13);
+      --border-strong: rgba(139, 92, 246, 0.44);
+      --text-primary: #F7F5FF;
+      --text-secondary: #B9B2D8;
+      --text-muted: #827AA6;
+      --accent-purple: #8B5CF6;
+      --accent-blue: #6366F1;
+      --accent-cyan: #C084FC;
+      --glow-purple: rgba(139, 92, 246, 0.26);
+      --glow-cyan: rgba(192, 132, 252, 0.16);
+    }
+
+    /* Dark 4: Teal Lagoon (Deep Ocean Teal + Turquoise & Cyan) */
+    html[data-theme="teal-lagoon"] {
+      --bg-primary: #050F12;
+      --bg-secondary: #0A1B1F;
+      --bg-card: #0F262C;
+      --bg-elevated: #15353D;
+      --surface-inset: rgba(20, 184, 166, 0.055);
+      --surface-inset-hover: rgba(20, 184, 166, 0.11);
+      --glass-bg: rgba(10, 27, 31, 0.86);
+      --border-subtle: rgba(45, 212, 191, 0.14);
+      --border-strong: rgba(34, 211, 238, 0.42);
+      --text-primary: #ECFEFF;
+      --text-secondary: #98CFD2;
+      --text-muted: #5C9599;
+      --accent-purple: #14B8A6;
+      --accent-blue: #06B6D4;
+      --accent-cyan: #34D399;
+      --glow-purple: rgba(20, 184, 166, 0.24);
+      --glow-cyan: rgba(52, 211, 153, 0.16);
+    }
+
+    /* Dark 5: Crimson Ember (Obsidian Charcoal + Ruby Red & Sunset Orange) */
+    html[data-theme="crimson-ember"] {
+      --bg-primary: #0F0709;
+      --bg-secondary: #190D10;
+      --bg-card: #221216;
+      --bg-elevated: #301A20;
+      --surface-inset: rgba(244, 63, 94, 0.05);
+      --surface-inset-hover: rgba(244, 63, 94, 0.10);
+      --glass-bg: rgba(25, 13, 16, 0.86);
+      --border-subtle: rgba(251, 113, 133, 0.14);
+      --border-strong: rgba(249, 115, 22, 0.44);
+      --text-primary: #FFF5F6;
+      --text-secondary: #D9B0B7;
+      --text-muted: #A1747C;
+      --accent-purple: #F43F5E;
+      --accent-blue: #F97316;
+      --accent-cyan: #FBBF24;
+      --glow-purple: rgba(244, 63, 94, 0.24);
+      --glow-cyan: rgba(249, 115, 22, 0.18);
+    }
+
+    /* Dark 6: Bronze Amber (Screenshot 1 smoky espresso-brown + Honey Amber & Gold) */
+    html[data-theme="bronze-amber"] {
+      --bg-primary: #0E0B09;
+      --bg-secondary: #17120E;
+      --bg-card: #201914;
+      --bg-elevated: #2D231B;
+      --surface-inset: rgba(245, 158, 11, 0.055);
+      --surface-inset-hover: rgba(245, 158, 11, 0.11);
+      --glass-bg: rgba(23, 18, 14, 0.86);
+      --border-subtle: rgba(251, 191, 36, 0.14);
+      --border-strong: rgba(245, 158, 11, 0.45);
+      --text-primary: #FDF8F0;
+      --text-secondary: #D6C3AC;
+      --text-muted: #9D8871;
+      --accent-purple: #F59E0B;
+      --accent-blue: #EA580C;
+      --accent-cyan: #FDE047;
+      --glow-purple: rgba(245, 158, 11, 0.25);
+      --glow-cyan: rgba(253, 224, 71, 0.16);
+    }
+
+    /* Light 1: Pearl Slate (Crisp Minimal Porcelain + Indigo & Teal) */
+    html[data-theme="pearl-slate"] {
+      --bg-primary: #F3F5F9;
+      --bg-secondary: #FFFFFF;
       --bg-card: #FFFFFF;
-      --bg-elevated: #FBE8F0;
-      --surface-inset: rgba(190, 24, 93, 0.045);
-      --surface-inset-hover: rgba(190, 24, 93, 0.085);
-      --glass-bg: rgba(255, 249, 251, 0.88);
-      --border-subtle: rgba(190, 24, 93, 0.11);
-      --border-strong: rgba(225, 29, 72, 0.36);
-      --text-primary: #2D1020;
-      --text-secondary: #6E3A53;
-      --text-muted: #8C5670;
-      --accent-purple: #E11D48;
-      --accent-blue: #EC4899;
+      --bg-elevated: #E8ECF4;
+      --surface-inset: rgba(15, 23, 42, 0.045);
+      --surface-inset-hover: rgba(15, 23, 42, 0.08);
+      --glass-bg: rgba(255, 255, 255, 0.88);
+      --border-subtle: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(79, 70, 229, 0.36);
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --text-muted: #64748B;
+      --accent-purple: #4F46E5;
+      --accent-blue: #0D9488;
+      --accent-cyan: #0284C7;
+      --glow-purple: rgba(79, 70, 229, 0.13);
+      --glow-cyan: rgba(13, 148, 136, 0.11);
+    }
+
+    /* Light 2: Magenta Silk (Luxury Blush Silk + Magenta, Rose Pink & Coral) */
+    html[data-theme="magenta-rose"] {
+      --bg-primary: #FCF3F8;
+      --bg-secondary: #FFF9FC;
+      --bg-card: #FFFFFF;
+      --bg-elevated: #F8E5F0;
+      --surface-inset: rgba(192, 38, 211, 0.045);
+      --surface-inset-hover: rgba(192, 38, 211, 0.09);
+      --glass-bg: rgba(255, 249, 252, 0.88);
+      --border-subtle: rgba(190, 24, 93, 0.12);
+      --border-strong: rgba(192, 38, 211, 0.38);
+      --text-primary: #2D0E26;
+      --text-secondary: #6F365E;
+      --text-muted: #8E567E;
+      --accent-purple: #C026D3;
+      --accent-blue: #E11D48;
       --accent-cyan: #F97316;
-      --glow-purple: rgba(225, 29, 72, 0.14);
+      --glow-purple: rgba(192, 38, 211, 0.14);
       --glow-cyan: rgba(249, 115, 22, 0.11);
     }
 
-    /* Light Theme 3: Sky Frost */
-    html[data-theme="sky-frost"] {
-      --bg-primary: #EEF6FF;
-      --bg-secondary: #F8FCFF;
+    /* Light 3: Mint Glacier (Crisp Daylight Green/Teal + Turquoise & Navy) */
+    html[data-theme="mint-glacier"] {
+      --bg-primary: #ECFBF7;
+      --bg-secondary: #F6FFFC;
       --bg-card: #FFFFFF;
-      --bg-elevated: #E1EFFC;
-      --surface-inset: rgba(2, 132, 199, 0.045);
-      --surface-inset-hover: rgba(2, 132, 199, 0.085);
-      --glass-bg: rgba(248, 252, 255, 0.88);
-      --border-subtle: rgba(2, 132, 199, 0.12);
-      --border-strong: rgba(2, 132, 199, 0.36);
-      --text-primary: #0B2239;
-      --text-secondary: #375A7B;
-      --text-muted: #557696;
-      --accent-purple: #0284C7;
-      --accent-blue: #2563EB;
-      --accent-cyan: #4F46E5;
-      --glow-purple: rgba(2, 132, 199, 0.14);
-      --glow-cyan: rgba(79, 70, 229, 0.11);
+      --bg-elevated: #DCF5EE;
+      --surface-inset: rgba(5, 150, 105, 0.05);
+      --surface-inset-hover: rgba(5, 150, 105, 0.095);
+      --glass-bg: rgba(246, 255, 252, 0.88);
+      --border-subtle: rgba(13, 148, 136, 0.13);
+      --border-strong: rgba(13, 148, 136, 0.38);
+      --text-primary: #072A24;
+      --text-secondary: #2F5F57;
+      --text-muted: #528078;
+      --accent-purple: #059669;
+      --accent-blue: #0D9488;
+      --accent-cyan: #0284C7;
+      --glow-purple: rgba(5, 150, 105, 0.14);
+      --glow-cyan: rgba(2, 132, 199, 0.11);
     }
 
-    html[data-theme="midnight-gold"] .lumen-btn-primary {
-      background: linear-gradient(135deg, #F59E0B 0%, #D97706 58%, #FB7185 100%);
-      color: #1A1206;
-      box-shadow: 0 10px 26px -8px rgba(245, 158, 11, 0.45);
-    }
-    html[data-theme="cyber-emerald"] .lumen-btn-primary {
-      background: linear-gradient(135deg, #10B981 0%, #14B8A6 58%, #0EA5E9 100%);
-      color: #031510;
-      box-shadow: 0 10px 26px -8px rgba(16, 185, 129, 0.45);
-    }
-    html[data-theme="rose-blush"] .lumen-btn-primary {
-      background: linear-gradient(135deg, #E11D48 0%, #EC4899 58%, #F97316 100%);
-      color: #FFFFFF;
-      box-shadow: 0 10px 26px -8px rgba(225, 29, 72, 0.38);
-    }
-    html[data-theme="sky-frost"] .lumen-btn-primary {
-      background: linear-gradient(135deg, #0284C7 0%, #2563EB 58%, #4F46E5 100%);
-      color: #FFFFFF;
-      box-shadow: 0 10px 26px -8px rgba(2, 132, 199, 0.38);
-    }
+    html[data-theme="lime-obsidian"] .lumen-btn-primary { background: linear-gradient(135deg, #A3E635 0%, #2DD4BF 62%, #22D3EE 100%); color: #09130D; }
+    html[data-theme="navy-aurora"] .lumen-btn-primary { background: linear-gradient(135deg, #3B82F6 0%, #06B6D4 60%, #2DD4BF 100%); color: #031224; }
+    html[data-theme="indigo-velvet"] .lumen-btn-primary { background: linear-gradient(135deg, #8B5CF6 0%, #6366F1 58%, #C084FC 100%); color: #FFFFFF; }
+    html[data-theme="teal-lagoon"] .lumen-btn-primary { background: linear-gradient(135deg, #14B8A6 0%, #06B6D4 58%, #34D399 100%); color: #031819; }
+    html[data-theme="crimson-ember"] .lumen-btn-primary { background: linear-gradient(135deg, #F43F5E 0%, #F97316 58%, #FBBF24 100%); color: #1C0808; }
+    html[data-theme="bronze-amber"] .lumen-btn-primary { background: linear-gradient(135deg, #F59E0B 0%, #EA580C 60%, #FDE047 100%); color: #1A1006; }
+    html[data-theme="pearl-slate"] .lumen-btn-primary { background: linear-gradient(135deg, #4F46E5 0%, #0D9488 60%, #0284C7 100%); color: #FFFFFF; }
+    html[data-theme="magenta-rose"] .lumen-btn-primary { background: linear-gradient(135deg, #C026D3 0%, #E11D48 58%, #F97316 100%); color: #FFFFFF; }
+    html[data-theme="mint-glacier"] .lumen-btn-primary { background: linear-gradient(135deg, #059669 0%, #0D9488 58%, #0284C7 100%); color: #FFFFFF; }
 
-    html[data-theme="midnight-gold"] .lumen-gradient-text {
-      background: linear-gradient(135deg, #FDE68A 0%, #F59E0B 52%, #FB7185 100%);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-    }
-    html[data-theme="cyber-emerald"] .lumen-gradient-text {
-      background: linear-gradient(135deg, #6EE7B7 0%, #2DD4BF 52%, #38BDF8 100%);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-    }
-    html[data-theme="rose-blush"] .lumen-gradient-text {
-      background: linear-gradient(135deg, #BE123C 0%, #DB2777 52%, #EA580C 100%);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-    }
-    html[data-theme="sky-frost"] .lumen-gradient-text {
-      background: linear-gradient(135deg, #0369A1 0%, #1D4ED8 52%, #4338CA 100%);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-    }
+    html[data-theme="lime-obsidian"] .lumen-gradient-text { background: linear-gradient(135deg, #D9F99D 0%, #2DD4BF 54%, #22D3EE 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    html[data-theme="navy-aurora"] .lumen-gradient-text { background: linear-gradient(135deg, #93C5FD 0%, #38BDF8 54%, #5EEAD4 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    html[data-theme="indigo-velvet"] .lumen-gradient-text { background: linear-gradient(135deg, #DDD6FE 0%, #818CF8 54%, #E879F9 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    html[data-theme="teal-lagoon"] .lumen-gradient-text { background: linear-gradient(135deg, #99F6E4 0%, #22D3EE 54%, #6EE7B7 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    html[data-theme="crimson-ember"] .lumen-gradient-text { background: linear-gradient(135deg, #FDA4AF 0%, #FB923C 54%, #FDE047 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    html[data-theme="bronze-amber"] .lumen-gradient-text { background: linear-gradient(135deg, #FDE68A 0%, #F59E0B 52%, #FB923C 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    html[data-theme="pearl-slate"] .lumen-gradient-text { background: linear-gradient(135deg, #3730A3 0%, #0F766E 54%, #0369A1 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    html[data-theme="magenta-rose"] .lumen-gradient-text { background: linear-gradient(135deg, #A21CAF 0%, #BE123C 54%, #EA580C 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    html[data-theme="mint-glacier"] .lumen-gradient-text { background: linear-gradient(135deg, #047857 0%, #0F766E 54%, #0369A1 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
 
-    html[data-theme="midnight-gold"] .nav-item-active {
-      background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(251, 113, 133, 0.10) 100%);
-      border-color: rgba(245, 158, 11, 0.38);
-    }
-    html[data-theme="cyber-emerald"] .nav-item-active {
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(34, 211, 238, 0.10) 100%);
-      border-color: rgba(16, 185, 129, 0.38);
-    }
-    html[data-theme="rose-blush"] .nav-item-active {
-      background: linear-gradient(135deg, rgba(225, 29, 72, 0.13) 0%, rgba(249, 115, 22, 0.08) 100%);
-      color: #4C0519 !important;
-      border-color: rgba(225, 29, 72, 0.32);
-    }
-    html[data-theme="sky-frost"] .nav-item-active {
-      background: linear-gradient(135deg, rgba(2, 132, 199, 0.13) 0%, rgba(79, 70, 229, 0.08) 100%);
-      color: #082F49 !important;
-      border-color: rgba(2, 132, 199, 0.32);
-    }
+    html[data-theme="lime-obsidian"] .nav-item-active { background: linear-gradient(135deg, rgba(163, 230, 53, 0.16), rgba(45, 212, 191, 0.09)); border-color: rgba(163, 230, 53, 0.36); }
+    html[data-theme="navy-aurora"] .nav-item-active { background: linear-gradient(135deg, rgba(59, 130, 246, 0.18), rgba(6, 182, 212, 0.10)); border-color: rgba(56, 189, 248, 0.38); }
+    html[data-theme="indigo-velvet"] .nav-item-active { background: linear-gradient(135deg, rgba(139, 92, 246, 0.18), rgba(192, 132, 252, 0.10)); border-color: rgba(139, 92, 246, 0.40); }
+    html[data-theme="teal-lagoon"] .nav-item-active { background: linear-gradient(135deg, rgba(20, 184, 166, 0.18), rgba(34, 211, 238, 0.10)); border-color: rgba(45, 212, 191, 0.38); }
+    html[data-theme="crimson-ember"] .nav-item-active { background: linear-gradient(135deg, rgba(244, 63, 94, 0.18), rgba(249, 115, 22, 0.10)); border-color: rgba(249, 115, 22, 0.38); }
+    html[data-theme="bronze-amber"] .nav-item-active { background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(234, 88, 12, 0.10)); border-color: rgba(245, 158, 11, 0.40); }
+    html[data-theme="pearl-slate"] .nav-item-active { background: linear-gradient(135deg, rgba(79, 70, 229, 0.12), rgba(13, 148, 136, 0.08)); color: #1E1B4B !important; border-color: rgba(79, 70, 229, 0.30); }
+    html[data-theme="magenta-rose"] .nav-item-active { background: linear-gradient(135deg, rgba(192, 38, 211, 0.12), rgba(225, 29, 72, 0.08)); color: #4A044E !important; border-color: rgba(192, 38, 211, 0.32); }
+    html[data-theme="mint-glacier"] .nav-item-active { background: linear-gradient(135deg, rgba(5, 150, 105, 0.12), rgba(2, 132, 199, 0.08)); color: #064E3B !important; border-color: rgba(5, 150, 105, 0.32); }
 
-    html[data-theme="midnight-gold"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #F59E0B, #D97706, #FB7185); }
-    html[data-theme="cyber-emerald"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #10B981, #14B8A6, #22D3EE); }
-    html[data-theme="rose-blush"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #E11D48, #EC4899, #F97316); }
-    html[data-theme="sky-frost"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #0284C7, #2563EB, #4F46E5); }
+    html[data-theme="lime-obsidian"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #A3E635, #2DD4BF, #22D3EE); }
+    html[data-theme="navy-aurora"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #3B82F6, #06B6D4, #2DD4BF); }
+    html[data-theme="indigo-velvet"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #8B5CF6, #6366F1, #C084FC); }
+    html[data-theme="teal-lagoon"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #14B8A6, #06B6D4, #34D399); }
+    html[data-theme="crimson-ember"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #F43F5E, #F97316, #FBBF24); }
+    html[data-theme="bronze-amber"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #F59E0B, #EA580C, #FDE047); }
+    html[data-theme="pearl-slate"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #4F46E5, #0D9488, #0284C7); }
+    html[data-theme="magenta-rose"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #C026D3, #E11D48, #F97316); }
+    html[data-theme="mint-glacier"] ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #059669, #0D9488, #0284C7); }
 
     /* Refined iOS Liquid Glass Theme (Sophisticated Midnight Optics) */
     @keyframes lumenLiquidDrift {
@@ -6089,7 +6179,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.32';
+            const keepName = 'lumen-music-shell-v1.2.33';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6278,7 +6368,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.32'
+                version: '1.2.33'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6302,7 +6392,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.32'
+                version: '1.2.33'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -7828,75 +7918,150 @@
         }
       }
 
+      function detectLinkPlatform(raw) {
+        try {
+          const h = new URL(raw).hostname.toLowerCase();
+          if (h.includes('instagram') || h.includes('instagr.am')) return 'Instagram';
+          if (h.includes('tiktok')) return 'TikTok';
+          if (h.includes('spotify')) return 'Spotify';
+          if (h.includes('soundcloud')) return 'SoundCloud';
+          if (h.includes('youtu')) return 'YouTube';
+          if (h.includes('facebook') || h.startsWith('fb.')) return 'Facebook';
+          if (h.includes('jiosaavn')) return 'JioSaavn';
+          if (h.includes('gaana')) return 'Gaana';
+          if (h.includes('shazam')) return 'Shazam';
+        } catch {}
+        return 'Link';
+      }
+
+      function extractReadableSlugFromUrl(rawUrl) {
+        try {
+          const u = new URL(rawUrl);
+          const segs = decodeURIComponent(u.pathname || '')
+            .split('/')
+            .map(s => s.replace(/[-_+]+/g, ' ').replace(/\b(reel|reels|p|s|share|watch|track|song|video|music|audio|shorts|album|artist|embed|intl|en|in|hi|pa)\b/gi, '').trim())
+            .filter(s => s.length >= 3 && !/^[a-zA-Z0-9_-]{9,}$/.test(s) && !/^\d+$/.test(s) && /[a-zA-Z]{2,}/.test(s));
+          return segs.join(' ').trim().slice(0, 64);
+        } catch {
+          return '';
+        }
+      }
+
       function extractYoutubeSearchUrl(queryOrUrl) {
         const raw = String(queryOrUrl || '').trim();
         let clean = raw;
         if (/^https?:\/\//i.test(raw)) {
-          try {
-            const u = new URL(raw);
-            // Strip tracking params / path noise so YouTube search gets readable song words (never an Insta/TikTok link!)
-            const segs = decodeURIComponent(u.pathname || '')
-              .split('/')
-              .map(s => s.replace(/[-_+]+/g, ' ').replace(/\b(reel|reels|p|share|watch|track|song|video|music|audio|shorts)\b/gi, '').trim())
-              .filter(s => s.length >= 2 && !/^[a-zA-Z0-9]{10,}$/.test(s));
-            clean = segs.join(' ').trim() || raw;
-          } catch {}
+          clean = extractReadableSlugFromUrl(raw);
+          // NEVER feed a raw https://... URL into YouTube search!
+          if (!clean) return '';
         }
         const finalQuery = /\bfull\s+song\b/i.test(clean) ? clean : `${clean} full song`.trim();
-        return `https://www.youtube.com/results?search_query=${encodeURIComponent(finalQuery || 'latest hindi full song')}`;
+        return `https://www.youtube.com/results?search_query=${encodeURIComponent(finalQuery)}`;
       }
 
       async function lookupFullSongDetails(rawInput) {
         const input = String(rawInput || '').trim();
-        if (!input) return { results: [], resolvedUrl: '', resolvedTitle: '' };
+        if (!input) return { results: [], resolvedUrl: '', resolvedTitle: '', unresolvedUrl: false, platform: '', message: '' };
         const isUrl = /^https?:\/\//i.test(input);
-        let searchSeed = input;
+        const platform = isUrl ? detectLinkPlatform(input) : '';
+        let searchSeed = isUrl ? '' : input;
         let resolvedTitle = '';
         let resolvedArtist = '';
         let resolvedThumb = '';
+        let results = [];
 
-        // 1. If ANY link (Instagram / Spotify / TikTok / SoundCloud / YouTube / etc.) is pasted,
-        //    extract its real title first — then ALWAYS search the FULL SONG on YouTube (never back to Insta/source!)
-        if (isUrl) {
+        // 1. Call dedicated backend song-lookup agent first (inspects non-YouTube links server-side beyond browser CORS!)
+        if (isUrl && isCloudConfigured() && navigator.onLine) {
           try {
-            const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const t = ac ? setTimeout(() => { try { ac.abort(); } catch {} }, 6000) : null;
-            const r = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(input)}`, { signal: ac ? ac.signal : undefined });
-            if (t) clearTimeout(t);
-            if (r.ok) {
-              const info = await r.json();
-              if (info && info.title && !info.error) {
-                resolvedTitle = String(info.title).trim();
-                resolvedArtist = String(info.author_name || '').trim();
-                resolvedThumb = String(info.thumbnail_url || '').trim();
-                searchSeed = resolvedTitle
-                  .replace(/\((official|full|video|audio|lyrical|4k|hd|mp3|lyrics)[^)]*\)/gi, '')
-                  .replace(/\[[^\]]*\]/g, '')
-                  .replace(/\|.*$/, '')
-                  .replace(/#\S+/g, '')
-                  .trim() || resolvedTitle;
+            const tok = getLoungeToken();
+            const acB = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const tB = acB ? setTimeout(() => { try { acB.abort(); } catch {} }, 8500) : null;
+            const headers = { 'Content-Type': 'application/json', 'apikey': getCloudKey() };
+            if (getCloudKey().startsWith('eyJ')) headers.Authorization = `Bearer ${getCloudKey()}`;
+            if (tok) headers['x-lumen-token'] = tok;
+            const br = await fetch(`${getCloudUrl()}/functions/v1/song-lookup`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ url: input }),
+              signal: acB ? acB.signal : undefined
+            });
+            if (tB) clearTimeout(tB);
+            if (br.ok) {
+              const bd = await br.json();
+              if (bd && bd.ok && Array.isArray(bd.results) && bd.results.length > 0 && !bd.unresolved) {
+                return {
+                  results: bd.results.map(x => ({
+                    title: x.title || 'Song',
+                    artist: x.artist || 'Search Full Song on YouTube',
+                    album: x.album || 'YouTube Full Song Search',
+                    cover: x.cover || GENERATED_COVERS[0],
+                    durationSec: Number(x.durationSec) || 0,
+                    shareUrl: x.ytUrl || x.shareUrl,
+                    ytUrl: x.ytUrl || x.shareUrl
+                  })),
+                  resolvedUrl: bd.results[0].ytUrl || '',
+                  resolvedTitle: bd.resolvedTitle || '',
+                  unresolvedUrl: false,
+                  platform: bd.platform || platform,
+                  message: ''
+                };
               }
             }
           } catch {}
-          if (!resolvedTitle) {
+        }
+
+        // 2. Browser oEmbed fallback (Spotify, TikTok, YouTube, SoundCloud via noembed)
+        if (isUrl) {
+          const oeEndpoints = [];
+          if (platform === 'Spotify') oeEndpoints.push(`https://open.spotify.com/oembed?url=${encodeURIComponent(input)}`);
+          if (platform === 'TikTok') oeEndpoints.push(`https://www.tiktok.com/oembed?url=${encodeURIComponent(input)}`);
+          oeEndpoints.push(`https://noembed.com/embed?url=${encodeURIComponent(input)}`);
+          for (const ep of oeEndpoints) {
             try {
-              const u = new URL(input);
-              const slug = decodeURIComponent(u.pathname || '')
-                .split('/')
-                .map(s => s.replace(/[-_+]+/g, ' ').replace(/\b(reel|reels|p|share|watch|track|song|video|music|audio|shorts)\b/gi, '').trim())
-                .filter(s => s.length >= 2 && !/^[a-zA-Z0-9]{10,}$/.test(s))
-                .join(' ')
-                .trim();
-              if (slug) searchSeed = slug;
+              const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+              const t = ac ? setTimeout(() => { try { ac.abort(); } catch {} }, 4500) : null;
+              const r = await fetch(ep, { signal: ac ? ac.signal : undefined });
+              if (t) clearTimeout(t);
+              if (r.ok) {
+                const info = await r.json();
+                if (info && info.title && !info.error) {
+                  const candidate = String(info.title).trim();
+                  if (candidate && !/^(instagram|tiktok|facebook|spotify|youtube|log in)$/i.test(candidate)) {
+                    resolvedTitle = candidate;
+                    resolvedArtist = String(info.author_name || '').trim();
+                    resolvedThumb = String(info.thumbnail_url || '').trim();
+                    searchSeed = resolvedTitle
+                      .replace(/\((official|full|video|audio|lyrical|4k|hd|mp3|lyrics)[^)]*\)/gi, '')
+                      .replace(/\[[^\]]*\]/g, '')
+                      .replace(/\|.*$/, '')
+                      .replace(/#\S+/g, '')
+                      .trim() || resolvedTitle;
+                    break;
+                  }
+                }
+              }
             } catch {}
+          }
+          if (!searchSeed) {
+            searchSeed = extractReadableSlugFromUrl(input);
+          }
+          // CRITICAL: If pasted non-YouTube URL still gave zero song words, DO NOT search the raw link on YouTube!
+          if (!searchSeed) {
+            return {
+              results: [],
+              resolvedUrl: '',
+              resolvedTitle: '',
+              unresolvedUrl: true,
+              platform: platform || 'Link',
+              message: `Is ${platform || 'social'} link se song ka naam private/locked hai — raw link YouTube par search nahi kiya gaya. Neeche sirf 2–3 lyrics ya song ka naam likho, hum poora song YouTube par dhoond denge!`
+            };
           }
         }
 
-        // 2. Query iTunes Search API (free, CORS-enabled) to expand partial/incomplete song names into full songs
-        const results = [];
+        // 3. Query iTunes Search API to expand extracted clue / partial song name into full songs on YouTube
         try {
           const ac2 = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const t2 = ac2 ? setTimeout(() => { try { ac2.abort(); } catch {} }, 6500) : null;
+          const t2 = ac2 ? setTimeout(() => { try { ac2.abort(); } catch {} }, 6000) : null;
           const ir = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(searchSeed)}&media=music&limit=5`, { signal: ac2 ? ac2.signal : undefined });
           if (t2) clearTimeout(t2);
           if (ir.ok) {
@@ -7906,7 +8071,6 @@
                 if (!item || !item.trackName) return;
                 const fullTitle = String(item.trackName).trim();
                 const fullArtist = String(item.artistName || 'Unknown Artist').trim();
-                // ALWAYS open & share the full song search on YouTube (never Instagram/source link!)
                 const ytFullUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${fullTitle} ${fullArtist} full song`)}`;
                 results.push({
                   title: fullTitle,
@@ -7922,32 +8086,35 @@
           }
         } catch {}
 
-        // If URL title resolved (e.g. from Insta/Spotify/YouTube), place a direct YouTube full-song search right at the top too
         if (isUrl && resolvedTitle) {
           const topYtFull = extractYoutubeSearchUrl(searchSeed || resolvedTitle);
-          results.unshift({
-            title: resolvedTitle,
-            artist: resolvedArtist ? `${resolvedArtist} • Search Full Song on YouTube` : 'Search Full Song on YouTube',
-            album: 'YouTube Full Song Search',
-            cover: resolvedThumb || GENERATED_COVERS[0],
-            durationSec: 0,
-            shareUrl: topYtFull,
-            ytUrl: topYtFull
-          });
-        } else if (isUrl && results.length === 0) {
-          const fallbackYtFull = extractYoutubeSearchUrl(searchSeed || input);
-          results.push({
-            title: searchSeed || 'Song Search',
-            artist: 'Open Full Song Search on YouTube',
-            album: 'YouTube Full Song Search',
-            cover: GENERATED_COVERS[0],
-            durationSec: 0,
-            shareUrl: fallbackYtFull,
-            ytUrl: fallbackYtFull
-          });
+          if (topYtFull) {
+            results.unshift({
+              title: resolvedTitle,
+              artist: resolvedArtist ? `${resolvedArtist} • Search Full Song on YouTube` : 'Search Full Song on YouTube',
+              album: 'YouTube Full Song Search',
+              cover: resolvedThumb || GENERATED_COVERS[0],
+              durationSec: 0,
+              shareUrl: topYtFull,
+              ytUrl: topYtFull
+            });
+          }
+        } else if (isUrl && results.length === 0 && searchSeed) {
+          const fallbackYtFull = extractYoutubeSearchUrl(searchSeed);
+          if (fallbackYtFull) {
+            results.push({
+              title: searchSeed,
+              artist: 'Open Full Song Search on YouTube',
+              album: 'YouTube Full Song Search',
+              cover: GENERATED_COVERS[0],
+              durationSec: 0,
+              shareUrl: fallbackYtFull,
+              ytUrl: fallbackYtFull
+            });
+          }
         }
 
-        return { results, resolvedUrl: results[0]?.ytUrl || extractYoutubeSearchUrl(searchSeed), resolvedTitle };
+        return { results, resolvedUrl: results[0]?.ytUrl || extractYoutubeSearchUrl(searchSeed), resolvedTitle, unresolvedUrl: false, platform, message: '' };
       }
 
       function shouldUseNativeShareSheet() {
@@ -8061,25 +8228,42 @@
             lookupBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [lookupBtn] });
           }
-          lookupResults.innerHTML = '<div class="text-[11px] text-slate-400 py-2 text-center">Searching full song details...</div>';
-          const { results } = await lookupFullSongDetails(q);
+          lookupResults.innerHTML = '<div class="text-[11px] text-slate-400 py-2 text-center">Inspecting link &amp; searching full song on YouTube...</div>';
+          const lookupRes = await lookupFullSongDetails(q);
+          const { results, unresolvedUrl, message, platform } = lookupRes;
           if (lookupBtn) {
             lookupBtn.disabled = false;
             lookupBtn.innerHTML = '<i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>Find</span>';
             if (window.lucide) lucide.createIcons({ nodes: [lookupBtn] });
           }
-          if (!results || results.length === 0) {
-            const fallbackYt = extractYoutubeSearchUrl(q);
+          if (unresolvedUrl) {
             lookupResults.innerHTML = `
-              <div class="p-2.5 rounded-xl surface-card border border-white/10 space-y-2 text-xs">
-                <div class="text-slate-300">Exact catalog match nahi mila — seedha YouTube par check karein:</div>
-                <div class="flex flex-wrap gap-1.5">
-                  <a href="${escapeHtml(fallbackYt)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-full bg-rose-500/15 border border-rose-400/40 text-rose-400 font-semibold inline-flex items-center gap-1.5"><i data-lucide="youtube" class="w-3.5 h-3.5"></i><span>Check on YouTube</span></a>
-                  <button type="button" data-lookup-copy="${escapeHtml(fallbackYt)}" class="px-3 py-1.5 rounded-full surface-elevated text-[var(--text-primary)] font-semibold inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Copy Link</span></button>
-                  <button type="button" data-lookup-share="${escapeHtml(fallbackYt)}" data-lookup-title="${escapeHtml(q)}" class="px-3 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 font-semibold inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="share-2" class="w-3.5 h-3.5"></i><span>Share to VidMate / Snaptube</span></button>
-                </div>
+              <div class="p-3 rounded-xl bg-amber-500/12 border border-amber-400/40 space-y-2 text-xs">
+                <div class="font-bold text-amber-300">${escapeHtml(platform || 'Link')} title locked / private</div>
+                <div class="text-slate-200 leading-snug">${escapeHtml(message || 'Is link se song ka naam read nahi ho saka — raw link YouTube par search nahi kiya gaya. Neeche song ke 2–3 words likhein.')}</div>
               </div>
             `;
+            if (lookupInput) {
+              lookupInput.value = '';
+              lookupInput.placeholder = 'Type 2–3 song words e.g. "o saki saki" or lyrics...';
+              lookupInput.focus();
+            }
+          } else if (!results || results.length === 0) {
+            const fallbackYt = extractYoutubeSearchUrl(q);
+            if (!fallbackYt) {
+              lookupResults.innerHTML = '<div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/35 text-xs text-amber-200">Raw link se song detect nahi hua — please song ke 2–3 words type karein.</div>';
+            } else {
+              lookupResults.innerHTML = `
+                <div class="p-2.5 rounded-xl surface-card border border-white/10 space-y-2 text-xs">
+                  <div class="text-slate-300">Exact catalog match nahi mila — seedha YouTube par check karein:</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <a href="${escapeHtml(fallbackYt)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-full bg-rose-500/15 border border-rose-400/40 text-rose-400 font-semibold inline-flex items-center gap-1.5"><i data-lucide="youtube" class="w-3.5 h-3.5"></i><span>Check on YouTube</span></a>
+                    <button type="button" data-lookup-copy="${escapeHtml(fallbackYt)}" class="px-3 py-1.5 rounded-full surface-elevated text-[var(--text-primary)] font-semibold inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Copy Link</span></button>
+                    <button type="button" data-lookup-share="${escapeHtml(fallbackYt)}" data-lookup-title="${escapeHtml(q)}" class="px-3 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 font-semibold inline-flex items-center gap-1.5 cursor-pointer"><i data-lucide="share-2" class="w-3.5 h-3.5"></i><span>Share to VidMate / Snaptube</span></button>
+                  </div>
+                </div>
+              `;
+            }
           } else {
             lookupResults.innerHTML = results.map((item) => `
               <div class="p-2.5 rounded-xl surface-card border border-white/10 space-y-2">
@@ -8774,16 +8958,29 @@
       // =========================================================================
       const LUMEN_THEMES = [
         { id: 'liquid-glass', name: 'iOS Glass', subtitle: 'Liquid Frosted Glass', mode: 'dark', featured: true, meta: '#0B1024', bg: 'linear-gradient(135deg,#6366F1,#8B5CF6,#38BDF8)', swatch: 'linear-gradient(135deg,rgba(255,255,255,0.92),rgba(125,211,252,0.85),rgba(167,139,250,0.88))' },
-        { id: 'dark', name: 'Obsidian', subtitle: 'Midnight Violet', mode: 'dark', meta: '#09090F', bg: '#09090F', swatch: 'linear-gradient(135deg,#8B5CF6,#6366F1,#22D3EE)' },
-        { id: 'midnight-gold', name: 'Royal Gold', subtitle: 'Luxury Amber', mode: 'dark', meta: '#0B0907', bg: '#0B0907', swatch: 'linear-gradient(135deg,#FDE68A,#F59E0B,#FB7185)' },
-        { id: 'cyber-emerald', name: 'Emerald', subtitle: 'Cyber Mint', mode: 'dark', meta: '#060D0B', bg: '#060D0B', swatch: 'linear-gradient(135deg,#10B981,#14B8A6,#22D3EE)' },
-        { id: 'light', name: 'Pearl', subtitle: 'Clean Daylight', mode: 'light', meta: '#F4F5FA', bg: '#F4F5FA', swatch: 'linear-gradient(135deg,#7C3AED,#4F46E5,#0284C7)' },
-        { id: 'rose-blush', name: 'Rose Blush', subtitle: 'Velvet Pink', mode: 'light', meta: '#FDF4F7', bg: '#FDF4F7', swatch: 'linear-gradient(135deg,#E11D48,#EC4899,#F97316)' },
-        { id: 'sky-frost', name: 'Sky Frost', subtitle: 'Ocean Air', mode: 'light', meta: '#EEF6FF', bg: '#EEF6FF', swatch: 'linear-gradient(135deg,#0284C7,#2563EB,#4F46E5)' }
+        { id: 'lime-obsidian', name: 'Moss Lime', subtitle: 'Charcoal & Lime', mode: 'dark', meta: '#0B0D0C', bg: '#0B0D0C', swatch: 'linear-gradient(135deg,#A3E635,#2DD4BF,#22D3EE)' },
+        { id: 'navy-aurora', name: 'Navy Aurora', subtitle: 'Cobalt & Turquoise', mode: 'dark', meta: '#060B18', bg: '#060B18', swatch: 'linear-gradient(135deg,#3B82F6,#06B6D4,#2DD4BF)' },
+        { id: 'indigo-velvet', name: 'Indigo Velvet', subtitle: 'Royal Purple', mode: 'dark', meta: '#090813', bg: '#090813', swatch: 'linear-gradient(135deg,#8B5CF6,#6366F1,#C084FC)' },
+        { id: 'teal-lagoon', name: 'Teal Lagoon', subtitle: 'Ocean Cyan', mode: 'dark', meta: '#050F12', bg: '#050F12', swatch: 'linear-gradient(135deg,#14B8A6,#06B6D4,#34D399)' },
+        { id: 'crimson-ember', name: 'Crimson Ember', subtitle: 'Ruby & Sunset', mode: 'dark', meta: '#0F0709', bg: '#0F0709', swatch: 'linear-gradient(135deg,#F43F5E,#F97316,#FBBF24)' },
+        { id: 'bronze-amber', name: 'Bronze Amber', subtitle: 'Espresso & Gold', mode: 'dark', meta: '#0E0B09', bg: '#0E0B09', swatch: 'linear-gradient(135deg,#F59E0B,#EA580C,#FDE047)' },
+        { id: 'pearl-slate', name: 'Pearl Slate', subtitle: 'Clean Indigo', mode: 'light', meta: '#F3F5F9', bg: '#F3F5F9', swatch: 'linear-gradient(135deg,#4F46E5,#0D9488,#0284C7)' },
+        { id: 'magenta-rose', name: 'Magenta Silk', subtitle: 'Rose & Coral', mode: 'light', meta: '#FCF3F8', bg: '#FCF3F8', swatch: 'linear-gradient(135deg,#C026D3,#E11D48,#F97316)' },
+        { id: 'mint-glacier', name: 'Mint Glacier', subtitle: 'Fresh Emerald', mode: 'light', meta: '#ECFBF7', bg: '#ECFBF7', swatch: 'linear-gradient(135deg,#059669,#0D9488,#0284C7)' }
       ];
 
+      const LEGACY_THEME_MAP = {
+        'dark': 'indigo-velvet',
+        'midnight-gold': 'bronze-amber',
+        'cyber-emerald': 'teal-lagoon',
+        'light': 'pearl-slate',
+        'rose-blush': 'magenta-rose',
+        'sky-frost': 'mint-glacier'
+      };
+
       function getThemeMeta(themeId) {
-        return LUMEN_THEMES.find(t => t.id === themeId) || LUMEN_THEMES.find(t => t.id === 'dark') || LUMEN_THEMES[0];
+        const mapped = LEGACY_THEME_MAP[themeId] || themeId;
+        return LUMEN_THEMES.find(t => t.id === mapped) || LUMEN_THEMES.find(t => t.id === 'indigo-velvet') || LUMEN_THEMES[0];
       }
 
       function applyTheme(theme) {
@@ -8845,7 +9042,7 @@
                 <i data-lucide="palette" class="w-4 h-4" style="color:var(--accent-purple)"></i>
                 <span class="text-xs font-extrabold tracking-tight" style="color:var(--text-primary)">Choose Theme</span>
               </div>
-              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full surface-elevated text-slate-400">7 Styles</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full surface-elevated text-slate-400">10 Styles</span>
             </div>
             ${featuredGlass ? `
               <button type="button" data-pick-theme="${featuredGlass.id}" class="theme-opt-card w-full flex-row items-center gap-3 p-2.5 text-left" style="background:linear-gradient(135deg,rgba(125,211,252,0.18),rgba(192,132,252,0.18),rgba(244,114,182,0.14));border-color:rgba(255,255,255,0.28);box-shadow:inset 0 1px 0 rgba(255,255,255,0.38);">
@@ -12141,7 +12338,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.32 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.33 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12432,7 +12629,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.32_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.33_' + Date.now().toString(36));
             }
           });
         }
@@ -12477,7 +12674,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.32';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.33';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12503,7 +12700,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.32'
+                version: '1.2.33'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12528,14 +12725,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.32',
+                deviceVersion: '1.2.33',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.32&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.33&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -13688,7 +13885,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.32_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.33_' + Date.now().toString(36));
             }
             return;
           }
@@ -14447,6 +14644,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.32"></script>
+  <script src="./update-overlay.js?v=1.2.33"></script>
 </body>
 </html>
