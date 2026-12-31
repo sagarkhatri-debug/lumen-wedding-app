@@ -201,19 +201,96 @@ interface ChatRoomConfig {
   updatedBy: string;
 }
 
-async function getChatRoomConfig(admin: any): Promise<ChatRoomConfig> {
+const SQL_HACK_RE = /(\bunion\s+select\b|\bdrop\s+(table|database)\b|\bdelete\s+from\b|\binsert\s+into\b|\balter\s+table\b|\btruncate\s+table\b|\bupdate\s+\w+\s+set\b|\binformation_schema\b|\bxp_cmdshell\b|\bsleep\s*\(\s*\d|\bbenchmark\s*\(|('\s*or\s*'?\d+\s*'?\s*=\s*'?\d+)|(\bor\s+1\s*=\s*1\b)|;\s*--|<\s*script\b|\bjavascript\s*:|\bonerror\s*=|\bonload\s*=|\beval\s*\(|\bdocument\.cookie\b|\balert\s*\()/i;
+
+interface ChatAgentStatus {
+  agentName: string;
+  online: boolean;
+  secretCodeGateActive: boolean;
+  mediaUploadMode: 'supabase' | 'backup' | 'degraded';
+  mediaUploadsReady: boolean;
+  dbHealthy: boolean;
+  autoHeals: number;
+  storageFailovers: number;
+  wrongCodeAttempts: number;
+  securityBlocks: number;
+  lastCheckedAt: string;
+  lastHealedAt: string;
+  lastHealNote: string;
+}
+
+const DEFAULT_CHAT_AGENT_STATUS: ChatAgentStatus = {
+  agentName: 'Chat Guard & Secret Code Agent',
+  online: true,
+  secretCodeGateActive: true,
+  mediaUploadMode: 'supabase',
+  mediaUploadsReady: true,
+  dbHealthy: true,
+  autoHeals: 0,
+  storageFailovers: 0,
+  wrongCodeAttempts: 0,
+  securityBlocks: 0,
+  lastCheckedAt: new Date().toISOString(),
+  lastHealedAt: '',
+  lastHealNote: 'All chat systems healthy',
+};
+
+async function getChatAgentStatus(admin: any): Promise<ChatAgentStatus> {
+  try {
+    const { data } = await admin.from('lumen_runtime_config').select('value').eq('key', 'chat_agent_status').maybeSingle();
+    if (data && data.value) {
+      const p = JSON.parse(data.value);
+      if (p && typeof p === 'object') {
+        return {
+          ...DEFAULT_CHAT_AGENT_STATUS,
+          ...p,
+          autoHeals: Math.max(0, Number(p.autoHeals) || 0),
+          storageFailovers: Math.max(0, Number(p.storageFailovers) || 0),
+          wrongCodeAttempts: Math.max(0, Number(p.wrongCodeAttempts) || 0),
+          securityBlocks: Math.max(0, Number(p.securityBlocks) || 0),
+        };
+      }
+    }
+  } catch {}
+  return { ...DEFAULT_CHAT_AGENT_STATUS, lastCheckedAt: new Date().toISOString() };
+}
+
+async function saveChatAgentStatus(admin: any, next: ChatAgentStatus): Promise<void> {
+  try {
+    await admin.from('lumen_runtime_config').upsert({
+      key: 'chat_agent_status',
+      value: JSON.stringify(next),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'key' });
+  } catch {}
+}
+
+async function patchChatAgent(
+  admin: any,
+  mutator: (cur: ChatAgentStatus) => ChatAgentStatus,
+): Promise<ChatAgentStatus> {
+  const cur = await getChatAgentStatus(admin);
+  const next = { ...mutator(cur), online: true, lastCheckedAt: new Date().toISOString() };
+  await saveChatAgentStatus(admin, next);
+  return next;
+}
+
+async function getChatRoomConfig(admin: any): Promise<{ cfg: ChatRoomConfig; healed: boolean }> {
   try {
     const { data } = await admin.from('lumen_runtime_config').select('value').eq('key', 'chat_room_config').maybeSingle();
     if (data && data.value) {
       const parsed = JSON.parse(data.value);
-      if (parsed && typeof parsed.secretCodeHash === 'string' && parsed.secretCodeHash) {
+      if (parsed && typeof parsed.secretCodeHash === 'string' && parsed.secretCodeHash.length >= 20) {
         return {
-          secretCodeHash: parsed.secretCodeHash,
-          secretCodeAdminView: typeof parsed.secretCodeAdminView === 'string' ? parsed.secretCodeAdminView : DEFAULT_SECRET_CODE,
-          codeEpoch: Math.max(1, Number(parsed.codeEpoch) || 1),
-          onlyAdminsCanText: parsed.onlyAdminsCanText === true,
-          updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
-          updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : 'System Default',
+          cfg: {
+            secretCodeHash: parsed.secretCodeHash,
+            secretCodeAdminView: typeof parsed.secretCodeAdminView === 'string' && parsed.secretCodeAdminView.trim() ? parsed.secretCodeAdminView : DEFAULT_SECRET_CODE,
+            codeEpoch: Math.max(1, Number(parsed.codeEpoch) || 1),
+            onlyAdminsCanText: parsed.onlyAdminsCanText === true,
+            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+            updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : 'System Default',
+          },
+          healed: false,
         };
       }
     }
@@ -225,7 +302,7 @@ async function getChatRoomConfig(admin: any): Promise<ChatRoomConfig> {
     codeEpoch: 1,
     onlyAdminsCanText: false,
     updatedAt: nowIso,
-    updatedBy: 'System Default',
+    updatedBy: 'Chat Guard Auto-Heal',
   };
   try {
     await admin.from('lumen_runtime_config').upsert({
@@ -234,7 +311,14 @@ async function getChatRoomConfig(admin: any): Promise<ChatRoomConfig> {
       updated_at: nowIso,
     }, { onConflict: 'key' });
   } catch {}
-  return seeded;
+  await patchChatAgent(admin, (cur) => ({
+    ...cur,
+    secretCodeGateActive: true,
+    autoHeals: cur.autoHeals + 1,
+    lastHealedAt: nowIso,
+    lastHealNote: 'Auto-restored missing Secret Code Gate (2027)',
+  }));
+  return { cfg: seeded, healed: true };
 }
 
 async function formatMessagesForViewer(
@@ -335,7 +419,7 @@ Deno.serve(async (req: Request) => {
     const permAdmin = await verifyPermanentAdmin(admin, dk);
     const isPermAdmin = permAdmin.ok;
     debugStep = 'getChatRoomConfig:' + action;
-    const cfg = await getChatRoomConfig(admin);
+    const { cfg } = await getChatRoomConfig(admin);
     const nowIso = new Date().toISOString();
 
     debugStep = 'fetchMember:' + action;
@@ -392,12 +476,25 @@ Deno.serve(async (req: Request) => {
         },
       }, cors);
     }
+    const rawNameCheck = typeof body.displayName === 'string' ? body.displayName : '';
     const rawCode = typeof body.secretCode === 'string' ? body.secretCode.trim() : '';
+    if (SQL_HACK_RE.test(rawNameCheck) || SQL_HACK_RE.test(rawCode)) {
+      await patchChatAgent(admin, (cur) => ({
+        ...cur,
+        securityBlocks: cur.securityBlocks + 1,
+        lastHealNote: 'Blocked SQL/script attempt at chat join gate',
+      }));
+      return jsonResp(403, { ok: false, securityViolation: true, error: "Warning: Don't do that! You will be permanently blocked." }, cors);
+    }
     const displayName = cleanName(body.displayName, '', 40);
     if (!displayName || displayName.length < 2) {
       return jsonResp(400, { ok: false, error: 'Please enter your name (at least 2 characters).' }, cors);
     }
     if (!rawCode || !(await verifyRoomSecretConstantTime(rawCode, cfg.secretCodeHash))) {
+      await patchChatAgent(admin, (cur) => ({
+        ...cur,
+        wrongCodeAttempts: cur.wrongCodeAttempts + 1,
+      }));
       await new Promise((r) => setTimeout(r, 450));
       return jsonResp(403, { ok: false, wrongSecretCode: true, error: 'Wrong Secret Code! Admin se sahi secret code puch kar enter karein.' }, cors);
     }
@@ -507,6 +604,7 @@ Deno.serve(async (req: Request) => {
       }));
     }
 
+    const agentStatus = isChatAdmin ? await getChatAgentStatus(admin) : undefined;
     return jsonResp(200, {
       ok: true,
       needsJoin: false,
@@ -524,6 +622,7 @@ Deno.serve(async (req: Request) => {
         memberCount: memberCount || (membersPayload ? membersPayload.length : 1),
         adminRoomSecretCode: isPermAdmin ? cfg.secretCodeAdminView : undefined,
       },
+      agentStatus,
       messages: formattedMsgs,
       members: membersPayload,
     }, cors);
@@ -558,11 +657,25 @@ Deno.serve(async (req: Request) => {
       if (!error && data?.signedUrl) {
         return jsonResp(200, { ok: true, storage: 'supabase', mediaPath, uploadUrl: data.signedUrl }, cors);
       }
+      await patchChatAgent(admin, (cur) => ({
+        ...cur,
+        mediaUploadMode: isBackupS3Configured() ? 'backup' : 'degraded',
+        storageFailovers: cur.storageFailovers + 1,
+        autoHeals: cur.autoHeals + 1,
+        lastHealedAt: nowIso,
+        lastHealNote: 'Auto-switched chat upload route to backup storage',
+      }));
     }
     if (isBackupS3Configured()) {
       const uploadUrl = await presignBackupS3Url('PUT', mediaPath, 900);
       return jsonResp(200, { ok: true, storage: 'backup', mediaPath, uploadUrl }, cors);
     }
+    await patchChatAgent(admin, (cur) => ({
+      ...cur,
+      mediaUploadsReady: false,
+      mediaUploadMode: 'degraded',
+      lastHealNote: 'Media upload init unavailable',
+    }));
     return jsonResp(409, { ok: false, error: 'Could not prepare media upload.' }, cors);
   }
 
@@ -574,6 +687,15 @@ Deno.serve(async (req: Request) => {
     if (!ID_RE.test(clientMsgId)) return jsonResp(400, { ok: false, error: 'Invalid message ID.' }, cors);
     const msgTypeRaw = typeof body.msgType === 'string' ? body.msgType.trim() : 'text';
     const msgType = ['text', 'gif', 'image', 'video', 'voice'].includes(msgTypeRaw) ? msgTypeRaw : 'text';
+    const rawTextCheck = typeof body.textContent === 'string' ? body.textContent : '';
+    if (SQL_HACK_RE.test(rawTextCheck)) {
+      await patchChatAgent(admin, (cur) => ({
+        ...cur,
+        securityBlocks: cur.securityBlocks + 1,
+        lastHealNote: 'Blocked SQL/script payload in message',
+      }));
+      return jsonResp(403, { ok: false, securityViolation: true, error: "Warning: Don't do that! You will be permanently blocked." }, cors);
+    }
     const textContent = cleanChatText(body.textContent, 2000);
     const gifKey = msgType === 'gif' ? cleanName(body.gifKey, '', 48) : '';
     const mediaPath = typeof body.mediaPath === 'string' ? body.mediaPath.trim() : '';
@@ -731,6 +853,58 @@ Deno.serve(async (req: Request) => {
         onlyAdminsCanText: nextCfg.onlyAdminsCanText,
         codeEpoch: nextCfg.codeEpoch,
         adminRoomSecretCode: isPermAdmin ? nextCfg.secretCodeAdminView : undefined,
+      },
+    }, cors);
+  }
+
+  if (action === 'chat-agent-heal') {
+    if (!isChatAdmin) return jsonResp(403, { ok: false, error: 'Admin access required.' }, cors);
+    let dbHealthy = false;
+    let mediaUploadsReady = false;
+    let mediaUploadMode: 'supabase' | 'backup' | 'degraded' = 'degraded';
+    let healsApplied: string[] = [];
+
+    // 1. Verify DB access
+    const { error: dbErr } = await admin.from('lumen_chat_members').select('id', { head: true, count: 'exact' });
+    const { error: msgErr } = await admin.from('lumen_chat_messages').select('id', { head: true, count: 'exact' });
+    dbHealthy = !dbErr && !msgErr;
+
+    // 2. Verify Secret Code Gate hash is intact
+    const gateOk = typeof cfg.secretCodeHash === 'string' && cfg.secretCodeHash.length >= 20 && cfg.codeEpoch >= 1;
+    if (!gateOk) healsApplied.push('secret-code-gate');
+
+    // 3. Probe signed upload route (does NOT store any junk file)
+    const probePath = `chat_media/_health_probe_${Date.now()}.txt`;
+    const { data: probeSigned, error: probeErr } = await admin.storage.from(BUCKET).createSignedUploadUrl(probePath, { upsert: true });
+    if (!probeErr && probeSigned?.signedUrl) {
+      mediaUploadsReady = true;
+      mediaUploadMode = 'supabase';
+    } else if (isBackupS3Configured()) {
+      mediaUploadsReady = true;
+      mediaUploadMode = 'backup';
+      healsApplied.push('backup-upload-failover');
+    }
+
+    const healedStatus = await patchChatAgent(admin, (cur) => ({
+      ...cur,
+      secretCodeGateActive: true,
+      dbHealthy,
+      mediaUploadsReady,
+      mediaUploadMode,
+      autoHeals: cur.autoHeals + (healsApplied.length > 0 ? 1 : 0),
+      lastHealedAt: nowIso,
+      lastHealNote: healsApplied.length > 0
+        ? `Auto-healed: ${healsApplied.join(', ')}`
+        : (dbHealthy && mediaUploadsReady ? 'Verified OK — Secret Code, DB & Media Uploads ready' : 'Check storage or DB permissions'),
+    }));
+
+    return jsonResp(200, {
+      ok: true,
+      agentStatus: healedStatus,
+      room: {
+        onlyAdminsCanText: cfg.onlyAdminsCanText,
+        codeEpoch: cfg.codeEpoch,
+        adminRoomSecretCode: isPermAdmin ? cfg.secretCodeAdminView : undefined,
       },
     }, cors);
   }

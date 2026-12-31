@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.10",
-  "minVersion": "1.0.0.10",
-  "updatedAt": "2026-12-31T11:42:00+05:00",
+  "version": "1.0.0.11",
+  "minVersion": "1.0.0.11",
+  "updatedAt": "2026-12-31T13:30:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.11",
+      "title": "Voice/Image Fix, Simple Zero-Lag Chat UI, Toggle Fix & Chat Guard Agent",
+      "note": "Deployed lumen-chat rev 3 so voice notes & images upload directly via CORS-ready private storage (zero B2 CORS error), simplified Messages UI by removing heavy aurora/shimmer animations for buttery smooth zero-lag scrolling, fixed the Only Admins Can Text toggle with dedicated switch CSS & instant race-free state sync, hid internal backup labels, and added an Admin-only Chat Guard & Secret Code Auto-Heal Agent."
+    },
     {
       "version": "1.0.0.10",
       "title": "3-Strike SQL/Hack Permanent Block & Chat Media Upload Fix",
