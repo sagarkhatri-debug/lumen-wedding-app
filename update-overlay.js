@@ -1,8 +1,8 @@
-/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.2.30) */
+/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.2.31) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.2.30';
+  var APP_VERSION = '1.2.31';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -179,9 +179,9 @@
     if ('caches' in window) {
       tasks.push(
         caches.keys().then(function (keys) {
-          // Keep static vendor libs cached so budget phones don't cold-fetch 900KB+ again after every update
+          // Keep static vendor libs & fonts permanently cached so phones never cold-fetch 900KB+ again after every update
           return Promise.all(keys.filter(function (k) {
-            return String(k).indexOf('lumen-vendor-') !== 0;
+            return String(k).indexOf('lumen-vendor-') !== 0 && String(k).indexOf('lumen-fonts-') !== 0;
           }).map(function (k) { return caches.delete(k); }));
         }).catch(function () {})
       );
@@ -533,7 +533,7 @@
     return Promise.race([
       caches.keys().then(function (keys) {
         return Promise.all(keys.filter(function (k) {
-          return String(k).indexOf('lumen-vendor-') !== 0;
+          return String(k).indexOf('lumen-vendor-') !== 0 && String(k).indexOf('lumen-fonts-') !== 0;
         }).map(function (k) { return caches.delete(k).catch(function () {}); }));
       }).catch(function () {}),
       new Promise(function (r) { setTimeout(r, 600); })

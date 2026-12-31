@@ -15,7 +15,7 @@
   <link rel="prefetch" href="./player" as="document" />
   <link rel="prefetch" href="./vendor/tailwind.min.js" as="script" />
   <link rel="prefetch" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.30" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.31" as="script" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -2293,8 +2293,6 @@
                 } else if ('caches' in window) {
                   caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); }).catch(function () {});
                 }
-              } else if (autoClearOn && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
-                navigator.serviceWorker.controller.postMessage({ type: 'AUTO_CLEAR_STALE_CACHES', reason: 'gate-default' });
               }
             } catch (e) {}
           }
@@ -2710,6 +2708,6 @@
       })();
     })();
   </script>
-  <script src="./update-overlay.js?v=1.2.30"></script>
+  <script src="./update-overlay.js?v=1.2.31"></script>
 </body>
 </html>

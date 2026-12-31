@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.30" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.31" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -554,25 +554,37 @@
     button svg, [role="button"] svg { flex-shrink: 0; }
     select option { background-color: var(--bg-secondary); color: var(--text-primary); }
 
-    /* Smooth Scroll Container & Track Row Virtualization */
+    /* Smooth Scroll Container & Track Row Virtualization (Samsung Music / iOS feel) */
     #mainScrollArea {
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-y: contain;
+      will-change: scroll-position;
+      transform: translate3d(0, 0, 0);
+      contain: layout style;
     }
+    aside, #desktopRightPanel { contain: layout paint style; }
+    #sideQueueList { -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; transform: translate3d(0, 0, 0); }
+    #miniPlayer { contain: layout style; transform: translate3d(0, 0, 0); }
     [data-track-row],
     #mashupTrackList > button {
       content-visibility: auto;
       contain-intrinsic-size: 0 64px;
-      contain: layout style;
-      transition: scale 0.16s var(--ios-spring), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+      contain: layout style paint;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
     }
-    [data-track-row]:active { scale: 0.986; }
+    [data-track-row]:active { transform: scale3d(0.988, 0.988, 1); }
     button, [role="button"] {
-      transition: scale 0.24s var(--ios-spring), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease, box-shadow 0.2s ease;
+      transition: transform 0.18s var(--ios-spring), background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease;
     }
-    button:not(:disabled):active { scale: 0.955; transition-duration: 0.09s; }
+    button:not(:disabled):active { transform: scale3d(0.96, 0.96, 1); transition-duration: 0.08s; }
     body.is-scrolling .surface-card::after { display: none !important; }
-    html[data-theme="liquid-glass"] body.is-scrolling::before { animation-play-state: paused !important; }
+    body.is-scrolling [data-track-row],
+    body.is-scrolling .surface-card { transition: none !important; }
+    body.is-scrolling .glass-bar { backdrop-filter: blur(6px) saturate(120%) !important; -webkit-backdrop-filter: blur(6px) saturate(120%) !important; }
+    html[data-theme="liquid-glass"] body.is-scrolling::before,
+    body.is-scrolling .lumen-install-glow-btn,
+    body.is-scrolling .lumen-skel::after,
+    body.is-scrolling .animate-pulse,
     body.is-scrolling .dev-avatar-ring,
     body.is-scrolling .heart-beat { animation-play-state: paused !important; }
     html.tab-hidden *,
@@ -621,8 +633,8 @@
     }
     .glass-bar {
       background: var(--glass-bg);
-      backdrop-filter: blur(20px) saturate(150%);
-      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      backdrop-filter: blur(10px) saturate(135%);
+      -webkit-backdrop-filter: blur(10px) saturate(135%);
       border-color: var(--border-subtle);
     }
 
@@ -938,20 +950,15 @@
     .dev-avatar-ring { background: conic-gradient(from 0deg, #7C3AED, #6366F1, #22D3EE, #EC4899, #7C3AED); animation: ringShimmer 6s linear infinite; }
 
     @keyframes lumenInstallGlowPulse {
-      0%, 100% {
-        box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55), 0 0 18px rgba(139, 92, 246, 0.55), 0 8px 24px -8px rgba(6, 182, 212, 0.65);
-        transform: scale(1);
-      }
-      50% {
-        box-shadow: 0 0 0 6px rgba(34, 211, 238, 0), 0 0 30px rgba(34, 211, 238, 0.85), 0 10px 30px -6px rgba(139, 92, 246, 0.85);
-        transform: scale(1.03);
-      }
+      0%, 100% { transform: scale3d(1, 1, 1); }
+      50% { transform: scale3d(1.028, 1.028, 1); }
     }
     .lumen-install-glow-btn {
       background: linear-gradient(135deg, #7C3AED 0%, #4F46E5 48%, #06B6D4 100%) !important;
       color: #FFFFFF !important;
-      border: 1px solid rgba(165, 243, 252, 0.65) !important;
-      animation: lumenInstallGlowPulse 1.9s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+      border: 1px solid rgba(165, 243, 252, 0.7) !important;
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.45), 0 8px 22px -8px rgba(124, 58, 237, 0.7);
+      animation: lumenInstallGlowPulse 2.1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
       will-change: transform;
     }
     .lumen-install-glow-btn svg { color: #FFFFFF !important; }
@@ -6033,10 +6040,10 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.30';
+            const keepName = 'lumen-music-shell-v1.2.31';
             await Promise.all(
               keys
-                .filter(k => k.startsWith('lumen-') && (mode === 'all' || k !== keepName))
+                .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
                 .map(k => caches.delete(k).catch(() => false))
             );
           }
@@ -6222,7 +6229,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.30'
+                version: '1.2.31'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6246,7 +6253,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.30'
+                version: '1.2.31'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -9416,7 +9423,7 @@
           : (isActive ? 'border-violet-500/45 bg-violet-500/10 shadow-sm' : 'border-transparent');
 
         return `
-          <div data-track-row="${escapeHtml(track.id)}" ${isSelecting ? `data-toggle-select-row="${escapeHtml(track.id)}" role="checkbox" aria-checked="${isSelected ? 'true' : 'false'}"` : ''} class="group flex items-center gap-2.5 sm:gap-3.5 px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl border min-w-0 transition-all ${isSelecting ? 'cursor-pointer' : ''} ${rowHighlight}">
+          <div data-track-row="${escapeHtml(track.id)}" ${isSelecting ? `data-toggle-select-row="${escapeHtml(track.id)}" role="checkbox" aria-checked="${isSelected ? 'true' : 'false'}"` : ''} class="group flex items-center gap-2.5 sm:gap-3.5 px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl border min-w-0 ${isSelecting ? 'cursor-pointer' : ''} ${rowHighlight}">
             ${isSelecting ? `
               <div class="track-check-circle w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'is-checked' : 'border-slate-400/60'}">
                 <svg class="w-3.5 h-3.5 text-white ${isSelected ? 'opacity-100 scale-100' : 'opacity-0 scale-50'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
@@ -9426,8 +9433,8 @@
                 ${isActive && state.isPlaying ? `<span class="eq-bars"><span></span><span></span><span></span></span>` : idx + 1}
               </div>
             `}
-            <div class="relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shrink-0 ${isSelecting ? '' : 'cursor-pointer'} shadow-md border border-white/10" ${isSelecting ? '' : `data-play-track="${escapeHtml(track.id)}"`}>
-              <img src="${track.cover}" alt="" class="w-full h-full object-cover ${isSelecting ? '' : 'group-hover:scale-105 transition-transform duration-300'}" loading="lazy" decoding="async" />
+            <div class="relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shrink-0 ${isSelecting ? '' : 'cursor-pointer'} border border-white/10" ${isSelecting ? '' : `data-play-track="${escapeHtml(track.id)}"`}>
+              <img src="${track.cover}" alt="" class="w-full h-full object-cover" loading="lazy" decoding="async" />
               ${isSelecting ? '' : `
                 <div class="absolute inset-0 bg-black/45 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity flex items-center justify-center">
                   ${iconSvg(isActive && state.isPlaying ? 'pause' : 'play', 'w-4 h-4 text-white fill-current')}
@@ -12028,7 +12035,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.30 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.31 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12319,7 +12326,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.30_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.31_' + Date.now().toString(36));
             }
           });
         }
@@ -12364,7 +12371,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.30';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.31';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12390,7 +12397,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.30'
+                version: '1.2.31'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12415,14 +12422,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.30',
+                deviceVersion: '1.2.31',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.30&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.31&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -12996,9 +13003,8 @@
           el.style.borderRadius = '';
           el.classList.remove('hidden', 'is-dragging');
           el.classList.add('flex');
-          el.classList.toggle('lg:right-[288px]', state.rightPanelOpen);
           el.classList.toggle('xl:right-[320px]', state.rightPanelOpen);
-          el.classList.toggle('lg:right-0', !state.rightPanelOpen);
+          el.classList.toggle('xl:right-0', !state.rightPanelOpen);
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
               el.classList.add('is-open');
@@ -13371,9 +13377,11 @@
           clearTimeout(scrollIdleTimer);
           scrollIdleTimer = setTimeout(() => {
             document.body.classList.remove('is-scrolling');
-            startVisualizerLoop();
-            try { window.dispatchEvent(new Event('lumen:bg-resume')); } catch {}
-          }, 140);
+            if (state.isPlaying || (typeof mashupState !== 'undefined' && mashupState.active)) startVisualizerLoop();
+            if (window.innerWidth >= 1280) {
+              try { window.dispatchEvent(new Event('lumen:bg-resume')); } catch {}
+            }
+          }, 120);
         };
         scrollAreaEl?.addEventListener('scroll', markScrolling, { passive: true });
         window.addEventListener('scroll', markScrolling, { passive: true });
@@ -13392,14 +13400,12 @@
           const panel = document.getElementById('desktopRightPanel');
           const mini = document.getElementById('miniPlayer');
           const expanded = document.getElementById('expandedPlayer');
-          panel.classList.toggle('lg:flex', state.rightPanelOpen);
-          mini.classList.toggle('lg:right-[304px]', state.rightPanelOpen);
+          panel.classList.toggle('xl:flex', state.rightPanelOpen);
           mini.classList.toggle('xl:right-[336px]', state.rightPanelOpen);
-          mini.classList.toggle('lg:right-4', !state.rightPanelOpen);
+          mini.classList.toggle('xl:right-4', !state.rightPanelOpen);
           if (expanded) {
-            expanded.classList.toggle('lg:right-[288px]', state.rightPanelOpen);
             expanded.classList.toggle('xl:right-[320px]', state.rightPanelOpen);
-            expanded.classList.toggle('lg:right-0', !state.rightPanelOpen);
+            expanded.classList.toggle('xl:right-0', !state.rightPanelOpen);
           }
           startVisualizerLoop();
         });
@@ -13576,7 +13582,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.30_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.31_' + Date.now().toString(36));
             }
             return;
           }
@@ -14082,6 +14088,14 @@
           renderCurrentView();
           if (isCloudConfigured()) syncSharedLibrary(false).catch(() => {});
         });
+        // Request persistent storage so mobile/iOS/Chrome keeps max cache & offline songs protected until user clears or updates
+        try {
+          if (navigator.storage && typeof navigator.storage.persist === 'function') {
+            navigator.storage.persisted().then((already) => {
+              if (!already) navigator.storage.persist().catch(() => {});
+            }).catch(() => {});
+          }
+        } catch {}
         // Check if a song was shared directly from VidMate / Snaptube / WhatsApp via Android Share Target
         setTimeout(() => { consumePendingSharedFiles(); }, 350);
       }
@@ -14327,6 +14341,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.30"></script>
+  <script src="./update-overlay.js?v=1.2.31"></script>
 </body>
 </html>

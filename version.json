@@ -1,8 +1,13 @@
 {
-  "version": "1.2.30",
-  "minVersion": "1.2.30",
-  "updatedAt": "2026-12-31T09:32:00+05:00",
+  "version": "1.2.31",
+  "minVersion": "1.2.31",
+  "updatedAt": "2026-12-31T09:38:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.31",
+      "title": "Samsung Music / iOS-Level Zero-Lag Scrolling + Max Persistent Caching",
+      "note": "Removed per-frame shadow & transition thrashing on track rows and the glowing Install button, promoted scroll panes to dedicated GPU layers, added containment on sidebars, cut glass blur overhead during scroll, and enabled permanent font/vendor caching + navigator.storage.persist() so cache stays maximized until a real update, error recovery, or manual clear."
+    },
     {
       "version": "1.2.30",
       "title": "Show Now Playing & Up Next Side Panel on All Laptops",

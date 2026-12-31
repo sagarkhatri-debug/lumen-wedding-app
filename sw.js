@@ -1,5 +1,6 @@
-const CACHE_NAME = 'lumen-music-shell-v1.2.30';
+const CACHE_NAME = 'lumen-music-shell-v1.2.31';
 const VENDOR_CACHE_NAME = 'lumen-vendor-v1';
+const FONT_CACHE_NAME = 'lumen-fonts-v1';
 const SHELL_ASSETS = [
   './',
   './install',
@@ -126,7 +127,7 @@ self.addEventListener('activate', (event) => {
       await Promise.race([
         Promise.all(
           keys
-            .filter((k) => k !== CACHE_NAME && k !== VENDOR_CACHE_NAME)
+            .filter((k) => k !== CACHE_NAME && k !== VENDOR_CACHE_NAME && k !== FONT_CACHE_NAME)
             .map((k) => caches.delete(k).catch(() => {}))
         ),
         new Promise((resolve) => setTimeout(resolve, 900))
@@ -856,8 +857,8 @@ self.addEventListener('message', (event) => {
     event.waitUntil((async () => {
       try {
         const keys = await caches.keys();
-        // Auto-clear all outdated/stale caches while preserving active shell & offline songs (IndexedDB)
-        await Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== VENDOR_CACHE_NAME).map((k) => caches.delete(k)));
+        // Auto-clear only outdated shell caches — keep active shell, vendor libs & fonts permanently cached for max smoothness
+        await Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== VENDOR_CACHE_NAME && k !== FONT_CACHE_NAME).map((k) => caches.delete(k)));
       } catch {}
       if (event.ports && event.ports[0]) {
         try { event.ports[0].postMessage({ ok: true, mode: 'stale-cleared', cache: CACHE_NAME }); } catch {}
@@ -886,8 +887,8 @@ self.addEventListener('message', (event) => {
     event.waitUntil((async () => {
       try {
         const keys = await caches.keys();
-        // Purge stale shell caches cleanly (<10ms) without starting a competing 720KB download burst during reload
-        await Promise.all(keys.filter((k) => k !== VENDOR_CACHE_NAME).map((k) => caches.delete(k)));
+        // Purge stale shell caches cleanly (<10ms) while keeping vendor libs & fonts permanently cached
+        await Promise.all(keys.filter((k) => k !== VENDOR_CACHE_NAME && k !== FONT_CACHE_NAME).map((k) => caches.delete(k)));
       } catch {}
       if (event.ports && event.ports[0]) {
         try { event.ports[0].postMessage({ ok: true, cache: CACHE_NAME }); } catch {}
@@ -971,6 +972,23 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
+  // Permanently cache Google Fonts CSS & WOFF2 so typography stays instant & zero-lag offline and online
+  if (reqUrl.origin === 'https://fonts.googleapis.com' || reqUrl.origin === 'https://fonts.gstatic.com') {
+    event.respondWith(
+      caches.open(FONT_CACHE_NAME).then((fc) =>
+        fc.match(event.request).then((hit) => {
+          if (hit) return hit;
+          return fetch(event.request).then((resp) => {
+            if (resp && (resp.status === 200 || resp.type === 'opaque')) {
+              fc.put(event.request, resp.clone()).catch(() => {});
+            }
+            return resp;
+          }).catch(() => hit || new Response('', { status: 504 }));
+        })
+      )
+    );
+    return;
+  }
   if (reqUrl.origin !== self.location.origin) return;
 
   const p = reqUrl.pathname;
@@ -1083,7 +1101,7 @@ self.addEventListener('fetch', (event) => {
         const navTimer = acNav ? setTimeout(() => acNav.abort(), 4500) : null;
         try {
           const netResp = await fetch(event.request.url, {
-            cache: 'no-store',
+            cache: 'no-cache',
             redirect: 'follow',
             signal: acNav ? acNav.signal : undefined
           });
