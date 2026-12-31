@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.8" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.10" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -5542,7 +5542,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.8',
+          lastDeviceVersion: '1.0.0.10',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6509,7 +6509,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.8';
+            const keepName = 'lumen-music-shell-v1.0.0.10';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6698,7 +6698,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.8'
+                version: '1.0.0.10'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6722,7 +6722,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.8'
+                version: '1.0.0.10'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6776,7 +6776,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.8'
+              version: '1.0.0.10'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6793,7 +6793,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.8',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.10',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6813,7 +6813,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.8',
+            deviceVersion: ev.deviceVersion || '1.0.0.10',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6844,8 +6844,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.8')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.8')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.10')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.10')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -9250,7 +9250,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.8';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.10';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12675,7 +12675,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.8 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.10 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12966,7 +12966,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.8_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.10_' + Date.now().toString(36));
             }
           });
         }
@@ -13011,7 +13011,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.8';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.10';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -13037,7 +13037,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.8'
+                version: '1.0.0.10'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -13062,14 +13062,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.8',
+                deviceVersion: '1.0.0.10',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.8&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.10&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14222,7 +14222,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.8_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.10_' + Date.now().toString(36));
             }
             return;
           }
@@ -15248,12 +15248,28 @@
             mimeType: safeMime
           });
           await saveChatMediaBlobLocal(init.mediaPath, file, safeMime);
-          const putResp = await fetch(init.uploadUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': safeMime },
-            body: file
-          });
-          if (!putResp.ok) throw new Error(`Could not upload ${msgType} (${putResp.status})`);
+          let putResp = null;
+          let putErr = null;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const hdrs = attempt === 0 ? { 'Content-Type': safeMime } : {};
+              putResp = await fetch(init.uploadUrl, {
+                method: 'PUT',
+                headers: hdrs,
+                body: file
+              });
+              if (putResp.ok) { putErr = null; break; }
+              putErr = new Error(`Could not upload ${msgType} (${putResp.status})`);
+              if (putResp.status === 403 && attempt === 0) continue;
+            } catch (err) {
+              putErr = err;
+            }
+          }
+          if (!putResp || !putResp.ok) {
+            throw (init.storage === 'backup' && putErr && !putResp)
+              ? new Error(`Upload blocked by cloud CORS (${msgType}). Enable B2 CORS or redeploy lumen-chat rev 3.`)
+              : (putErr || new Error(`Could not upload ${msgType}.`));
+          }
           await sendChatPayload({
             msgType,
             textContent: '',
@@ -15406,6 +15422,104 @@
           if (!chatState.isOpen) modal.classList.add('hidden');
         }, 240);
       }
+
+      // =========================================================================
+      // 3-STRIKE SQL / HACKING-TOOL SECURITY GUARD (4th Strike = Permanent Block)
+      // =========================================================================
+      const SEC_STRIKES_KEY = 'lumen_sec_strikes_v1';
+      const SEC_BLOCKED_KEY = 'lumen_sec_blocked_v1';
+      const SEC_BLOCKED_NAMES_KEY = 'lumen_sec_blocked_names_v1';
+      const SQL_HACK_RE = /(\bunion\s+select\b|\bdrop\s+(table|database)\b|\bdelete\s+from\b|\binsert\s+into\b|\balter\s+table\b|\btruncate\s+table\b|\bupdate\s+\w+\s+set\b|\binformation_schema\b|\bxp_cmdshell\b|\bsleep\s*\(\s*\d|\bbenchmark\s*\(|('\s*or\s*'?\d+\s*'?\s*=\s*'?\d+)|(\bor\s+1\s*=\s*1\b)|;\s*--|<\s*script\b|\bjavascript\s*:|\bonerror\s*=|\bonload\s*=|\beval\s*\(|\bdocument\.cookie\b|\balert\s*\()/i;
+
+      function getBlockedNamesList() {
+        try {
+          const arr = JSON.parse(localStorage.getItem(SEC_BLOCKED_NAMES_KEY) || '[]');
+          return Array.isArray(arr) ? arr : [];
+        } catch { return []; }
+      }
+      function normalizeBlockName(n) {
+        return String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      }
+      function renderPermanentSecurityBlock(reasonText) {
+        let el = document.getElementById('lumenPermanentBlockOverlay');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'lumenPermanentBlockOverlay';
+          el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:radial-gradient(circle at 50% 35%,#3b0a14,#090509 72%);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:#fff;font-family:inherit;';
+          document.body.appendChild(el);
+        }
+        el.innerHTML = `
+          <div style="max-width:420px;width:100%;padding:28px 24px;border-radius:26px;border:1px solid rgba(244,63,94,0.45);background:rgba(18,6,12,0.92);box-shadow:0 28px 80px rgba(0,0,0,0.8);">
+            <div style="width:56px;height:56px;margin:0 auto 14px;border-radius:18px;background:rgba(244,63,94,0.18);border:1px solid rgba(244,63,94,0.45);display:flex;align-items:center;justify-content:center;font-size:26px;">🚫</div>
+            <h2 style="font-size:20px;font-weight:800;color:#fda4af;margin:0 0 8px;">Access Permanently Blocked</h2>
+            <p style="font-size:13px;line-height:1.5;color:#cbd5e1;margin:0;">${escapeHtml(reasonText || 'Repeated SQL / hacking tool attempts detected. This device and name have been permanently blocked.')}</p>
+          </div>
+        `;
+      }
+      function isDeviceOrNameSecurityBlocked(nameOpt) {
+        try {
+          if (localStorage.getItem(SEC_BLOCKED_KEY) === '1') return true;
+          const n = normalizeBlockName(nameOpt || getVisitorName());
+          if (n && getBlockedNamesList().includes(n)) return true;
+        } catch {}
+        return false;
+      }
+      function recordSecurityViolation(inputEl, rawVal) {
+        if (!rawVal || !SQL_HACK_RE.test(String(rawVal))) return false;
+        if (inputEl && 'value' in inputEl) inputEl.value = '';
+        if (state && state.isPermanentAdmin) {
+          showToast('Security Shield: Suspicious SQL/script pattern blocked (Admin exempt from lockout).', 'error', 3500);
+          return true;
+        }
+        let strikes = 0;
+        try { strikes = Number(localStorage.getItem(SEC_STRIKES_KEY) || 0) + 1; } catch { strikes = 1; }
+        try { localStorage.setItem(SEC_STRIKES_KEY, String(strikes)); } catch {}
+        if (strikes >= 4) {
+          try {
+            localStorage.setItem(SEC_BLOCKED_KEY, '1');
+            const curName = normalizeBlockName(getVisitorName());
+            if (curName) {
+              const list = getBlockedNamesList();
+              if (!list.includes(curName)) { list.push(curName); localStorage.setItem(SEC_BLOCKED_NAMES_KEY, JSON.stringify(list)); }
+            }
+            sessionStorage.removeItem(LOUNGE_TOKEN_KEY);
+            localStorage.removeItem(LOUNGE_TOKEN_KEY);
+            localStorage.removeItem(LOUNGE_EXP_KEY);
+          } catch {}
+          renderPermanentSecurityBlock('4th violation detected! Your device and name are permanently blocked from Lumen Music Player.');
+          return true;
+        }
+        showToast(`⚠️ Warning (${strikes}/3): Don't do that! You will be permanently blocked.`, 'error', 5000);
+        return true;
+      }
+      if (!state.isPermanentAdmin && isDeviceOrNameSecurityBlocked()) {
+        renderPermanentSecurityBlock('This device or name is permanently blocked due to repeated security violations.');
+      }
+      document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!form || !form.querySelectorAll) return;
+        for (const el of form.querySelectorAll('input, textarea')) {
+          if (recordSecurityViolation(el, el.value)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+        }
+      }, true);
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const el = e.target;
+        if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && recordSecurityViolation(el, el.value)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+      document.addEventListener('input', (e) => {
+        const el = e.target;
+        if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && SQL_HACK_RE.test(String(el.value || ''))) {
+          recordSecurityViolation(el, el.value);
+        }
+      }, true);
 
       function initLumenMessages() {
         if (chatState.initialized) return;
@@ -16314,6 +16428,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.8"></script>
+  <script src="./update-overlay.js?v=1.0.0.10"></script>
 </body>
 </html>

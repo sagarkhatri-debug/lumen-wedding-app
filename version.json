@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.9",
-  "minVersion": "1.0.0.9",
-  "updatedAt": "2026-12-31T11:32:00+05:00",
+  "version": "1.0.0.10",
+  "minVersion": "1.0.0.10",
+  "updatedAt": "2026-12-31T11:42:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.10",
+      "title": "3-Strike SQL/Hack Permanent Block & Chat Media Upload Fix",
+      "note": "Added a 3-warning security shield that permanently blocks the device and name on the 4th SQL injection / hacking attempt, added CORS-safe PUT retry for chat images & voice notes, and switched lumen-chat upload-media-init to prefer Supabase Storage (CORS-enabled) over direct Backblaze B2 PUT."
+    },
     {
       "version": "1.0.0.9",
       "title": "Voice Note Playback Fix & Silent Backend Backup",

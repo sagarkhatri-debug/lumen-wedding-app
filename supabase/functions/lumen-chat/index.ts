@@ -550,16 +550,20 @@ Deno.serve(async (req: Request) => {
     }
     const mediaPath = `chat_media/${mediaId}.${ext}`;
 
-    // Prefer 10 GB Backblaze B2 Backup bucket first so Supabase storage stays free for music!
+    // Prefer Supabase Storage first because direct browser PUT to Backblaze B2
+    // requires bucket-level CORS rules (B2 currently returns 403 on OPTIONS preflight).
+    const preferBackup = body.preferBackup === true;
+    if (!preferBackup) {
+      const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(mediaPath, { upsert: true });
+      if (!error && data?.signedUrl) {
+        return jsonResp(200, { ok: true, storage: 'supabase', mediaPath, uploadUrl: data.signedUrl }, cors);
+      }
+    }
     if (isBackupS3Configured()) {
       const uploadUrl = await presignBackupS3Url('PUT', mediaPath, 900);
       return jsonResp(200, { ok: true, storage: 'backup', mediaPath, uploadUrl }, cors);
     }
-    const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(mediaPath, { upsert: true });
-    if (error || !data?.signedUrl) {
-      return jsonResp(409, { ok: false, error: 'Could not prepare media upload.' }, cors);
-    }
-    return jsonResp(200, { ok: true, storage: 'supabase', mediaPath, uploadUrl: data.signedUrl }, cors);
+    return jsonResp(409, { ok: false, error: 'Could not prepare media upload.' }, cors);
   }
 
   if (action === 'send-message') {
