@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.4",
-  "minVersion": "1.0.0.4",
-  "updatedAt": "2026-12-31T11:07:00+05:00",
+  "version": "1.0.0.5",
+  "minVersion": "1.0.0.5",
+  "updatedAt": "2026-12-31T11:13:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.5",
+      "title": "WhatsApp-Speed Instant Messages + Fixed 3-Dot Copy/Delete Menu",
+      "note": "Fixed the invisible 3-dot message options menu (added Copy, Delete for Me, Delete for Everyone, and Admin Delete Permanently), added instant optimistic message send with live ✓✓ cloud-saved ticks, and boosted live sync polling to 1.5s while keeping full Postgres & 10 GB Backblaze B2 cloud backup."
+    },
     {
       "version": "1.0.0.4",
       "title": "Fix Up Next Queue Nested Layout Bug",

@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.4" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.5" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -5417,7 +5417,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.4',
+          lastDeviceVersion: '1.0.0.5',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6384,7 +6384,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.4';
+            const keepName = 'lumen-music-shell-v1.0.0.5';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6573,7 +6573,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.4'
+                version: '1.0.0.5'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6597,7 +6597,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.4'
+                version: '1.0.0.5'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6651,7 +6651,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.4'
+              version: '1.0.0.5'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6668,7 +6668,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.4',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.5',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6688,7 +6688,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.4',
+            deviceVersion: ev.deviceVersion || '1.0.0.5',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6719,8 +6719,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.4')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.4')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.5')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.5')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -9125,7 +9125,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.4';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.5';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12552,7 +12552,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.4 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.5 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12843,7 +12843,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.4_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.5_' + Date.now().toString(36));
             }
           });
         }
@@ -12888,7 +12888,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.4';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.5';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12914,7 +12914,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.4'
+                version: '1.0.0.5'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12939,14 +12939,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.4',
+                deviceVersion: '1.0.0.5',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.4&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.5&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14039,7 +14039,7 @@
         document.addEventListener('click', async (e) => {
           // Close context menu if clicked outside
           const menu = document.getElementById('contextMenu');
-          if (!menu.classList.contains('hidden') && !e.target.closest('#contextMenu') && !e.target.closest('[data-menu-track]')) {
+          if (!menu.classList.contains('hidden') && !e.target.closest('#contextMenu') && !e.target.closest('[data-menu-track]') && !e.target.closest('[data-chat-msg-menu]')) {
             hideContextMenu();
           }
 
@@ -14099,7 +14099,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.4_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.5_' + Date.now().toString(36));
             }
             return;
           }
@@ -14721,7 +14721,7 @@
         if (!listEl) return;
         const myDk = getOrCreateDeviceKey();
         const isMod = Boolean(chatState.me && chatState.me.canModerate);
-        const sig = JSON.stringify(chatState.messages.map(m => `${m.id}:${m.deletedForEveryone ? 1 : 0}:${m.textContent.length}`)).concat(`|${isMod ? 1 : 0}`);
+        const sig = JSON.stringify(chatState.messages.map(m => `${m.id}:${m.clientMsgId || ''}:${m.pending ? 'p' : (m.failed ? 'f' : 's')}:${m.deletedForEveryone ? 1 : 0}:${(m.textContent || '').length}`)).concat(`|${isMod ? 1 : 0}`);
         if (sig === chatState.lastSig && listEl.children.length > 0 && !listEl.querySelector('.chat-loading-placeholder')) return;
         const wasNearBottom = (listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight) < 90;
         chatState.lastSig = sig;
@@ -14804,7 +14804,14 @@
                   </button>
                 </div>
                 ${bodyHtml}
-                <div class="text-[9.5px] text-slate-400/90 text-right mt-1 tabular-nums">${formatChatTime(m.createdAt)}</div>
+                <div class="flex items-center justify-end gap-1 text-[9.5px] text-slate-400/90 mt-1 tabular-nums">
+                  <span>${formatChatTime(m.createdAt)}</span>
+                  ${isMine ? (m.pending
+                    ? '<span class="text-slate-400" title="Sending...">◷</span>'
+                    : (m.failed
+                      ? '<span class="text-rose-400 font-bold" title="Failed to send">!</span>'
+                      : '<span class="text-emerald-400 font-bold" title="Saved to Cloud">✓✓</span>')) : ''}
+                </div>
               </div>
             </div>
           `;
@@ -14952,7 +14959,10 @@
           chatState.room = data.room || chatState.room;
           if (!chatState.needsJoin) {
             chatState.me = data.me;
-            chatState.messages = Array.isArray(data.messages) ? data.messages : [];
+            const serverMsgs = Array.isArray(data.messages) ? data.messages : [];
+            const serverClientIds = new Set(serverMsgs.map(m => m.clientMsgId).filter(Boolean));
+            const stillPending = chatState.messages.filter(m => m.pending && m.clientMsgId && !serverClientIds.has(m.clientMsgId));
+            chatState.messages = [...serverMsgs, ...stillPending];
             if (Array.isArray(data.members)) chatState.members = data.members;
             cacheChatMessagesLocal(chatState.messages).catch(() => {});
             const maxId = chatState.messages.reduce((mx, m) => Math.max(mx, Number(m.id) || 0), 0);
@@ -15007,19 +15017,62 @@
 
       async function sendChatPayload(payload) {
         const clientMsgId = `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-        const res = await lumenChatApi('send-message', {
-          deviceKey: getOrCreateDeviceKey(),
+        const myDk = getOrCreateDeviceKey();
+        const me = chatState.me || {};
+        const optimistic = {
+          id: `tmp_${clientMsgId}`,
           clientMsgId,
-          ...payload
-        });
-        if (res && res.message) {
-          chatState.messages.push(res.message);
+          senderDeviceKey: myDk,
+          senderName: me.displayName || getVisitorName() || 'You',
+          senderRole: me.isPermanentAdmin ? 'admin' : (me.isChatAdmin ? 'chat_admin' : 'member'),
+          msgType: payload.msgType || 'text',
+          textContent: payload.textContent || '',
+          mediaPath: payload.mediaPath || '',
+          mediaStorage: payload.mediaStorage || '',
+          mediaMime: payload.mediaMime || '',
+          mediaName: payload.mediaName || '',
+          mediaSize: payload.mediaSize || 0,
+          mediaDurationMs: payload.mediaDurationMs || 0,
+          gifKey: payload.gifKey || '',
+          mediaUrl: null,
+          mediaUrlExpiresAt: 0,
+          deletedForEveryone: false,
+          deletedByName: '',
+          deletedByRole: '',
+          createdAt: new Date().toISOString(),
+          pending: true,
+          failed: false
+        };
+        // Show instantly like WhatsApp (<1ms) while saving to DB & 10 GB Cloud Backup!
+        chatState.messages.push(optimistic);
+        chatState.lastSig = '';
+        renderChatMessagesList();
+        const listEl = document.getElementById('chatMessageList');
+        if (listEl) listEl.scrollTop = listEl.scrollHeight;
+        try {
+          const res = await lumenChatApi('send-message', {
+            deviceKey: myDk,
+            clientMsgId,
+            ...payload
+          });
+          if (res && res.message) {
+            const idx = chatState.messages.findIndex(m => m.clientMsgId === clientMsgId);
+            if (idx !== -1) chatState.messages[idx] = res.message;
+            else if (!chatState.messages.some(m => m.id === res.message.id)) chatState.messages.push(res.message);
+            chatState.lastSig = '';
+            renderChatMessagesList();
+            markChatAllRead();
+            cacheChatMessagesLocal(chatState.messages).catch(() => {});
+          }
+        } catch (err) {
+          const idx = chatState.messages.findIndex(m => m.clientMsgId === clientMsgId);
+          if (idx !== -1) {
+            chatState.messages[idx].pending = false;
+            chatState.messages[idx].failed = true;
+          }
           chatState.lastSig = '';
           renderChatMessagesList();
-          markChatAllRead();
-          cacheChatMessagesLocal(chatState.messages).catch(() => {});
-          const listEl = document.getElementById('chatMessageList');
-          if (listEl) listEl.scrollTop = listEl.scrollHeight;
+          throw err;
         }
       }
 
@@ -15203,7 +15256,7 @@
         if (chatState.pollTimer) clearInterval(chatState.pollTimer);
         chatState.pollTimer = setInterval(() => {
           if (chatState.isOpen && !document.hidden) syncChatState(false);
-        }, 3500);
+        }, 1500);
         if (window.lucide) lucide.createIcons({ nodes: [modal] });
       }
 
@@ -15545,45 +15598,72 @@
           const menuBtn = e.target.closest('[data-chat-msg-menu]');
           if (menuBtn) {
             e.stopPropagation();
-            const msgId = Number(menuBtn.getAttribute('data-chat-msg-menu'));
-            const msg = chatState.messages.find(m => m.id === msgId);
+            const rawId = menuBtn.getAttribute('data-chat-msg-menu') || '';
+            const msg = chatState.messages.find(m => String(m.id) === rawId);
             if (!msg) return;
             const myDk = getOrCreateDeviceKey();
             const isOwn = msg.senderDeviceKey === myDk;
             const isMod = Boolean(chatState.me && chatState.me.canModerate);
+            const isTemp = Boolean(msg.pending) || String(msg.id).startsWith('tmp_');
             const cm = document.getElementById('contextMenu');
             if (!cm) return;
             const r = menuBtn.getBoundingClientRect();
+            const canCopy = Boolean(msg.textContent) && (!msg.deletedForEveryone || isMod);
             cm.innerHTML = `
-              <button type="button" data-chat-del-mode="for_me" data-chat-del-id="${msgId}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold flex items-center gap-2 cursor-pointer">
-                <i data-lucide="eye-off" class="w-3.5 h-3.5 text-slate-400"></i><span>Delete for Me</span>
-              </button>
-              ${(isOwn || isMod) && !msg.deletedForEveryone ? `
-                <button type="button" data-chat-del-mode="for_everyone" data-chat-del-id="${msgId}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-amber-300 flex items-center gap-2 cursor-pointer">
+              ${canCopy ? `
+                <button type="button" data-chat-copy-id="${escapeHtml(String(msg.id))}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold flex items-center gap-2 cursor-pointer text-[var(--text-primary)]">
+                  <i data-lucide="copy" class="w-3.5 h-3.5 text-emerald-400"></i><span>Copy</span>
+                </button>
+              ` : ''}
+              ${!isTemp ? `
+                <button type="button" data-chat-del-mode="for_me" data-chat-del-id="${escapeHtml(String(msg.id))}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold flex items-center gap-2 cursor-pointer text-[var(--text-primary)]">
+                  <i data-lucide="eye-off" class="w-3.5 h-3.5 text-slate-400"></i><span>Delete for Me</span>
+                </button>
+              ` : ''}
+              ${!isTemp && (isOwn || isMod) && !msg.deletedForEveryone ? `
+                <button type="button" data-chat-del-mode="for_everyone" data-chat-del-id="${escapeHtml(String(msg.id))}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-amber-300 flex items-center gap-2 cursor-pointer">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>Delete for Everyone</span>
                 </button>
               ` : ''}
-              ${isMod ? `
-                <button type="button" data-chat-del-mode="permanent" data-chat-del-id="${msgId}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-500/20 text-xs font-bold text-rose-400 flex items-center gap-2 cursor-pointer">
+              ${!isTemp && isMod ? `
+                <button type="button" data-chat-del-mode="permanent" data-chat-del-id="${escapeHtml(String(msg.id))}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-500/20 text-xs font-bold text-rose-400 flex items-center gap-2 cursor-pointer">
                   <i data-lucide="flame" class="w-3.5 h-3.5"></i><span>Delete Permanently (Admin)</span>
                 </button>
               ` : ''}
             `;
-            cm.style.left = `${Math.max(10, Math.min(window.innerWidth - 234, r.left - 180))}px`;
-            cm.style.top = `${Math.max(10, Math.min(window.innerHeight - 150, r.bottom + 6))}px`;
+            cm.style.zIndex = '120';
+            cm.style.left = `${Math.max(10, Math.min(window.innerWidth - 234, r.right - 224))}px`;
+            cm.style.top = `${Math.max(10, Math.min(window.innerHeight - 180, r.bottom + 6))}px`;
             cm.classList.remove('hidden');
+            requestAnimationFrame(() => cm.classList.add('is-open'));
             if (window.lucide) lucide.createIcons({ nodes: [cm] });
           }
         });
 
-        // Handle contextMenu clicks for Chat Delete actions
+        // Handle contextMenu clicks for Chat Copy & Delete actions
         document.getElementById('contextMenu')?.addEventListener('click', async (e) => {
+          const copyBtn = e.target.closest('[data-chat-copy-id]');
+          if (copyBtn) {
+            e.stopPropagation();
+            const rawId = copyBtn.getAttribute('data-chat-copy-id') || '';
+            const msg = chatState.messages.find(m => String(m.id) === rawId);
+            hideContextMenu();
+            if (msg && msg.textContent) {
+              try {
+                await navigator.clipboard.writeText(msg.textContent);
+                showToast('Message copied!', 'success', 1600);
+              } catch {
+                showToast('Could not copy message.', 'error', 1800);
+              }
+            }
+            return;
+          }
           const delBtn = e.target.closest('[data-chat-del-mode]');
           if (!delBtn) return;
           e.stopPropagation();
           const mode = delBtn.getAttribute('data-chat-del-mode');
           const msgId = Number(delBtn.getAttribute('data-chat-del-id'));
-          document.getElementById('contextMenu')?.classList.add('hidden');
+          hideContextMenu();
           try {
             await lumenChatApi('delete-message', { deviceKey: getOrCreateDeviceKey(), msgId, mode });
             if (mode === 'for_me' || mode === 'permanent') {
@@ -16059,6 +16139,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.4"></script>
+  <script src="./update-overlay.js?v=1.0.0.5"></script>
 </body>
 </html>
