@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.8",
-  "minVersion": "1.0.0.8",
-  "updatedAt": "2026-12-31T11:27:00+05:00",
+  "version": "1.0.0.9",
+  "minVersion": "1.0.0.9",
+  "updatedAt": "2026-12-31T11:32:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.9",
+      "title": "Voice Note Playback Fix & Silent Backend Backup",
+      "note": "Fixed voice note recording & playback across Android/iOS/desktop (250ms timeslice flush, stripped codec MIME parameters, optimistic/signed URL fallback & clear error feedback) and hid all internal backup/IndexedDB labels from the messaging UI while keeping backend storage encrypted & silent."
+    },
     {
       "version": "1.0.0.8",
       "title": "Lumen Pulse Lounge — Unique Futuristic Messages Redesign",

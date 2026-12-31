@@ -9631,70 +9631,6 @@
                 <p id="quickShareStatusTxt" class="text-[11px] text-cyan-400 font-semibold">Copying link...</p>
               </div>
             </div>
-            <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
-          </div>
-          <div class="flex items-center gap-2 mb-4">
-            <input id="quickShareLinkInput" type="text" readonly value="${escapeHtml(url)}" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl surface-inset text-xs font-mono text-[var(--text-primary)] select-all focus:outline-none" />
-            <button id="quickShareCopyBtn" type="button" class="lumen-btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold cursor-pointer shrink-0">Copy</button>
-          </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <a href="https://wa.me/?text=${encMsg}" target="_blank" rel="noopener noreferrer" class="surface-elevated hover:border-emerald-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
-              <i data-lucide="message-circle" class="w-5 h-5 text-emerald-400"></i><span>WhatsApp</span>
-            </a>
-            <a href="https://t.me/share/url?url=${encUrl}&text=${encodeURIComponent(shareText)}" target="_blank" rel="noopener noreferrer" class="surface-elevated hover:border-sky-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
-              <i data-lucide="send" class="w-5 h-5 text-sky-400"></i><span>Telegram</span>
-            </a>
-            <a href="https://www.facebook.com/sharer/sharer.php?u=${encUrl}" target="_blank" rel="noopener noreferrer" class="surface-elevated hover:border-blue-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
-              <i data-lucide="globe" class="w-5 h-5 text-blue-400"></i><span>Facebook</span>
-            </a>
-            <a href="mailto:?subject=${encodeURIComponent('Lumen Music Player')}&body=${encMsg}" class="surface-elevated hover:border-violet-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
-              <i data-lucide="mail" class="w-5 h-5 text-violet-400"></i><span>Email</span>
-            </a>
-          </div>
-        `);
-        const copyBtn = document.getElementById('quickShareCopyBtn');
-        const linkInp = document.getElementById('quickShareLinkInput');
-        const statusTxt = document.getElementById('quickShareStatusTxt');
-        copyTextToClipboard(url).then((copied) => {
-          if (statusTxt) {
-            statusTxt.textContent = copied ? 'Link copied to clipboard!' : 'Copy or pick an app below';
-            statusTxt.className = copied ? 'text-[11px] text-emerald-400 font-semibold' : 'text-[11px] text-slate-400 font-semibold';
-          }
-          if (copyBtn && copied) copyBtn.textContent = 'Copied!';
-        }).catch(() => {});
-        if (copyBtn && linkInp) {
-          copyBtn.addEventListener('click', async () => {
-            linkInp.select();
-            const ok = await copyTextToClipboard(linkInp.value);
-            copyBtn.textContent = ok ? 'Copied!' : 'Select & Ctrl+C';
-            if (ok) showToast('App link copied!', 'success', 2000);
-          });
-        }
-      }
-
-      function openDirectInstallPromptModal() {
-        if (state.isInstalled) {
-          showToast('Lumen Music Player is already installed on this device!', 'info');
-          return;
-        }
-        const promptEvent = state.deferredPrompt || earlyDeferredPrompt || window.__lumenDeferredPrompt;
-        if (!promptEvent) {
-          handleInstallClick();
-          return;
-        }
-        openModal(`
-          <div class="flex items-center justify-between mb-5">
-            <div class="flex items-center gap-3.5">
-              <img src="./icons/icon-192.png" alt="Lumen Music Player" class="w-14 h-14 rounded-2xl shadow-xl border border-white/10 shrink-0" />
-              <div>
-                <h3 class="text-lg font-bold leading-tight">Install Lumen Music Player</h3>
-                <p class="text-xs text-cyan-400 font-medium">Direct App Installation</p>
-                <p class="text-[11px] text-slate-400 mt-0.5">Fast &bull; Offline Ready &bull; No App Store Needed</p>
-              </div>
-            </div>
-            <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
-          </div>
-          <p class="text-xs text-slate-400 leading-relaxed mb-5">
             Install <strong>Lumen Music Player</strong> to dive into studio-grade spatial audio, 10-band DJ &amp; Bass FX, live Mashup Mix, and automatic offline song sync.
           </p>
           <div class="flex items-center justify-end gap-2">
@@ -14935,7 +14871,7 @@
                     ? '<span class="text-slate-300/75" title="Sending...">◷</span>'
                     : (m.failed
                       ? '<span class="text-rose-400 font-bold" title="Failed to send">!</span>'
-                      : '<span class="text-cyan-300 font-bold" title="Saved to Cloud">✓✓</span>')) : ''}
+                      : '<span class="text-cyan-300 font-bold" title="Delivered">✓✓</span>')) : ''}
                 </div>
               </div>
             </div>
@@ -15211,7 +15147,7 @@
           showToast('File must be under 50 MB.', 'error');
           return;
         }
-        const mime = (file.type || '').toLowerCase();
+        const mime = ((file.type || '').toLowerCase().split(';')[0].trim());
         const origName = file.name || 'attachment';
         const extMatch = origName.match(/\.([a-z0-9]{2,5})$/i);
         let ext = extMatch ? extMatch[1].toLowerCase() : '';
@@ -15220,10 +15156,9 @@
           else if (mime.includes('png')) ext = 'png';
           else if (mime.includes('webp')) ext = 'webp';
           else if (mime.includes('jpeg') || mime.includes('jpg')) ext = 'jpg';
-          else if (mime.includes('mp4')) ext = 'mp4';
-          else if (mime.includes('webm')) ext = explicitType === 'voice' ? 'webm' : 'webm';
+          else if (mime.includes('webm')) ext = 'webm';
           else if (mime.includes('ogg')) ext = 'ogg';
-          else if (mime.includes('mp4') || mime.includes('aac') || mime.includes('m4a')) ext = 'm4a';
+          else if (mime.includes('mp4') || mime.includes('aac') || mime.includes('m4a')) ext = explicitType === 'voice' ? 'm4a' : 'mp4';
           else ext = explicitType === 'voice' ? 'webm' : 'jpg';
         }
         let msgType = explicitType;
@@ -15233,11 +15168,12 @@
           else if (mime.startsWith('audio/') || ['m4a','ogg','mp3','aac'].includes(ext)) msgType = 'voice';
           else msgType = 'image';
         }
+        const safeMime = mime || (msgType === 'voice' ? (ext === 'm4a' ? 'audio/mp4' : (ext === 'ogg' ? 'audio/ogg' : 'audio/webm')) : 'application/octet-stream');
 
         const progEl = document.getElementById('chatUploadProgress');
         const progTxt = document.getElementById('chatUploadStatusText');
         if (progEl) progEl.classList.remove('hidden');
-        if (progTxt) progTxt.textContent = `Saving ${msgType} to IndexedDB & 10 GB backup...`;
+        if (progTxt) progTxt.textContent = `Sending ${msgType}...`;
         try {
           const mediaId = `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
           const init = await lumenChatApi('upload-media-init', {
@@ -15245,21 +15181,21 @@
             mediaId,
             ext,
             size: file.size,
-            mimeType: mime
+            mimeType: safeMime
           });
-          await saveChatMediaBlobLocal(init.mediaPath, file, mime);
+          await saveChatMediaBlobLocal(init.mediaPath, file, safeMime);
           const putResp = await fetch(init.uploadUrl, {
             method: 'PUT',
-            headers: { 'Content-Type': mime || 'application/octet-stream' },
+            headers: { 'Content-Type': safeMime },
             body: file
           });
-          if (!putResp.ok) throw new Error(`Cloud upload failed (${putResp.status})`);
+          if (!putResp.ok) throw new Error(`Could not upload ${msgType} (${putResp.status})`);
           await sendChatPayload({
             msgType,
             textContent: '',
             mediaPath: init.mediaPath,
             mediaStorage: init.storage,
-            mediaMime: mime,
+            mediaMime: safeMime,
             mediaName: origName.slice(0, 100),
             mediaSize: file.size,
             mediaDurationMs: durationMs
@@ -15670,7 +15606,7 @@
             rec.onstop = () => {
               const dur = Date.now() - chatState.voiceStartedAt;
               const chunks = chatState.voiceChunks.slice();
-              const recMime = rec.mimeType || 'audio/webm';
+              const recMime = (rec.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm';
               cancelVoiceRecording();
               if (chunks.length > 0 && dur >= 450) {
                 const ext = recMime.includes('mp4') || recMime.includes('aac') ? 'm4a' : (recMime.includes('ogg') ? 'ogg' : 'webm');
@@ -15679,7 +15615,7 @@
                 uploadAndSendChatMedia(file, 'voice', dur);
               }
             };
-            rec.start();
+            rec.start(250);
             document.getElementById('chatInputRow')?.classList.add('hidden');
             const bar = document.getElementById('chatVoiceRecBar');
             bar?.classList.remove('hidden');
@@ -15710,31 +15646,44 @@
           }
           const vpBtn = e.target.closest('[data-chat-voice-play]');
           if (vpBtn) {
-            const msgId = Number(vpBtn.getAttribute('data-chat-voice-play'));
-            const msg = chatState.messages.find(m => m.id === msgId);
+            const rawId = vpBtn.getAttribute('data-chat-voice-play') || '';
+            const msg = chatState.messages.find(m => String(m.id) === rawId);
             if (!msg) return;
+            const msgId = msg.id;
             if (chatState.playingMsgId === msgId && chatState.playingAudio) {
-              if (chatState.playingAudio.paused) chatState.playingAudio.play().catch(() => {});
+              if (chatState.playingAudio.paused) chatState.playingAudio.play().catch(() => showToast('Could not play voice note.', 'error'));
               else chatState.playingAudio.pause();
               renderChatMessagesList();
               return;
             }
             stopActiveVoicePlayback();
-            const url = await resolveChatMediaForMsg(msg);
+            let url = await resolveChatMediaForMsg(msg);
+            if (!url && msg.mediaUrl) url = msg.mediaUrl;
             if (!url) { showToast('Voice note could not load.', 'error'); return; }
-            const au = new Audio(url);
+            const au = new Audio();
+            au.preload = 'auto';
+            au.src = url;
             chatState.playingAudio = au;
             chatState.playingMsgId = msgId;
             au.addEventListener('timeupdate', () => {
               const bar = msgList.querySelector(`[data-chat-voice-bar="${msgId}"]`);
               if (bar && au.duration > 0) bar.style.width = `${Math.min(100, (au.currentTime / au.duration) * 100).toFixed(1)}%`;
             });
+            au.addEventListener('error', () => {
+              if (msg.mediaUrl && au.src !== msg.mediaUrl) {
+                au.src = msg.mediaUrl;
+                au.play().catch(() => showToast('Voice note could not play.', 'error'));
+              } else {
+                stopActiveVoicePlayback();
+                showToast('Voice note could not play.', 'error');
+              }
+            }, { once: true });
             au.addEventListener('ended', () => {
               stopActiveVoicePlayback();
               chatState.lastSig = '';
               renderChatMessagesList();
             });
-            au.play().catch(() => {});
+            au.play().catch(() => showToast('Tap again to play voice note.', 'error'));
             chatState.lastSig = '';
             renderChatMessagesList();
             return;
