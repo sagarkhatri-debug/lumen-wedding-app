@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.3" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.4" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -5417,7 +5417,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.3',
+          lastDeviceVersion: '1.0.0.4',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6384,7 +6384,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.3';
+            const keepName = 'lumen-music-shell-v1.0.0.4';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6573,7 +6573,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.3'
+                version: '1.0.0.4'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6597,7 +6597,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.3'
+                version: '1.0.0.4'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6651,7 +6651,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.3'
+              version: '1.0.0.4'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6668,7 +6668,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.3',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.4',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6688,7 +6688,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.3',
+            deviceVersion: ev.deviceVersion || '1.0.0.4',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6719,8 +6719,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.3')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.3')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.4')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.4')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -9125,7 +9125,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.3';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.4';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -9876,13 +9876,8 @@
               <div class="min-w-0 flex-1 cursor-pointer" data-play-queue-idx="${realIdx}">
                 <div class="text-xs font-semibold truncate">${escapeHtml(t.title)}</div>
                 <div class="text-[11px] text-slate-400 truncate">${escapeHtml(t.artist)}</div>
-            <div class="group flex items-center gap-2.5 p-2 rounded-xl hover:bg-white/5 transition-colors">
-              <img src="${t.cover}" alt="" decoding="async" class="w-9 h-9 rounded-lg object-cover shrink-0 cursor-pointer" data-play-queue-idx="${realIdx}" />
-              <div class="min-w-0 flex-1 cursor-pointer" data-play-queue-idx="${realIdx}">
-                <div class="text-xs font-semibold truncate">${escapeHtml(t.title)}</div>
-                <div class="text-[11px] text-slate-400 truncate">${escapeHtml(t.artist)}</div>
               </div>
-              <button data-remove-queue-idx="${realIdx}" class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-400 transition-all cursor-pointer" title="Remove">
+              <button data-remove-queue-idx="${realIdx}" class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-400 transition-all cursor-pointer shrink-0" title="Remove">
                 ${iconSvg('x', 'w-3.5 h-3.5')}
               </button>
             </div>
@@ -12557,7 +12552,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.3 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.4 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12848,7 +12843,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.3_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.4_' + Date.now().toString(36));
             }
           });
         }
@@ -12893,7 +12888,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.3';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.4';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12919,7 +12914,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.3'
+                version: '1.0.0.4'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12944,14 +12939,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.3',
+                deviceVersion: '1.0.0.4',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.3&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.4&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14104,7 +14099,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.3_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.4_' + Date.now().toString(36));
             }
             return;
           }
@@ -16064,6 +16059,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.3"></script>
+  <script src="./update-overlay.js?v=1.0.0.4"></script>
 </body>
 </html>

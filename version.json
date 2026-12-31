@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.3",
-  "minVersion": "1.0.0.3",
-  "updatedAt": "2026-12-31T11:02:00+05:00",
+  "version": "1.0.0.4",
+  "minVersion": "1.0.0.4",
+  "updatedAt": "2026-12-31T11:07:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.4",
+      "title": "Fix Up Next Queue Nested Layout Bug",
+      "note": "Removed duplicated unclosed row markup inside the right-hand Up Next Queue list so every song row renders straight, clean, and single-line with zero horizontal shifting."
+    },
     {
       "version": "1.0.0.3",
       "title": "Messages Fix (Join, Save & Admin Secret Code) + Faster Auto-Updates",
