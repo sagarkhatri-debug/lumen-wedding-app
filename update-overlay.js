@@ -1,8 +1,8 @@
-/* LUMEN MUSIC PLAYER — Silent Auto-Update + Clean Minimal Update Overlay + Self-Heal Failsafe (v1.0.0.28) */
+/* LUMEN MUSIC PLAYER — Clean Update Screen (No Version / No Changelog) + Self-Heal Failsafe (v1.0.0.29) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.0.28';
+  var APP_VERSION = '1.0.0.29';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -13,7 +13,6 @@
   var HARD_RELOAD_STATS_KEY = 'lumen_hard_reload_stats_v1';
   var PENDING_HR_KEY = 'lumen_pending_hard_reload_v1';
   var HARD_RELOAD_ENABLED_KEY = 'lumen_auto_hard_reload_v1';
-  var SILENT_TRIED_KEY = 'lumen_silent_tried_v1';
   var MIN_SHOW_MS = 650;
   var MAX_WAIT_MS = 5500;
   var COOLDOWN_MS = 4000;
@@ -21,9 +20,6 @@
   var isShowing = false;
   var isGateOpen = false;
   var isFinishing = false;
-  var silentUpdateInFlight = false;
-  var pendingSilentReloadVer = '';
-  var silentReloadHooksBound = false;
   var pendingRemoteVer = '';
   var pendingGateData = null;
   var shownAt = 0;
@@ -377,79 +373,6 @@
     }
   }
 
-  function isAnyAudioPlayingNow() {
-    try {
-      var audios = document.querySelectorAll('audio');
-      for (var i = 0; i < audios.length; i++) {
-        if (!audios[i].paused && !audios[i].ended) return true;
-      }
-    } catch (e) {}
-    return false;
-  }
-
-  function bindSilentReloadHooks() {
-    if (silentReloadHooksBound) return;
-    silentReloadHooksBound = true;
-    var tryFlushSilent = function () {
-      if (!pendingSilentReloadVer || isFinishing || window.__lumenLockingOut) return;
-      if (document.visibilityState === 'hidden' || !isAnyAudioPlayingNow()) {
-        var ver = pendingSilentReloadVer;
-        pendingSilentReloadVer = '';
-        finishUpdateAndReturn(ver, 'silent-auto-update', true);
-      }
-    };
-    try {
-      document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'hidden') tryFlushSilent();
-      });
-      document.addEventListener('pause', tryFlushSilent, true);
-      document.addEventListener('ended', tryFlushSilent, true);
-    } catch (e) {}
-  }
-
-  function wasSilentTriedRecently(ver) {
-    try {
-      var raw = sessionStorage.getItem(SILENT_TRIED_KEY) || localStorage.getItem(SILENT_TRIED_KEY);
-      if (!raw) return false;
-      var parsed = JSON.parse(raw);
-      return Boolean(parsed && parsed.ver === String(ver) && (Date.now() - Number(parsed.at || 0)) < 45000);
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function markSilentTried(ver) {
-    var payload = JSON.stringify({ ver: String(ver), at: Date.now() });
-    try { sessionStorage.setItem(SILENT_TRIED_KEY, payload); } catch (e) {}
-    try { localStorage.setItem(SILENT_TRIED_KEY, payload); } catch (e) {}
-  }
-
-  function performSilentUpdate(remoteVer) {
-    if (window.__lumenLockingOut || isFinishing || silentUpdateInFlight) return Promise.resolve(false);
-    var v = String(remoteVer || '').trim();
-    if (!v || compareVer(v, APP_VERSION) <= 0) return Promise.resolve(false);
-    if (wasSilentTriedRecently(v)) return Promise.resolve(false);
-    silentUpdateInFlight = true;
-    pendingRemoteVer = v;
-    markSilentTried(v);
-    setAckedVersion(v);
-    return clearAllAppCachesAndUpdateSW()
-      .catch(function () {})
-      .then(function () {
-        silentUpdateInFlight = false;
-        if (window.__lumenLockingOut || isFinishing) return false;
-        // If audio is NOT actively playing (or tab is hidden), silently swap into the new version right away.
-        // If a song is playing right now, defer silently until pause/end/background so playback never glitches.
-        if (document.visibilityState === 'hidden' || !isAnyAudioPlayingNow()) {
-          finishUpdateAndReturn(v, 'silent-auto-update', true);
-          return true;
-        }
-        pendingSilentReloadVer = v;
-        bindSilentReloadHooks();
-        return true;
-      });
-  }
-
   function showMandatoryUpdateGate(remoteVer) {
     if (window.__lumenLockingOut || isFinishing) return;
     if (!document.body) {
@@ -473,9 +396,9 @@
     if (!el) {
       el = document.createElement('div');
       el.id = GATE_ID;
-      el.setAttribute('role', 'status');
+      el.setAttribute('role', 'alertdialog');
       el.setAttribute('aria-modal', 'true');
-      el.setAttribute('aria-live', 'polite');
+      el.setAttribute('aria-live', 'assertive');
       document.body.appendChild(el);
     }
 
@@ -483,19 +406,12 @@
       '<div class="lumen-upd-card">',
       '  <div class="lumen-upd-emblem-wrap">',
       '    <div class="lumen-upd-ring"></div>',
-      '    <div class="lumen-upd-core">',
-      '      <div class="lumen-upd-bars">',
-      '        <span style="height:10px"></span>',
-      '        <span style="height:20px"></span>',
-      '        <span style="height:14px"></span>',
-      '        <span style="height:11px"></span>',
-      '      </div>',
-      '    </div>',
+      '    <div class="lumen-upd-core">&#x2B06;&#xFE0F;</div>',
       '  </div>',
-      '  <div class="lumen-upd-badge"><span class="lumen-upd-dot"></span><span>Updating</span></div>',
-      '  <h2 class="lumen-upd-title">Updating App</h2>',
-      '  <p class="lumen-upd-status">Applying the latest update automatically...</p>',
-      '  <button id="lumenMandatoryUpdateBtn" type="button" class="lumen-upd-btn" disabled>Updating...</button>',
+      '  <div class="lumen-upd-badge"><span class="lumen-upd-dot"></span><span>Update Available</span></div>',
+      '  <h2 class="lumen-upd-title">New Update Available</h2>',
+      '  <p class="lumen-upd-status">A new update is ready. Tap below to update and continue using Lumen Music Player.</p>',
+      '  <button id="lumenMandatoryUpdateBtn" type="button" class="lumen-upd-btn">Update the App</button>',
       '  <p class="lumen-upd-safe">Your songs, playlists &amp; login stay 100% safe.</p>',
       '</div>'
     ].join('');
@@ -503,13 +419,29 @@
     void el.offsetWidth;
     el.classList.add('is-visible');
 
-    // Never expose version numbers or changelogs — apply update automatically right away.
-    setAckedVersion(pendingRemoteVer);
-    clearAllAppCachesAndUpdateSW().then(function () {
-      try { el.remove(); } catch (e) {}
-      isGateOpen = false;
-      finishUpdateAndReturn(pendingRemoteVer, 'update-complete', true);
-    });
+    var btn = document.getElementById('lumenMandatoryUpdateBtn');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        btn.disabled = true;
+        btn.textContent = 'Updating...';
+        setAckedVersion(pendingRemoteVer);
+        try {
+          var audios = document.querySelectorAll('audio');
+          for (var i = 0; i < audios.length; i++) audios[i].pause();
+        } catch (e) {}
+        el.classList.remove('is-visible');
+        isGateOpen = false;
+        setTimeout(function () { try { el.remove(); } catch (e) {} }, 180);
+        showUpdateOverlay('Installing latest update...');
+        var clickWatchdog = setTimeout(function () {
+          finishUpdateAndReturn(pendingRemoteVer, 'stuck-watchdog', false);
+        }, 5000);
+        clearAllAppCachesAndUpdateSW().then(function () {
+          clearTimeout(clickWatchdog);
+          finishUpdateAndReturn(pendingRemoteVer, 'update-complete', false);
+        });
+      });
+    }
   }
 
   function ensureOverlay() {
@@ -781,9 +713,9 @@
               return { updated: true, version: remoteVer };
             });
           }
-          // Silent auto-update for every outdated client — zero version pill, zero changelog, zero blocking gate!
-          performSilentUpdate(remoteVer);
-          return { updated: true, silent: true, version: remoteVer };
+          // Show clean update screen with NO version number and NO changelog / change details.
+          showMandatoryUpdateGate(remoteVer);
+          return { updated: false, gateShown: true, version: remoteVer };
         }
         return { updated: false, version: remoteVer || APP_VERSION };
       })
