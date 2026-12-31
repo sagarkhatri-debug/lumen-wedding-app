@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.33" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.1" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -5185,7 +5185,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.2.11',
+          lastDeviceVersion: '1.0.0.1',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -5321,9 +5321,9 @@
           }
           analyser = audioCtx.createAnalyser();
           analyser.fftSize = 512;
-          analyser.smoothingTimeConstant = 0.44;
-          analyser.minDecibels = -76;
-          analyser.maxDecibels = -14;
+          analyser.smoothingTimeConstant = 0.46;
+          analyser.minDecibels = -84;
+          analyser.maxDecibels = -4;
           sourceNode = audioCtx.createMediaElementSource(audioEl);
 
           // Pre-EQ headroom gain prevents heavy bass boosts from digitally clipping
@@ -5631,16 +5631,16 @@
       const vizSideSmooth = new Float32Array(64);
       const vizMainPeaks = new Float32Array(64);
       const vizSidePeaks = new Float32Array(64);
-      let vizRollingPeak = 0.55;
+      let vizRollingPeak = 0.84;
 
-      function sampleRealLogBand(data, bandIdx, bandCount) {
+      function sampleRealLogBand(data, bandIdx, bandCount, bassDrive) {
         if (!data || data.length < 8) return 0;
-        const maxBin = Math.max(4, Math.floor(data.length * 0.78));
+        const maxBin = Math.max(8, Math.floor(data.length * 0.56));
         const minBin = 1;
         const ratio = maxBin / minBin;
         const loF = minBin * Math.pow(ratio, bandIdx / bandCount);
         const hiF = minBin * Math.pow(ratio, (bandIdx + 1) / bandCount);
-        const lo = Math.max(0, Math.min(data.length - 1, Math.floor(loF)));
+        const lo = Math.max(1, Math.min(data.length - 1, Math.floor(loF)));
         const hi = Math.max(lo, Math.min(data.length - 1, Math.ceil(hiF)));
         let sum = 0;
         let peak = 0;
@@ -5651,20 +5651,21 @@
           if (v > peak) peak = v;
           cnt++;
         }
-        // Favor live transients (kicks, snares, claps, hi-hats) over sluggish averages
-        const raw = cnt > 0 ? ((sum / cnt) * 0.38 + peak * 0.62) / 255 : 0;
-        // High-frequency tilt compensation so vocals/cymbals on the right dance as lively as sub-bass
+        const raw = cnt > 0 ? ((sum / cnt) * 0.48 + peak * 0.52) / 255 : 0;
+        // Trim low background floor so soft parts stay calm without floating
+        const gated = Math.max(0, raw - 0.10) / 0.90;
+        // Bass-front progression: on low sound, left/front bass strips react first; as bass & volume build, all strips rise across the full box
         const norm = bandIdx / Math.max(1, bandCount - 1);
-        const tilt = 0.76 + Math.pow(norm, 0.72) * 1.42;
-        const normalized = (raw * tilt) / Math.max(0.38, vizRollingPeak);
-        // Punchy contrast curve so quiet valleys and beat peaks read unmistakably
-        return Math.min(1, Math.pow(Math.max(0, normalized), 1.38));
+        const waveReach = 0.52 + bassDrive * 0.72;
+        const freqWeight = (1.06 - norm * 0.34) * (1 - norm * 0.35 + norm * waveReach * 0.55);
+        const normalized = (gated * freqWeight) / Math.max(0.76, vizRollingPeak);
+        return Math.min(1, Math.pow(Math.max(0, normalized), 1.48));
       }
 
       function drawRoundedBar(ctx, x, y, w, h, r) {
         if (typeof ctx.roundRect === 'function') {
           ctx.beginPath();
-          ctx.roundRect(x, y, w, h, Math.min(r, w * 0.5, h * 0.5));
+          ctx.roundRect(x, y, w, h, Math.min(r, w * 0.46, h * 0.5));
           ctx.fill();
         } else {
           ctx.fillRect(x, y, w, h);
@@ -5685,88 +5686,60 @@
         const isAnyAudioPlaying = Boolean(state.isPlaying || isMashupLive);
         const hasLiveAudio = Boolean(isAnyAudioPlaying && state.visualizerEnabled && data);
 
-        // Track live song energy peak smoothly so quiet verses & loud drops both stay hyper-reactive
+        // Measure genuine low-end bass drive + wide rolling peak without flat-topping loud tracks
+        let bassDrive = 0;
         if (hasLiveAudio && data.length > 8) {
+          let bassSum = 0;
+          for (let k = 1; k <= 5; k++) bassSum += (data[k] || 0) / 255;
+          const bassRaw = bassSum / 5;
+          bassDrive = Math.min(1, Math.max(0, bassRaw * 1.18 - 0.10));
+
           let frameMax = 0;
-          const cap = Math.floor(data.length * 0.72);
+          const cap = Math.floor(data.length * 0.56);
           for (let k = 1; k < cap; k++) {
             const val = (data[k] || 0) / 255;
             if (val > frameMax) frameMax = val;
           }
           if (frameMax > vizRollingPeak) {
-            vizRollingPeak = vizRollingPeak + (frameMax - vizRollingPeak) * 0.35;
+            vizRollingPeak = vizRollingPeak + (frameMax - vizRollingPeak) * 0.25;
           } else {
-            vizRollingPeak = Math.max(0.42, vizRollingPeak * 0.992);
+            vizRollingPeak = Math.max(0.76, vizRollingPeak * 0.996);
           }
         } else {
-          vizRollingPeak = Math.max(0.48, vizRollingPeak * 0.98);
+          vizRollingPeak = Math.max(0.80, vizRollingPeak * 0.99);
         }
 
         const usableH = Math.max(12, h - 10);
-
-        if (isExpanded) {
-          const halfCount = Math.max(12, Math.min(vizMainSmooth.length, Math.floor(barCount / 2)));
-          const gap = 3;
-          const innerPad = 8;
-          const specW = w - innerPad * 2;
-          const barW = Math.max(2, Math.min(5, (specW / 2 - gap * halfCount) / halfCount));
-          const midX = w * 0.5;
-          const grad = getCachedCanvasGradient(ctx, `main_${w}_${h}`, 0, h, 0, 2, [[0, c1], [0.52, c2], [1, c3]]);
-
-          for (let i = 0; i < halfCount; i++) {
-            const target = hasLiveAudio ? sampleRealLogBand(data, i, halfCount) : 0;
-            const prev = vizMainSmooth[i] || 0;
-            // Instant snap up on real beats, crisp silky falloff
-            const cur = target >= prev ? (prev + (target - prev) * 0.84) : (prev + (target - prev) * 0.24);
-            vizMainSmooth[i] = cur < 0.005 ? 0 : cur;
-
-            const prevPk = vizMainPeaks[i] || 0;
-            const pk = vizMainSmooth[i] >= prevPk ? vizMainSmooth[i] : Math.max(vizMainSmooth[i], prevPk - 0.022);
-            vizMainPeaks[i] = pk < 0.008 ? 0 : pk;
-
-            const barH = Math.max(2, Math.round(vizMainSmooth[i] * usableH));
-            const offset = i * (barW + gap) + gap * 0.5;
-            const y = h - barH - 2;
-            ctx.fillStyle = grad;
-            drawRoundedBar(ctx, midX + offset, y, barW, barH, 2);
-            drawRoundedBar(ctx, midX - offset - barW, y, barW, barH, 2);
-
-            if (vizMainPeaks[i] > 0.04) {
-              const pkY = Math.max(1, h - Math.round(vizMainPeaks[i] * usableH) - 6);
-              ctx.fillStyle = 'rgba(255,255,255,0.78)';
-              ctx.fillRect(midX + offset, pkY, barW, 2);
-              ctx.fillRect(midX - offset - barW, pkY, barW, 2);
-            }
-          }
-          return;
-        }
-
-        const safeCount = Math.max(18, Math.min(vizSideSmooth.length, barCount));
-        const gap = 3;
-        const barW = Math.max(2, Math.min(4.5, (w - gap * (safeCount - 1)) / safeCount));
-        const totalDrawW = safeCount * barW + (safeCount - 1) * gap;
-        const startX = Math.max(0, (w - totalDrawW) * 0.5);
-        const grad = getCachedCanvasGradient(ctx, `side_${w}_${h}`, 0, h, w, 0, [[0, c1], [0.52, c2], [1, c3]]);
+        const smoothArr = isExpanded ? vizMainSmooth : vizSideSmooth;
+        const peakArr = isExpanded ? vizMainPeaks : vizSidePeaks;
+        const safeCount = Math.max(isExpanded ? 20 : 14, Math.min(smoothArr.length, barCount));
+        const padX = isExpanded ? 8 : 6;
+        const gap = isExpanded ? 5.5 : 4.5;
+        const specW = Math.max(60, w - padX * 2);
+        // Medium-bold strips (~10.5-11.5px) filling 100% of the rounded container width edge-to-edge
+        const barW = Math.max(4, (specW - gap * (safeCount - 1)) / safeCount);
+        const barRadius = Math.min(4, barW * 0.42);
+        const grad = getCachedCanvasGradient(ctx, `${isExpanded ? 'main' : 'side'}_${w}_${h}`, 0, h, w, 0, [[0, c1], [0.52, c2], [1, c3]]);
 
         for (let i = 0; i < safeCount; i++) {
-          const target = hasLiveAudio ? sampleRealLogBand(data, i, safeCount) : 0;
-          const prev = vizSideSmooth[i] || 0;
-          const cur = target >= prev ? (prev + (target - prev) * 0.84) : (prev + (target - prev) * 0.24);
-          vizSideSmooth[i] = cur < 0.005 ? 0 : cur;
+          const target = hasLiveAudio ? sampleRealLogBand(data, i, safeCount, bassDrive) : 0;
+          const prev = smoothArr[i] || 0;
+          const cur = target >= prev ? (prev + (target - prev) * 0.78) : (prev + (target - prev) * 0.22);
+          smoothArr[i] = cur < 0.004 ? 0 : cur;
 
-          const prevPk = vizSidePeaks[i] || 0;
-          const pk = vizSideSmooth[i] >= prevPk ? vizSideSmooth[i] : Math.max(vizSideSmooth[i], prevPk - 0.024);
-          vizSidePeaks[i] = pk < 0.008 ? 0 : pk;
+          const prevPk = peakArr[i] || 0;
+          const pk = smoothArr[i] >= prevPk ? smoothArr[i] : Math.max(smoothArr[i], prevPk - 0.022);
+          peakArr[i] = pk < 0.008 ? 0 : pk;
 
-          const barH = Math.max(2, Math.round(vizSideSmooth[i] * usableH));
-          const x = startX + i * (barW + gap);
+          const barH = Math.max(3, Math.round(smoothArr[i] * usableH));
+          const x = padX + i * (barW + gap);
           const y = h - barH - 2;
           ctx.fillStyle = grad;
-          drawRoundedBar(ctx, x, y, barW, barH, 2);
+          drawRoundedBar(ctx, x, y, barW, barH, barRadius);
 
-          if (vizSidePeaks[i] > 0.04) {
-            const pkY = Math.max(1, h - Math.round(vizSidePeaks[i] * usableH) - 6);
-            ctx.fillStyle = 'rgba(255,255,255,0.72)';
+          if (peakArr[i] > 0.05) {
+            const pkY = Math.max(1, h - Math.round(peakArr[i] * usableH) - 6);
+            ctx.fillStyle = 'rgba(255,255,255,0.78)';
             ctx.fillRect(x, pkY, barW, 2);
           }
         }
@@ -5811,8 +5784,8 @@
 
           if (!wantCanvas) {
             if (!isAnyAudioPlaying) {
-              if (mainVisible) drawBarsOnCanvas(mainCanvas, null, isLow ? 24 : 48);
-              if (sideVisible) drawBarsOnCanvas(sideCanvas, null, isLow ? 22 : 36);
+              if (mainVisible) drawBarsOnCanvas(mainCanvas, null, isLow ? 22 : (isMid ? 26 : 30));
+              if (sideVisible) drawBarsOnCanvas(sideCanvas, null, isLow ? 16 : 20);
             }
             vizRafId = null;
             return;
@@ -5835,8 +5808,8 @@
               activeBins = freqData;
             }
 
-            if (mainVisible) drawBarsOnCanvas(mainCanvas, activeBins, isLow ? 24 : (isMid ? 36 : 48));
-            if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, isLow ? 22 : (isMid ? 28 : 36));
+            if (mainVisible) drawBarsOnCanvas(mainCanvas, activeBins, isLow ? 22 : (isMid ? 26 : 30));
+            if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, isLow ? 16 : 20);
           }
 
           vizRafId = requestAnimationFrame(tick);
@@ -6179,7 +6152,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.33';
+            const keepName = 'lumen-music-shell-v1.0.0.1';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6368,7 +6341,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.33'
+                version: '1.0.0.1'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6392,7 +6365,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.33'
+                version: '1.0.0.1'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6414,14 +6387,22 @@
         // If backend server reports a newer build than running page, trigger clean update check
         try {
           if (signal.version && window.LumenUpdateScreen && window.LumenUpdateScreen.version) {
-            const pA = String(signal.version).split('.').map(Number);
-            const pB = String(window.LumenUpdateScreen.version).split('.').map(Number);
-            for (let i = 0; i < 3; i++) {
-              if ((pA[i] || 0) > (pB[i] || 0)) {
+            const parseLumenVer = (vs) => {
+              const s = String(vs || '').trim().replace(/^v/i, '');
+              if (!s) return [0, 0, 0, 0, 0];
+              if (!s.includes('.') && /^\d+$/.test(s)) return [0, 0, 0, 0, parseInt(s, 10) || 0];
+              const pts = s.split('.');
+              if (pts.length >= 4) return [2, parseInt(pts[0], 10) || 0, parseInt(pts[1], 10) || 0, parseInt(pts[2], 10) || 0, parseInt(pts[3], 10) || 0];
+              return [1, parseInt(pts[0], 10) || 0, parseInt(pts[1], 10) || 0, parseInt(pts[2], 10) || 0, 0];
+            };
+            const pA = parseLumenVer(signal.version);
+            const pB = parseLumenVer(window.LumenUpdateScreen.version);
+            for (let i = 0; i < 5; i++) {
+              if (pA[i] > pB[i]) {
                 setTimeout(() => { window.LumenUpdateScreen.checkUpdate(); }, 1500);
                 break;
               }
-              if ((pA[i] || 0) < (pB[i] || 0)) break;
+              if (pA[i] < pB[i]) break;
             }
           }
         } catch {}
@@ -6438,7 +6419,7 @@
             module: String(moduleName || 'client'),
             event: String(eventText || 'Auto-fixed transient error'),
             fixesDelta: Number(fixesDelta) || 1,
-            version: '1.2.11'
+            version: '1.0.0.1'
           }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6455,7 +6436,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.2.11',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.1',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6475,7 +6456,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.2.11',
+            deviceVersion: ev.deviceVersion || '1.0.0.1',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6506,8 +6487,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.2.11')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.2.11')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.1')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.1')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -8912,7 +8893,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.1';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -9228,13 +9209,14 @@
         }
       }
 
+      const PRIMARY_PUBLIC_APP_URL = 'https://lumen-music-player.pages.dev/';
       function getAppInstallUrl() {
         try {
-          if (location.protocol === 'http:' || location.protocol === 'https:') {
+          if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
             return new URL('./', window.location.href).href;
           }
         } catch {}
-        return './';
+        return PRIMARY_PUBLIC_APP_URL;
       }
 
       async function copyTextToClipboard(text) {
@@ -12338,7 +12320,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.33 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.1 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12629,7 +12611,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.33_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.1_' + Date.now().toString(36));
             }
           });
         }
@@ -12674,7 +12656,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.33';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.1';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12700,7 +12682,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.33'
+                version: '1.0.0.1'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12725,14 +12707,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.33',
+                deviceVersion: '1.0.0.1',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.33&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.1&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -13885,7 +13867,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.33_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.1_' + Date.now().toString(36));
             }
             return;
           }
@@ -14644,6 +14626,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.33"></script>
+  <script src="./update-overlay.js?v=1.0.0.1"></script>
 </body>
 </html>

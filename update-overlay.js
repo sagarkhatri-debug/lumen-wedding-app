@@ -1,8 +1,8 @@
-/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.2.33) */
+/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.0.0.1) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.2.33';
+  var APP_VERSION = '1.0.0.1';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -91,27 +91,40 @@
   }
 
   /**
-   * Parse semantic versions ("1.0.0", "1.1.0") and legacy build integers ("94".."100").
-   * Legacy integer N maps to [0, 0, N] so v1.0.0 ([1, 0, 0]) is strictly newer than v100.
+   * Parse semantic & 4-part versions:
+   * - Legacy integer ("94".."100") -> [0, 0, 0, 0, N]
+   * - Legacy 3-part ("1.0.0".."1.2.33") -> [1, major, minor, patch, 0]
+   * - Current 4-part series ("1.0.0.1"+) -> [2, a, b, c, d]
    */
   function parseVerTuple(verStr) {
     var s = String(verStr || '').trim().replace(/^v/i, '');
-    if (!s) return [0, 0, 0];
+    if (!s) return [0, 0, 0, 0, 0];
     if (s.indexOf('.') === -1 && /^\d+$/.test(s)) {
-      return [0, 0, parseInt(s, 10) || 0];
+      return [0, 0, 0, 0, parseInt(s, 10) || 0];
     }
     var parts = s.split('.');
+    if (parts.length >= 4) {
+      return [
+        2,
+        parseInt(parts[0], 10) || 0,
+        parseInt(parts[1], 10) || 0,
+        parseInt(parts[2], 10) || 0,
+        parseInt(parts[3], 10) || 0
+      ];
+    }
     return [
+      1,
       parseInt(parts[0], 10) || 0,
       parseInt(parts[1], 10) || 0,
-      parseInt(parts[2], 10) || 0
+      parseInt(parts[2], 10) || 0,
+      0
     ];
   }
 
   function compareVer(aStr, bStr) {
     var a = parseVerTuple(aStr);
     var b = parseVerTuple(bStr);
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 5; i++) {
       if (a[i] > b[i]) return 1;
       if (a[i] < b[i]) return -1;
     }
@@ -120,11 +133,18 @@
 
   function prevSeriesFallback(remStr) {
     var t = parseVerTuple(remStr);
-    if (t[0] === 0 && t[1] === 0) return String(Math.max(1, t[2] - 1));
-    if (t[2] > 0) return t[0] + '.' + t[1] + '.' + (t[2] - 1);
-    if (t[1] > 0) return t[0] + '.' + (t[1] - 1) + '.0';
-    if (t[0] === 1 && t[1] === 0 && t[2] === 0) return '100';
-    return Math.max(0, t[0] - 1) + '.0.0';
+    if (t[0] === 0) return String(Math.max(1, t[4] - 1));
+    if (t[0] === 2) {
+      if (t[1] === 1 && t[2] === 0 && t[3] === 0 && t[4] === 1) return '1.2.33';
+      if (t[4] > 0) return t[1] + '.' + t[2] + '.' + t[3] + '.' + (t[4] - 1);
+      if (t[3] > 0) return t[1] + '.' + t[2] + '.' + (t[3] - 1) + '.9';
+      if (t[2] > 0) return t[1] + '.' + (t[2] - 1) + '.0.0';
+      return Math.max(1, t[1] - 1) + '.0.0.0';
+    }
+    if (t[3] > 0) return t[1] + '.' + t[2] + '.' + (t[3] - 1);
+    if (t[2] > 0) return t[1] + '.' + (t[2] - 1) + '.0';
+    if (t[1] === 1 && t[2] === 0 && t[3] === 0) return '100';
+    return Math.max(0, t[1] - 1) + '.0.0';
   }
 
   function isInPostUpdateCooldown() {

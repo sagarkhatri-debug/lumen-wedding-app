@@ -1,8 +1,13 @@
 {
-  "version": "1.2.33",
-  "minVersion": "1.2.33",
-  "updatedAt": "2026-12-31T10:00:00+05:00",
+  "version": "1.0.0.1",
+  "minVersion": "1.0.0.1",
+  "updatedAt": "2026-12-31T10:15:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.1",
+      "title": "Medium-Bold Full-Width Dynamic DJ Strips, Clean Share Link & v1.0.0.1 Series",
+      "note": "Resized visualizer strips to sleek medium-bold bars filling 100% of both boxes edge-to-edge, tuned FFT dynamic range so soft passages raise front bass bars first while loud bass drops ripple across all strips, pointed every Copy/Share App Link button to https://lumen-music-player.pages.dev/, and started the clean v1.0.0.1 version series."
+    },
     {
       "version": "1.2.33",
       "title": "9 New Luxury Zero-Lag Themes + Backend Song Link Inspector",
