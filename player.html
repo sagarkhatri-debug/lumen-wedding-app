@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.19" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.20" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -2334,6 +2334,22 @@
         </div>
       </div>
 
+      <!-- Room Switcher Bar (Main Room | Room 2 — Admin accesses both without code; users unlock once then switch freely!) -->
+      <div id="chatRoomSwitcherBar" class="hidden px-3.5 sm:px-5 py-2 border-b border-[var(--border-subtle)] bg-black/20 flex items-center gap-2 shrink-0 overflow-x-auto no-scrollbar">
+        <button type="button" data-chat-switch-room="main" class="px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 border border-emerald-400/45 bg-emerald-500/20 text-emerald-200">
+          <i data-lucide="messages-square" class="w-3.5 h-3.5"></i>
+          <span>Main Room</span>
+          <span data-room-lock="main" class="hidden text-[10px]">&#x1F512;</span>
+          <span data-room-count="main" class="text-[10px] opacity-80 tabular-nums">0</span>
+        </button>
+        <button type="button" data-chat-switch-room="room2" class="px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 border border-[var(--border-subtle)] surface-elevated text-slate-300">
+          <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+          <span>Room 2</span>
+          <span data-room-lock="room2" class="hidden text-[10px]">&#x1F512;</span>
+          <span data-room-count="room2" class="text-[10px] opacity-80 tabular-nums">0</span>
+        </button>
+      </div>
+
       <!-- Body Stack (Join Gate OR Active Room + Slide-Over Corner Members Drawer) -->
       <div class="relative flex-1 min-h-0 flex flex-col overflow-hidden">
         <!-- Secret Code + Name Entry Gate (Normal Users Only; Permanent Admin skips straight in!) -->
@@ -2343,8 +2359,8 @@
               <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 flex items-center justify-center">
                 <i data-lucide="lock-keyhole" class="w-6 h-6"></i>
               </div>
-              <h3 class="font-display text-lg font-extrabold text-[var(--text-primary)]">Join Group Messages</h3>
-              <p id="chatJoinSubtitle" class="text-xs text-slate-400">Enter your name and the room secret code to chat with everyone.</p>
+              <h3 id="chatJoinTitle" class="font-display text-lg font-extrabold text-[var(--text-primary)]">Join Group Messages</h3>
+              <p id="chatJoinSubtitle" class="text-xs text-slate-400">Enter your name and room secret code (each room has its own secret code).</p>
             </div>
             <div>
               <label for="chatJoinNameInput" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Enter Your Name</label>
@@ -2356,6 +2372,7 @@
             </div>
             <div id="chatJoinError" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2"></div>
             <button id="chatJoinSubmitBtn" type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-extrabold text-sm cursor-pointer transition-all">Enter Messages &rarr;</button>
+            <button id="chatJoinCancelBtn" type="button" class="hidden w-full py-2 rounded-xl surface-elevated hover:border-[var(--border-strong)] text-xs font-bold text-slate-300 cursor-pointer transition-all">&larr; Back to Room</button>
           </form>
         </div>
 
@@ -5715,7 +5732,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.19',
+          lastDeviceVersion: '1.0.0.20',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6682,7 +6699,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.19';
+            const keepName = 'lumen-music-shell-v1.0.0.20';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6871,7 +6888,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.19'
+                version: '1.0.0.20'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6895,7 +6912,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.19'
+                version: '1.0.0.20'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6949,7 +6966,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.19'
+              version: '1.0.0.20'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6966,7 +6983,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.19',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.20',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6986,7 +7003,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.19',
+            deviceVersion: ev.deviceVersion || '1.0.0.20',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -7017,8 +7034,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.19')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.19')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.20')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.20')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -9454,7 +9471,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.19';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.20';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12892,7 +12909,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.19 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.20 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -13183,7 +13200,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.19_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.20_' + Date.now().toString(36));
             }
           });
         }
@@ -13228,7 +13245,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.19';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.20';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -13254,7 +13271,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.19'
+                version: '1.0.0.20'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -13279,14 +13296,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.19',
+                deviceVersion: '1.0.0.20',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.19&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.20&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14460,7 +14477,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.19_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.20_' + Date.now().toString(36));
             }
             return;
           }
@@ -14880,11 +14897,18 @@
       const chatState = {
         initialized: false,
         isOpen: false,
+        activeRoomId: 'auto', // 'main' | 'room2' | 'auto'
+        pendingJoinRoomId: 'auto',
+        unlockedRooms: [],
+        roomsSummary: [
+          { id: 'main', label: 'Main Room', unlocked: false, memberCount: 0 },
+          { id: 'room2', label: 'Room 2', unlocked: false, memberCount: 0 }
+        ],
         needsJoin: true,
         codeChanged: false,
         previousName: '',
         me: null,
-        room: { onlyAdminsCanText: false, codeEpoch: 1, memberCount: 0, adminRoomSecretCode: '' },
+        room: { id: 'main', label: 'Main Room', onlyAdminsCanText: false, codeEpoch: 1, memberCount: 0, adminRoomSecretCode: '' },
         agentStatus: null,
         roomMutationLockUntil: 0,
         toggleInFlight: false,
@@ -14904,6 +14928,17 @@
         voiceTimer: null,
         playingAudio: null,
         playingMsgId: 0
+      };
+
+      const getChatRoomLabel = (rid) => rid === 'room2' ? 'Room 2' : 'Main Room';
+      const getEffectiveChatRoomId = () => (chatState.activeRoomId === 'room2' ? 'room2' : 'main');
+      const saveActiveRoomPref = (rid) => {
+        if (rid === 'main' || rid === 'room2') {
+          try { localStorage.setItem('lumen_chat_active_room_v1', rid); } catch {}
+        }
+      };
+      const saveUnlockedRoomsPref = (arr) => {
+        try { localStorage.setItem('lumen_chat_unlocked_rooms_v1', JSON.stringify(Array.isArray(arr) ? arr : [])); } catch {}
       };
 
       const chatBlobUrlCache = new Map();
@@ -14928,25 +14963,40 @@
         return chatVaultDbPromise;
       }
 
-      async function cacheChatMessagesLocal(msgs) {
+      async function cacheChatMessagesLocal(msgs, roomIdOpt) {
         const db = await openChatVaultDb();
         if (!db || !Array.isArray(msgs)) return;
+        const rid = (roomIdOpt === 'room2' || roomIdOpt === 'main') ? roomIdOpt : getEffectiveChatRoomId();
         try {
           const tx = db.transaction('messages', 'readwrite');
           const store = tx.objectStore('messages');
-          store.clear();
-          msgs.slice(-80).forEach((m) => { if (m && m.id) store.put(m); });
+          const allReq = store.getAll();
+          allReq.onsuccess = () => {
+            const existing = Array.isArray(allReq.result) ? allReq.result : [];
+            existing.forEach((em) => {
+              const emRid = em && em.roomId === 'room2' ? 'room2' : 'main';
+              if (emRid === rid && em && em.id) store.delete(em.id);
+            });
+            msgs.slice(-80).forEach((m) => {
+              if (m && m.id) store.put({ ...m, roomId: rid });
+            });
+          };
         } catch {}
       }
 
-      async function loadCachedChatMessagesLocal() {
+      async function loadCachedChatMessagesLocal(roomIdOpt) {
         const db = await openChatVaultDb();
         if (!db) return [];
+        const rid = (roomIdOpt === 'room2' || roomIdOpt === 'main') ? roomIdOpt : getEffectiveChatRoomId();
         return new Promise((resolve) => {
           try {
             const tx = db.transaction('messages', 'readonly');
             const req = tx.objectStore('messages').getAll();
-            req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result.sort((a, b) => a.id - b.id) : []);
+            req.onsuccess = () => {
+              const rows = Array.isArray(req.result) ? req.result : [];
+              const filtered = rows.filter((m) => (m && m.roomId === 'room2' ? 'room2' : 'main') === rid);
+              resolve(filtered.sort((a, b) => a.id - b.id));
+            };
             req.onerror = () => resolve([]);
           } catch { resolve([]); }
         });
@@ -15027,12 +15077,15 @@
         if (!token) throw new Error('Session expired.');
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const t = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, 18000) : null;
+        const effectivePayload = (payload && Object.prototype.hasOwnProperty.call(payload, 'roomId'))
+          ? payload
+          : { ...payload, roomId: chatState.activeRoomId || 'auto' };
         let resp;
         try {
           resp = await fetch(`${getCloudUrl()}/functions/v1/lumen-chat`, {
             method: 'POST',
             headers: { ...getCloudAuthHeaders(), 'Content-Type': 'application/json', 'x-lumen-token': token },
-            body: JSON.stringify({ action, ...payload }),
+            body: JSON.stringify({ action, ...effectivePayload }),
             signal: ctrl ? ctrl.signal : undefined
           });
         } finally {
@@ -15221,6 +15274,36 @@
         });
       }
 
+      function renderChatRoomSwitcher() {
+        const bar = document.getElementById('chatRoomSwitcherBar');
+        if (!bar) return;
+        const isPerm = Boolean(state.isPermanentAdmin || (chatState.me && chatState.me.isPermanentAdmin));
+        const unlocked = isPerm ? ['main', 'room2'] : (Array.isArray(chatState.unlockedRooms) ? chatState.unlockedRooms : []);
+        const showBar = isPerm || unlocked.length > 0;
+        bar.classList.toggle('hidden', !showBar);
+        if (!showBar) return;
+        const activeRid = chatState.needsJoin && (chatState.pendingJoinRoomId === 'main' || chatState.pendingJoinRoomId === 'room2')
+          ? chatState.pendingJoinRoomId
+          : getEffectiveChatRoomId();
+        ['main', 'room2'].forEach((rid) => {
+          const btn = bar.querySelector(`[data-chat-switch-room="${rid}"]`);
+          const lockEl = bar.querySelector(`[data-room-lock="${rid}"]`);
+          const cntEl = bar.querySelector(`[data-room-count="${rid}"]`);
+          const sum = (chatState.roomsSummary || []).find(r => r && r.id === rid);
+          const isUnlocked = isPerm || unlocked.includes(rid);
+          const isActive = activeRid === rid;
+          if (lockEl) lockEl.classList.toggle('hidden', isUnlocked);
+          if (cntEl) cntEl.textContent = String((sum && typeof sum.memberCount === 'number') ? sum.memberCount : 0);
+          if (btn) {
+            btn.className = isActive
+              ? (rid === 'room2'
+                ? 'px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 border border-fuchsia-400/50 bg-fuchsia-500/20 text-fuchsia-200'
+                : 'px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 border border-emerald-400/50 bg-emerald-500/20 text-emerald-200')
+              : 'px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 border border-[var(--border-subtle)] surface-elevated text-slate-300 hover:border-[var(--border-strong)]';
+          }
+        });
+      }
+
       function renderChatHeaderAndRoomBanner() {
         const me = chatState.me;
         const room = chatState.room || {};
@@ -15230,11 +15313,17 @@
         const lockBanner = document.getElementById('chatRoomStatusBanner');
         const composerWrap = document.getElementById('chatComposerWrap');
         const textInp = document.getElementById('chatTextInput');
+        const subEl = document.getElementById('chatHeaderSubtitle');
 
         const isAdminOrChatAdmin = Boolean(me && (me.isPermanentAdmin || me.isChatAdmin));
         if (adminBadge) adminBadge.classList.toggle('hidden', !isAdminOrChatAdmin);
         if (cornerBtn) cornerBtn.classList.toggle('hidden', chatState.needsJoin);
         if (cornerCnt) cornerCnt.textContent = String(room.memberCount || chatState.members.length || 0);
+        if (subEl) {
+          const rLabel = getChatRoomLabel(getEffectiveChatRoomId());
+          subEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${getEffectiveChatRoomId() === 'room2' ? 'bg-fuchsia-400' : 'bg-cyan-400'} animate-pulse shrink-0"></span><span>${escapeHtml(rLabel)} &bull; Photos, Videos, GIFs &amp; Voice</span>`;
+        }
+        renderChatRoomSwitcher();
 
         const lockedForMe = Boolean(room.onlyAdminsCanText && !isAdminOrChatAdmin);
         if (lockBanner) lockBanner.classList.toggle('hidden', !room.onlyAdminsCanText);
@@ -15243,7 +15332,7 @@
           composerWrap.classList.toggle('pointer-events-none', lockedForMe);
         }
         if (textInp) {
-          textInp.placeholder = lockedForMe ? 'Only Admins can send messages...' : 'Message everyone...';
+          textInp.placeholder = lockedForMe ? 'Only Admins can send messages...' : `Message ${getChatRoomLabel(getEffectiveChatRoomId())}...`;
         }
       }
 
@@ -15266,10 +15355,12 @@
           const wrongCount = Number(ag.wrongCodeAttempts) || 0;
           const blockedCount = Number(ag.securityBlocks) || 0;
           const lastNote = ag.lastHealNote ? String(ag.lastHealNote) : 'All chat systems healthy';
+          const activeRoomLabel = getChatRoomLabel(getEffectiveChatRoomId());
+          const defaultCodeDisplay = getEffectiveChatRoomId() === 'room2' ? '0000' : '2027';
           adminControlsHtml = `
             <div class="p-3 rounded-2xl surface-elevated border border-amber-500/30 space-y-3">
               <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>Admin Group Controls</span>
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>${escapeHtml(activeRoomLabel)} Controls</span>
               </div>
               <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0">
@@ -15282,7 +15373,7 @@
               </div>
               ${isPerm ? `
                 <div class="pt-2 border-t border-[var(--border-subtle)] space-y-1.5">
-                  <div class="text-xs font-bold text-[var(--text-primary)]">Room Secret Code <span class="text-emerald-400 font-extrabold">(${escapeHtml(room.adminRoomSecretCode || '2027')})</span></div>
+                  <div class="text-xs font-bold text-[var(--text-primary)]">${escapeHtml(activeRoomLabel)} Code <span class="text-emerald-400 font-extrabold">(${escapeHtml(room.adminRoomSecretCode || defaultCodeDisplay)})</span></div>
                   <div class="flex gap-1.5">
                     <input id="chatNewCodeInput" type="text" maxlength="32" placeholder="New secret code..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl surface-inset border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-amber-400" />
                     <button id="chatSaveCodeBtn" type="button" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer shrink-0">Change</button>
@@ -15401,15 +15492,32 @@
         if (!navigator.onLine || !isCloudConfigured()) return;
         chatState.syncing = true;
         chatState.syncStartedAt = Date.now();
+        const reqRoomSnapshot = chatState.activeRoomId || 'auto';
         try {
           const data = await lumenChatApi('chat-state', {
             deviceKey: getOrCreateDeviceKey(),
+            roomId: reqRoomSnapshot,
             includeMembers: Boolean(force || chatState.isOpen)
           });
+          // Ignore stale responses if the user switched rooms mid-flight
+          if (reqRoomSnapshot !== (chatState.activeRoomId || 'auto') && !(reqRoomSnapshot === 'auto' && data.roomId)) {
+            return;
+          }
+          if (Array.isArray(data.unlockedRooms)) {
+            chatState.unlockedRooms = data.unlockedRooms;
+            saveUnlockedRoomsPref(data.unlockedRooms);
+          }
+          if (Array.isArray(data.rooms)) chatState.roomsSummary = data.rooms;
+          if (!data.needsJoin && (data.roomId === 'main' || data.roomId === 'room2')) {
+            chatState.activeRoomId = data.roomId;
+            chatState.pendingJoinRoomId = data.roomId;
+            saveActiveRoomPref(data.roomId);
+          } else if (data.needsJoin && reqRoomSnapshot === 'auto') {
+            chatState.pendingJoinRoomId = 'auto';
+          }
           chatState.needsJoin = Boolean(data.needsJoin);
           chatState.removedByAdmin = Boolean(data.removedByAdmin);
           if (chatState.needsJoin) {
-            try { localStorage.removeItem('lumen_chat_joined_epoch_v1'); } catch {}
             chatState.me = null;
             chatState.messages = [];
             chatState.members = [];
@@ -15433,7 +15541,7 @@
             const stillPending = chatState.messages.filter(m => m.pending && m.clientMsgId && !serverClientIds.has(m.clientMsgId));
             chatState.messages = [...serverMsgs, ...stillPending];
             if (Array.isArray(data.members)) chatState.members = data.members;
-            cacheChatMessagesLocal(chatState.messages).catch(() => {});
+            cacheChatMessagesLocal(chatState.messages, getEffectiveChatRoomId()).catch(() => {});
             const maxId = chatState.messages.reduce((mx, m) => Math.max(mx, Number(m.id) || 0), 0);
             let seenId = 0;
             try { seenId = Number(localStorage.getItem('lumen_chat_last_seen_id_v1') || 0); } catch {}
@@ -15447,24 +15555,39 @@
           if (chatState.isOpen) {
             const joinEl = document.getElementById('chatJoinView');
             const roomEl = document.getElementById('chatRoomView');
+            const joinTitleEl = document.getElementById('chatJoinTitle');
+            const cancelBtn = document.getElementById('chatJoinCancelBtn');
             if (joinEl) joinEl.classList.toggle('hidden', !chatState.needsJoin);
             if (roomEl) roomEl.classList.toggle('hidden', chatState.needsJoin);
+            renderChatRoomSwitcher();
             if (chatState.needsJoin) {
               const nameInp = document.getElementById('chatJoinNameInput');
               const subEl = document.getElementById('chatJoinSubtitle');
+              const targetRid = chatState.pendingJoinRoomId;
+              const targetLabel = (targetRid === 'main' || targetRid === 'room2') ? getChatRoomLabel(targetRid) : '';
+              if (joinTitleEl) {
+                joinTitleEl.textContent = targetLabel ? `Unlock ${targetLabel}` : 'Join Group Messages';
+              }
+              if (cancelBtn) {
+                const otherUnlocked = (chatState.unlockedRooms || []).find(r => r !== targetRid);
+                cancelBtn.classList.toggle('hidden', !otherUnlocked);
+                if (otherUnlocked) cancelBtn.textContent = `← Back to ${getChatRoomLabel(otherUnlocked)}`;
+              }
               if (nameInp && !nameInp.value && (chatState.previousName || getVisitorName())) {
                 nameInp.value = chatState.previousName || getVisitorName();
               }
               if (subEl) {
                 subEl.textContent = chatState.removedByAdmin
-                  ? 'Admin removed you from the group. Enter your name and the Secret Code to join again.'
+                  ? `Admin removed you from ${targetLabel || 'this room'}. Enter your name and Secret Code to join again.`
                   : (chatState.codeChanged
-                    ? 'Admin updated the room Secret Code. Enter your name and the new Secret Code to continue.'
-                    : 'Enter your name and the room Secret Code to chat with everyone.');
+                    ? `Admin updated the ${targetLabel || 'room'} Secret Code. Enter the new code to continue.`
+                    : (targetLabel
+                      ? `Enter ${targetLabel}'s Secret Code once — after that you can switch rooms anytime.`
+                      : 'Enter your name and room Secret Code (each room has its own secret code).'));
               }
               const joinErrEl = document.getElementById('chatJoinError');
               if (joinErrEl && chatState.removedByAdmin) {
-                joinErrEl.textContent = 'You were removed by Admin. Re-enter the Secret Code to rejoin.';
+                joinErrEl.textContent = `You were removed from ${targetLabel || 'this room'} by Admin. Re-enter the Secret Code to rejoin.`;
                 joinErrEl.classList.remove('hidden');
               }
             } else {
@@ -15544,7 +15667,7 @@
             markChatAllRead();
             cacheChatMessagesLocal(chatState.messages).catch(() => {});
             try {
-              if (syncChannel) syncChannel.postMessage({ type: 'chat-new-msg', id: res.message.id, message: res.message });
+              if (syncChannel) syncChannel.postMessage({ type: 'chat-new-msg', roomId: getEffectiveChatRoomId(), id: res.message.id, message: res.message });
             } catch {}
             setTimeout(() => { if (chatState.isOpen && !chatState.syncing) syncChatState(false); }, 60);
           }
@@ -15722,25 +15845,17 @@
         requestAnimationFrame(() => modal.classList.add('is-open'));
         document.getElementById('chatMembersDrawer')?.classList.remove('is-open');
 
-        // Paint cached local messages instantly on first open (zero wait)
-        if (chatState.messages.length === 0) {
-          loadCachedChatMessagesLocal().then((cached) => {
-            if (cached.length > 0 && chatState.messages.length === 0) {
-              chatState.messages = cached;
-              if (state.isPermanentAdmin) {
-                chatState.needsJoin = false;
-                chatState.me = { deviceKey: getOrCreateDeviceKey(), displayName: getVisitorName() || 'Sagar Khatri', isPermanentAdmin: true, isChatAdmin: true, canSend: true, canModerate: true };
-                document.getElementById('chatJoinView')?.classList.add('hidden');
-                document.getElementById('chatRoomView')?.classList.remove('hidden');
-                renderChatHeaderAndRoomBanner();
-                renderChatMessagesList();
-              }
-            }
-          });
-        }
+        try {
+          const savedRoom = localStorage.getItem('lumen_chat_active_room_v1');
+          if (savedRoom === 'main' || savedRoom === 'room2') chatState.activeRoomId = savedRoom;
+          const savedUn = JSON.parse(localStorage.getItem('lumen_chat_unlocked_rooms_v1') || '[]');
+          if (Array.isArray(savedUn) && savedUn.length > 0) chatState.unlockedRooms = savedUn;
+        } catch {}
 
         if (state.isPermanentAdmin) {
           chatState.needsJoin = false;
+          chatState.unlockedRooms = ['main', 'room2'];
+          if (chatState.activeRoomId !== 'room2') chatState.activeRoomId = 'main';
           if (!chatState.me || !chatState.me.isPermanentAdmin) {
             chatState.me = { deviceKey: getOrCreateDeviceKey(), displayName: getVisitorName() || 'Sagar Khatri', isPermanentAdmin: true, isChatAdmin: true, canSend: true, canModerate: true };
           }
@@ -15753,6 +15868,21 @@
           document.getElementById('chatJoinView')?.classList.add('hidden');
           document.getElementById('chatRoomView')?.classList.remove('hidden');
         }
+
+        // Paint cached local messages instantly for the active room
+        if (chatState.messages.length === 0) {
+          const loadRid = getEffectiveChatRoomId();
+          loadCachedChatMessagesLocal(loadRid).then((cached) => {
+            if (cached.length > 0 && chatState.messages.length === 0 && getEffectiveChatRoomId() === loadRid) {
+              chatState.messages = cached;
+              if (state.isPermanentAdmin || chatState.unlockedRooms.includes(loadRid)) {
+                renderChatHeaderAndRoomBanner();
+                renderChatMessagesList();
+              }
+            }
+          });
+        }
+
         renderChatHeaderAndRoomBanner();
         syncChatState(true);
         if (chatState.pollTimer) clearInterval(chatState.pollTimer);
@@ -15760,6 +15890,71 @@
           if (chatState.isOpen && !document.hidden && !chatState.isScrolling) syncChatState(false);
         }, 900);
         if (window.lucide) lucide.createIcons({ nodes: [modal] });
+      }
+
+      async function switchChatRoom(targetRoomId) {
+        const rid = targetRoomId === 'room2' ? 'room2' : 'main';
+        if (rid === chatState.activeRoomId && !chatState.needsJoin) return;
+        stopActiveVoicePlayback();
+        cancelVoiceRecording();
+        chatState.pickerMode = null;
+        renderChatPickerTray();
+        chatState.draftSecretCode = '';
+        chatState.roomMutationLockUntil = 0;
+        document.getElementById('chatMembersDrawer')?.classList.remove('is-open');
+
+        const isPerm = Boolean(state.isPermanentAdmin || (chatState.me && chatState.me.isPermanentAdmin));
+        const isUnlocked = isPerm || (chatState.unlockedRooms || []).includes(rid);
+
+        if (!isUnlocked) {
+          chatState.activeRoomId = rid;
+          chatState.pendingJoinRoomId = rid;
+          chatState.needsJoin = true;
+          chatState.codeChanged = false;
+          chatState.removedByAdmin = false;
+          const joinEl = document.getElementById('chatJoinView');
+          const roomEl = document.getElementById('chatRoomView');
+          const joinTitle = document.getElementById('chatJoinTitle');
+          const joinSub = document.getElementById('chatJoinSubtitle');
+          const joinErr = document.getElementById('chatJoinError');
+          const codeInp = document.getElementById('chatJoinCodeInput');
+          const nameInp = document.getElementById('chatJoinNameInput');
+          const cancelBtn = document.getElementById('chatJoinCancelBtn');
+          if (joinEl) joinEl.classList.remove('hidden');
+          if (roomEl) roomEl.classList.add('hidden');
+          if (joinTitle) joinTitle.textContent = `Unlock ${getChatRoomLabel(rid)}`;
+          if (joinSub) joinSub.textContent = `Enter ${getChatRoomLabel(rid)}'s Secret Code once — after that you can switch rooms anytime.`;
+          if (joinErr) joinErr.classList.add('hidden');
+          if (codeInp) codeInp.value = '';
+          if (nameInp && !nameInp.value) nameInp.value = chatState.previousName || (chatState.me && chatState.me.displayName) || getVisitorName() || '';
+          const otherUnlocked = (chatState.unlockedRooms || []).find(r => r !== rid);
+          if (cancelBtn) {
+            cancelBtn.classList.toggle('hidden', !otherUnlocked);
+            if (otherUnlocked) cancelBtn.textContent = `← Back to ${getChatRoomLabel(otherUnlocked)}`;
+          }
+          renderChatRoomSwitcher();
+          setTimeout(() => { try { codeInp?.focus(); } catch {} }, 80);
+          return;
+        }
+
+        chatState.activeRoomId = rid;
+        chatState.pendingJoinRoomId = rid;
+        chatState.needsJoin = false;
+        chatState.messages = [];
+        chatState.members = [];
+        chatState.lastSig = '';
+        saveActiveRoomPref(rid);
+        document.getElementById('chatJoinView')?.classList.add('hidden');
+        document.getElementById('chatRoomView')?.classList.remove('hidden');
+        const listEl = document.getElementById('chatMessageList');
+        if (listEl) listEl.innerHTML = `<div class="chat-loading-placeholder text-center py-12 text-xs text-slate-400">Switching to ${escapeHtml(getChatRoomLabel(rid))}...</div>`;
+        renderChatHeaderAndRoomBanner();
+        const cached = await loadCachedChatMessagesLocal(rid);
+        if (cached.length > 0 && chatState.activeRoomId === rid && chatState.messages.length === 0) {
+          chatState.messages = cached;
+          renderChatMessagesList();
+        }
+        await syncChatState(true);
       }
 
       function closeMessagesModal() {
@@ -15882,7 +16077,19 @@
         if (chatState.initialized) return;
         chatState.initialized = true;
         try {
-          if (Number(localStorage.getItem('lumen_chat_joined_epoch_v1') || 0) > 0) {
+          const savedRoom = localStorage.getItem('lumen_chat_active_room_v1');
+          if (savedRoom === 'main' || savedRoom === 'room2') chatState.activeRoomId = savedRoom;
+          const savedUn = JSON.parse(localStorage.getItem('lumen_chat_unlocked_rooms_v1') || '[]');
+          if (Array.isArray(savedUn) && savedUn.length > 0) {
+            chatState.unlockedRooms = savedUn;
+            if (savedUn.includes(chatState.activeRoomId)) chatState.needsJoin = false;
+            else if (savedUn[0] === 'main' || savedUn[0] === 'room2') {
+              chatState.activeRoomId = savedUn[0];
+              chatState.needsJoin = false;
+            }
+          } else if (Number(localStorage.getItem('lumen_chat_joined_epoch_v1') || 0) > 0) {
+            chatState.activeRoomId = 'main';
+            chatState.unlockedRooms = ['main'];
             chatState.needsJoin = false;
           }
         } catch {}
@@ -15927,6 +16134,8 @@
           syncChannel.addEventListener('message', (ev) => {
             const d = ev && ev.data;
             if (!d || d.type !== 'chat-new-msg' || !d.message) return;
+            const msgRoom = d.roomId === 'room2' ? 'room2' : 'main';
+            if (msgRoom !== getEffectiveChatRoomId()) return;
             if (!chatState.messages.some(m => m.id === d.message.id || (d.message.clientMsgId && m.clientMsgId === d.message.clientMsgId))) {
               chatState.messages.push(d.message);
               chatState.lastSig = '';
@@ -15937,6 +16146,18 @@
             }
           });
         }
+
+        // Room Switcher pills (Main Room | Room 2)
+        document.getElementById('chatRoomSwitcherBar')?.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-chat-switch-room]');
+          if (!btn) return;
+          const rid = btn.getAttribute('data-chat-switch-room');
+          if (rid === 'main' || rid === 'room2') switchChatRoom(rid);
+        });
+        document.getElementById('chatJoinCancelBtn')?.addEventListener('click', () => {
+          const otherUnlocked = (chatState.unlockedRooms || []).find(r => r !== chatState.pendingJoinRoomId);
+          if (otherUnlocked) switchChatRoom(otherUnlocked);
+        });
 
         // Global [data-open-messages] delegation (Sidebar, Top Header, Mobile Pills)
         document.addEventListener('click', (e) => {
@@ -15991,7 +16212,7 @@
         });
         drawerClose?.addEventListener('click', () => drawer?.classList.remove('is-open'));
 
-        // Join Room Form (Normal Users with Name + Secret Code 2027)
+        // Join Room Form (Smart auto-route: 2027 -> Main Room, 0000 -> Room 2; once unlocked, no re-prompt!)
         joinForm?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const nameVal = (document.getElementById('chatJoinNameInput')?.value || '').trim();
@@ -16001,19 +16222,35 @@
           if (errEl) errEl.classList.add('hidden');
           if (subBtn) { subBtn.disabled = true; subBtn.textContent = 'Checking code...'; }
           try {
+            const targetRoomReq = (chatState.pendingJoinRoomId === 'main' || chatState.pendingJoinRoomId === 'room2')
+              ? chatState.pendingJoinRoomId
+              : 'auto';
             const res = await lumenChatApi('join-room', {
               deviceKey: getOrCreateDeviceKey(),
+              roomId: targetRoomReq,
               displayName: nameVal,
               secretCode: codeVal
             });
+            const joinedRid = res.roomId === 'room2' ? 'room2' : 'main';
+            chatState.activeRoomId = joinedRid;
+            chatState.pendingJoinRoomId = joinedRid;
             chatState.needsJoin = false;
             chatState.me = res.me;
             chatState.room = res.room;
-            try { localStorage.setItem('lumen_chat_joined_epoch_v1', String((res.room && res.room.codeEpoch) || 1)); } catch {}
+            chatState.messages = [];
+            chatState.members = [];
+            chatState.lastSig = '';
+            if (Array.isArray(res.unlockedRooms)) {
+              chatState.unlockedRooms = res.unlockedRooms;
+              saveUnlockedRoomsPref(res.unlockedRooms);
+            }
+            saveActiveRoomPref(joinedRid);
+            const codeInp = document.getElementById('chatJoinCodeInput');
+            if (codeInp) codeInp.value = '';
             document.getElementById('chatJoinView')?.classList.add('hidden');
             document.getElementById('chatRoomView')?.classList.remove('hidden');
             await syncChatState(true);
-            showToast('Welcome to Group Messages!', 'success', 2000);
+            showToast(`Welcome to ${getChatRoomLabel(joinedRid)}!`, 'success', 2200);
           } catch (err) {
             if (errEl) {
               errEl.textContent = err && err.message ? err.message : 'Invalid secret code.';
@@ -16939,6 +17176,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.19"></script>
+  <script src="./update-overlay.js?v=1.0.0.20"></script>
 </body>
 </html>

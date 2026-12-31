@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.19",
-  "minVersion": "1.0.0.19",
-  "updatedAt": "2026-12-31T19:03:00+05:00",
+  "version": "1.0.0.20",
+  "minVersion": "1.0.0.20",
+  "updatedAt": "2026-12-31T19:15:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.20",
+      "title": "Dual Secret Rooms in Messages (Main Room 2027 & Room 2 0000)",
+      "note": "Added a second isolated chat room inside Messages with its own secret code (Main Room: 2027, Room 2: 0000). Enter either code once to unlock that room and switch freely anytime with the top room switcher pills. Admin enters both rooms directly with zero code and gets independent per-room controls (Only Admins Can Text, Secret Code, Remove & Make Admin)."
+    },
     {
       "version": "1.0.0.19",
       "title": "Cleaner Mobile Header (Remove + Icon on Phones)",

@@ -17,6 +17,16 @@ const INFERRED_B2_REGION = (BACKUP_S3_ENDPOINT.match(/s3\.([a-z0-9-]+)\.backblaz
 const BACKUP_S3_REGION = BACKUP_S3_REGION_RAW && BACKUP_S3_REGION_RAW.toLowerCase() !== 'auto' ? BACKUP_S3_REGION_RAW : (INFERRED_B2_REGION || BACKUP_S3_REGION_RAW || 'auto');
 
 const DEFAULT_SECRET_CODE = '2027';
+const DEFAULT_SECRET_CODE_ROOM2 = '0000';
+const ROOM_IDS = ['main', 'room2'] as const;
+type ChatRoomId = typeof ROOM_IDS[number];
+const ROOM_DEFS: Record<ChatRoomId, { id: ChatRoomId; label: string; configKey: string; defaultCode: string }> = {
+  main: { id: 'main', label: 'Main Room', configKey: 'chat_room_config', defaultCode: DEFAULT_SECRET_CODE },
+  room2: { id: 'room2', label: 'Room 2', configKey: 'chat_room_config_room2', defaultCode: DEFAULT_SECRET_CODE_ROOM2 },
+};
+function normalizeRoomId(raw: unknown): ChatRoomId {
+  return String(raw || '').trim().toLowerCase() === 'room2' ? 'room2' : 'main';
+}
 const MAX_BODY_BYTES = 24 * 1024;
 const MAX_MEDIA_UPLOAD_BYTES = 50 * 1024 * 1024;
 const SIGNED_READ_TTL_SEC = 14400;
@@ -275,16 +285,17 @@ async function patchChatAgent(
   return next;
 }
 
-async function getChatRoomConfig(admin: any): Promise<{ cfg: ChatRoomConfig; healed: boolean }> {
+async function getChatRoomConfig(admin: any, roomId: ChatRoomId = 'main'): Promise<{ cfg: ChatRoomConfig; healed: boolean }> {
+  const def = ROOM_DEFS[roomId] || ROOM_DEFS.main;
   try {
-    const { data } = await admin.from('lumen_runtime_config').select('value').eq('key', 'chat_room_config').maybeSingle();
+    const { data } = await admin.from('lumen_runtime_config').select('value').eq('key', def.configKey).maybeSingle();
     if (data && data.value) {
       const parsed = JSON.parse(data.value);
       if (parsed && typeof parsed.secretCodeHash === 'string' && parsed.secretCodeHash.length >= 20) {
         return {
           cfg: {
             secretCodeHash: parsed.secretCodeHash,
-            secretCodeAdminView: typeof parsed.secretCodeAdminView === 'string' && parsed.secretCodeAdminView.trim() ? parsed.secretCodeAdminView : DEFAULT_SECRET_CODE,
+            secretCodeAdminView: typeof parsed.secretCodeAdminView === 'string' && parsed.secretCodeAdminView.trim() ? parsed.secretCodeAdminView : def.defaultCode,
             codeEpoch: Math.max(1, Number(parsed.codeEpoch) || 1),
             onlyAdminsCanText: parsed.onlyAdminsCanText === true,
             updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
@@ -297,8 +308,8 @@ async function getChatRoomConfig(admin: any): Promise<{ cfg: ChatRoomConfig; hea
   } catch {}
   const nowIso = new Date().toISOString();
   const seeded: ChatRoomConfig = {
-    secretCodeHash: await hashRoomSecret(DEFAULT_SECRET_CODE),
-    secretCodeAdminView: DEFAULT_SECRET_CODE,
+    secretCodeHash: await hashRoomSecret(def.defaultCode),
+    secretCodeAdminView: def.defaultCode,
     codeEpoch: 1,
     onlyAdminsCanText: false,
     updatedAt: nowIso,
@@ -306,7 +317,7 @@ async function getChatRoomConfig(admin: any): Promise<{ cfg: ChatRoomConfig; hea
   };
   try {
     await admin.from('lumen_runtime_config').upsert({
-      key: 'chat_room_config',
+      key: def.configKey,
       value: JSON.stringify(seeded),
       updated_at: nowIso,
     }, { onConflict: 'key' });
@@ -316,9 +327,42 @@ async function getChatRoomConfig(admin: any): Promise<{ cfg: ChatRoomConfig; hea
     secretCodeGateActive: true,
     autoHeals: cur.autoHeals + 1,
     lastHealedAt: nowIso,
-    lastHealNote: 'Auto-restored missing Secret Code Gate (2027)',
+    lastHealNote: `Auto-initialized Secret Code Gate for ${def.label} (${def.defaultCode})`,
   }));
   return { cfg: seeded, healed: true };
+}
+
+async function getAllRoomConfigs(admin: any): Promise<Record<ChatRoomId, ChatRoomConfig>> {
+  const [m, r2] = await Promise.all([
+    getChatRoomConfig(admin, 'main'),
+    getChatRoomConfig(admin, 'room2'),
+  ]);
+  return { main: m.cfg, room2: r2.cfg };
+}
+
+async function getMemberRowsForDevice(admin: any, dk: string): Promise<Record<ChatRoomId, any | null>> {
+  const { data, error } = await admin.from('lumen_chat_members').select('*').eq('device_key', dk);
+  if (error) throw new Error(`Chat DB read failed: ${error.message}`);
+  const out: Record<ChatRoomId, any | null> = { main: null, room2: null };
+  for (const row of (data || [])) {
+    const rid = normalizeRoomId(row.room_id);
+    out[rid] = row;
+  }
+  return out;
+}
+
+function getUnlockedRoomIds(
+  isPermAdmin: boolean,
+  cfgs: Record<ChatRoomId, ChatRoomConfig>,
+  membersByRoom: Record<ChatRoomId, any | null>,
+): ChatRoomId[] {
+  if (isPermAdmin) return ['main', 'room2'];
+  const out: ChatRoomId[] = [];
+  for (const rid of ROOM_IDS) {
+    const m = membersByRoom[rid];
+    if (m && Number(m.code_epoch) === cfgs[rid].codeEpoch) out.push(rid);
+  }
+  return out;
 }
 
 async function formatMessagesForViewer(
@@ -357,6 +401,7 @@ async function formatMessagesForViewer(
     const hideBody = isDeleted && !isModeratorView;
     return {
       id: Number(r.id),
+      roomId: normalizeRoomId(r.room_id),
       clientMsgId: String(r.client_msg_id || ''),
       senderDeviceKey: String(r.sender_device_key || ''),
       senderName: String(r.sender_name || 'Member'),
@@ -418,58 +463,74 @@ Deno.serve(async (req: Request) => {
     debugStep = 'verifyPermanentAdmin:' + action;
     const permAdmin = await verifyPermanentAdmin(admin, dk);
     const isPermAdmin = permAdmin.ok;
-    debugStep = 'getChatRoomConfig:' + action;
-    const { cfg } = await getChatRoomConfig(admin);
+    debugStep = 'getChatRoomConfigs:' + action;
+    const cfgs = await getAllRoomConfigs(admin);
     const nowIso = new Date().toISOString();
+    const requestedRoomRaw = typeof body.roomId === 'string' ? body.roomId.trim().toLowerCase() : '';
+    const isAutoRoom = !requestedRoomRaw || requestedRoomRaw === 'auto';
 
-    debugStep = 'fetchMember:' + action;
-    let member: any = null;
-    const { data: exMember, error: exErr } = await admin.from('lumen_chat_members').select('*').eq('device_key', dk).maybeSingle();
-    if (exErr) {
+    debugStep = 'fetchMembers:' + action;
+    let membersByRoom: Record<ChatRoomId, any | null>;
+    try {
+      membersByRoom = await getMemberRowsForDevice(admin, dk);
+    } catch (exErr: any) {
       console.error('[lumen-chat-exMember]', exErr);
-      return jsonResp(502, { ok: false, error: `Chat DB read failed: ${exErr.message}` }, cors);
+      return jsonResp(502, { ok: false, error: exErr?.message || 'Chat DB read failed' }, cors);
     }
-    member = exMember;
     debugStep = 'action:' + action;
-
-  if (isPermAdmin) {
-    const adminName = permAdmin.name || 'Sagar Khatri';
-    if (!member) {
-      const { data: ins } = await admin.from('lumen_chat_members').insert({
-        device_key: dk,
-        display_name: adminName,
-        is_permanent_admin: true,
-        is_chat_admin: true,
-        code_epoch: cfg.codeEpoch,
-        joined_at: nowIso,
-        last_seen_at: nowIso,
-      }).select('*').single();
-      member = ins;
-    } else {
-      const { data: upd } = await admin.from('lumen_chat_members').update({
-        is_permanent_admin: true,
-        is_chat_admin: true,
-        code_epoch: cfg.codeEpoch,
-        last_seen_at: nowIso,
-      }).eq('device_key', dk).select('*').single();
-      if (upd) member = upd;
-    }
-  }
 
   // 0. Lightweight app-wide Online/Offline presence heartbeat (works even if user never joined chat!)
   if (action === 'presence-ping') {
     try { await admin.from('lumen_visitors').update({ updated_at: nowIso }).eq('device_key', dk); } catch {}
-    if (member) {
+    if (membersByRoom.main || membersByRoom.room2) {
       try { await admin.from('lumen_chat_members').update({ last_seen_at: nowIso }).eq('device_key', dk); } catch {}
     }
     return jsonResp(200, { ok: true, ts: nowIso }, cors);
   }
 
-  // 1. Join Group Room with Name + Secret Code (non-Admin users)
+  // Ensure Permanent Admin has member records in BOTH rooms automatically (zero secret code ever needed!)
+  if (isPermAdmin) {
+    const adminName = permAdmin.name || 'Sagar Khatri';
+    for (const rid of ROOM_IDS) {
+      const existing = membersByRoom[rid];
+      if (!existing) {
+        const { data: ins } = await admin.from('lumen_chat_members').insert({
+          room_id: rid,
+          device_key: dk,
+          display_name: adminName,
+          is_permanent_admin: true,
+          is_chat_admin: true,
+          code_epoch: cfgs[rid].codeEpoch,
+          joined_at: nowIso,
+          last_seen_at: nowIso,
+        }).select('*').single();
+        membersByRoom[rid] = ins;
+      } else {
+        const { data: upd } = await admin.from('lumen_chat_members').update({
+          is_permanent_admin: true,
+          is_chat_admin: true,
+          code_epoch: cfgs[rid].codeEpoch,
+          last_seen_at: nowIso,
+        }).eq('room_id', rid).eq('device_key', dk).select('*').single();
+        if (upd) membersByRoom[rid] = upd;
+      }
+    }
+  }
+
+  let unlockedRooms = getUnlockedRoomIds(isPermAdmin, cfgs, membersByRoom);
+  let roomId: ChatRoomId = isAutoRoom
+    ? (isPermAdmin ? 'main' : (unlockedRooms[0] || 'main'))
+    : normalizeRoomId(requestedRoomRaw);
+  let cfg = cfgs[roomId];
+  let member = membersByRoom[roomId];
+
+  // 1. Join Group Room with Name + Secret Code (smart auto-routing: 2027 -> main, 0000 -> room2!)
   if (action === 'join-room') {
     if (isPermAdmin) {
       return jsonResp(200, {
         ok: true,
+        roomId,
+        unlockedRooms: ['main', 'room2'],
         me: {
           deviceKey: dk,
           displayName: member?.display_name || permAdmin.name || 'Sagar Khatri',
@@ -479,6 +540,8 @@ Deno.serve(async (req: Request) => {
           canModerate: true,
         },
         room: {
+          id: roomId,
+          label: ROOM_DEFS[roomId].label,
           onlyAdminsCanText: cfg.onlyAdminsCanText,
           codeEpoch: cfg.codeEpoch,
           adminRoomSecretCode: cfg.secretCodeAdminView,
@@ -499,7 +562,32 @@ Deno.serve(async (req: Request) => {
     if (!displayName || displayName.length < 2) {
       return jsonResp(400, { ok: false, error: 'Please enter your name (at least 2 characters).' }, cors);
     }
-    if (!rawCode || !(await verifyRoomSecretConstantTime(rawCode, cfg.secretCodeHash))) {
+    if (!rawCode) {
+      return jsonResp(403, { ok: false, wrongSecretCode: true, error: 'Please enter a valid Secret Code.' }, cors);
+    }
+
+    const matchMain = await verifyRoomSecretConstantTime(rawCode, cfgs.main.secretCodeHash);
+    const matchRoom2 = await verifyRoomSecretConstantTime(rawCode, cfgs.room2.secretCodeHash);
+    let targetRoom: ChatRoomId | null = null;
+    if (!isAutoRoom) {
+      const requestedTarget = normalizeRoomId(requestedRoomRaw);
+      if (requestedTarget === 'main' && matchMain) targetRoom = 'main';
+      else if (requestedTarget === 'room2' && matchRoom2) targetRoom = 'room2';
+      else if ((requestedTarget === 'main' && matchRoom2) || (requestedTarget === 'room2' && matchMain)) {
+        const otherLabel = requestedTarget === 'main' ? ROOM_DEFS.room2.label : ROOM_DEFS.main.label;
+        const reqLabel = ROOM_DEFS[requestedTarget].label;
+        return jsonResp(403, {
+          ok: false,
+          wrongSecretCode: true,
+          error: `Yeh code ${otherLabel} ka hai — ${reqLabel} ka sahi secret code dalein.`,
+        }, cors);
+      }
+    } else {
+      if (matchMain) targetRoom = 'main';
+      else if (matchRoom2) targetRoom = 'room2';
+    }
+
+    if (!targetRoom) {
       await patchChatAgent(admin, (cur) => ({
         ...cur,
         wrongCodeAttempts: cur.wrongCodeAttempts + 1,
@@ -507,15 +595,20 @@ Deno.serve(async (req: Request) => {
       await new Promise((r) => setTimeout(r, 450));
       return jsonResp(403, { ok: false, wrongSecretCode: true, error: 'Wrong Secret Code! Admin se sahi secret code puch kar enter karein.' }, cors);
     }
-    if (member) {
+
+    roomId = targetRoom;
+    cfg = cfgs[roomId];
+    const exRow = membersByRoom[roomId];
+    if (exRow) {
       const { data: upd } = await admin.from('lumen_chat_members').update({
         display_name: displayName,
         code_epoch: cfg.codeEpoch,
         last_seen_at: nowIso,
-      }).eq('device_key', dk).select('*').single();
-      member = upd || member;
+      }).eq('room_id', roomId).eq('device_key', dk).select('*').single();
+      membersByRoom[roomId] = upd || { ...exRow, display_name: displayName, code_epoch: cfg.codeEpoch };
     } else {
       const { data: ins } = await admin.from('lumen_chat_members').insert({
+        room_id: roomId,
         device_key: dk,
         display_name: displayName,
         is_permanent_admin: false,
@@ -524,11 +617,15 @@ Deno.serve(async (req: Request) => {
         joined_at: nowIso,
         last_seen_at: nowIso,
       }).select('*').single();
-      member = ins;
+      membersByRoom[roomId] = ins;
     }
+    member = membersByRoom[roomId];
+    unlockedRooms = getUnlockedRoomIds(false, cfgs, membersByRoom);
     const isChatAdmin = member?.is_chat_admin === true;
     return jsonResp(200, {
       ok: true,
+      roomId,
+      unlockedRooms,
       me: {
         deviceKey: dk,
         displayName: member?.display_name || displayName,
@@ -538,32 +635,46 @@ Deno.serve(async (req: Request) => {
         canModerate: isChatAdmin,
       },
       room: {
+        id: roomId,
+        label: ROOM_DEFS[roomId].label,
         onlyAdminsCanText: cfg.onlyAdminsCanText,
         codeEpoch: cfg.codeEpoch,
       },
     }, cors);
   }
 
-  // Enforce room membership + valid secret code epoch for all non-admin actions
+  // Enforce room membership + valid secret code epoch for the active room
   const hasJoinedValid = isPermAdmin || (Boolean(member) && Number(member.code_epoch) === cfg.codeEpoch);
 
   if (action === 'chat-state') {
-    const { count: memberCount } = await admin
-      .from('lumen_chat_members')
-      .select('*', { count: 'exact', head: true })
-      .or(`is_permanent_admin.eq.true,code_epoch.eq.${cfg.codeEpoch}`);
+    const [{ count: mainCount }, { count: room2Count }] = await Promise.all([
+      admin.from('lumen_chat_members').select('*', { count: 'exact', head: true }).eq('room_id', 'main').or(`is_permanent_admin.eq.true,code_epoch.eq.${cfgs.main.codeEpoch}`),
+      admin.from('lumen_chat_members').select('*', { count: 'exact', head: true }).eq('room_id', 'room2').or(`is_permanent_admin.eq.true,code_epoch.eq.${cfgs.room2.codeEpoch}`),
+    ]);
+    const roomsSummary = [
+      { id: 'main', label: ROOM_DEFS.main.label, unlocked: unlockedRooms.includes('main'), memberCount: mainCount || 0 },
+      { id: 'room2', label: ROOM_DEFS.room2.label, unlocked: unlockedRooms.includes('room2'), memberCount: room2Count || 0 },
+    ];
+    const memberCount = roomId === 'room2' ? (room2Count || 0) : (mainCount || 0);
+    const prevKnownName = member?.display_name || membersByRoom.main?.display_name || membersByRoom.room2?.display_name || '';
+
     if (!hasJoinedValid) {
       const removedByAdmin = Boolean(member && Number(member.code_epoch) === 0);
       return jsonResp(200, {
         ok: true,
+        roomId: isAutoRoom && unlockedRooms.length === 0 ? 'auto' : roomId,
+        unlockedRooms,
+        rooms: roomsSummary,
         needsJoin: true,
         removedByAdmin,
         codeChanged: Boolean(member && Number(member.code_epoch) > 0 && Number(member.code_epoch) !== cfg.codeEpoch),
-        previousName: member?.display_name || '',
+        previousName: prevKnownName,
         room: {
+          id: roomId,
+          label: ROOM_DEFS[roomId].label,
           onlyAdminsCanText: cfg.onlyAdminsCanText,
           codeEpoch: cfg.codeEpoch,
-          memberCount: memberCount || 0,
+          memberCount,
         },
       }, cors);
     }
@@ -571,7 +682,7 @@ Deno.serve(async (req: Request) => {
     // Update live app-wide presence gently
     try { await admin.from('lumen_visitors').update({ updated_at: nowIso }).eq('device_key', dk); } catch {}
     if (!isPermAdmin) {
-      await admin.from('lumen_chat_members').update({ last_seen_at: nowIso }).eq('device_key', dk);
+      await admin.from('lumen_chat_members').update({ last_seen_at: nowIso }).eq('room_id', roomId).eq('device_key', dk);
     }
 
     const isChatAdmin = isPermAdmin || member?.is_chat_admin === true;
@@ -579,9 +690,8 @@ Deno.serve(async (req: Request) => {
     const beforeId = Math.max(0, Number(body.beforeId) || 0);
     const limit = Math.max(10, Math.min(80, Number(body.limit) || 55));
 
-    let q = admin.from('lumen_chat_messages').select('*');
+    let q = admin.from('lumen_chat_messages').select('*').eq('room_id', roomId);
     if (afterId > 0) {
-      // Incremental sync: fetch newest edits/messages
       q = q.order('id', { ascending: false }).limit(80);
     } else if (beforeId > 0) {
       q = q.lt('id', beforeId).order('id', { ascending: false }).limit(limit);
@@ -603,6 +713,7 @@ Deno.serve(async (req: Request) => {
       const { data: mList } = await admin
         .from('lumen_chat_members')
         .select('id, device_key, display_name, is_permanent_admin, is_chat_admin, code_epoch, joined_at, last_seen_at')
+        .eq('room_id', roomId)
         .or(`is_permanent_admin.eq.true,code_epoch.eq.${cfg.codeEpoch}`)
         .order('is_permanent_admin', { ascending: false })
         .order('is_chat_admin', { ascending: false })
@@ -632,6 +743,9 @@ Deno.serve(async (req: Request) => {
     const agentStatus = isChatAdmin ? await getChatAgentStatus(admin) : undefined;
     return jsonResp(200, {
       ok: true,
+      roomId,
+      unlockedRooms,
+      rooms: roomsSummary,
       needsJoin: false,
       me: {
         deviceKey: dk,
@@ -642,6 +756,8 @@ Deno.serve(async (req: Request) => {
         canModerate: isChatAdmin,
       },
       room: {
+        id: roomId,
+        label: ROOM_DEFS[roomId].label,
         onlyAdminsCanText: cfg.onlyAdminsCanText,
         codeEpoch: cfg.codeEpoch,
         memberCount: memberCount || (membersPayload ? membersPayload.length : 1),
@@ -658,11 +774,13 @@ Deno.serve(async (req: Request) => {
     const removedByAdmin = Boolean(member && Number(member.code_epoch) === 0);
     return jsonResp(403, {
       ok: false,
+      roomId,
+      unlockedRooms,
       needsJoin: true,
       removedByAdmin,
       error: removedByAdmin
-        ? 'You were removed by Admin. Enter the Secret Code to join again.'
-        : 'Please enter your Name and Secret Code first.',
+        ? `You were removed from ${ROOM_DEFS[roomId].label} by Admin. Enter the Secret Code to join again.`
+        : `Please enter the Secret Code for ${ROOM_DEFS[roomId].label} first.`,
     }, cors);
   }
 
@@ -750,6 +868,7 @@ Deno.serve(async (req: Request) => {
 
     const senderRole = isPermAdmin ? 'admin' : (isChatAdmin ? 'chat_admin' : 'member');
     const rowToInsert = {
+      room_id: roomId,
       client_msg_id: clientMsgId,
       sender_device_key: dk,
       sender_name: member?.display_name || permAdmin.name || 'Member',
@@ -774,7 +893,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!isPermAdmin) {
-      await admin.from('lumen_chat_members').update({ last_seen_at: nowIso }).eq('device_key', dk);
+      await admin.from('lumen_chat_members').update({ last_seen_at: nowIso }).eq('room_id', roomId).eq('device_key', dk);
     }
 
     const [formatted] = await formatMessagesForViewer(admin, [savedRow], isChatAdmin);
@@ -786,6 +905,8 @@ Deno.serve(async (req: Request) => {
     if (!Number.isInteger(msgId) || msgId <= 0) return jsonResp(400, { ok: false, error: 'Invalid msgId.' }, cors);
     const { data: msg } = await admin.from('lumen_chat_messages').select('*').eq('id', msgId).maybeSingle();
     if (!msg || !msg.media_path) return jsonResp(404, { ok: false, error: 'Media not found.' }, cors);
+    const msgRoom = normalizeRoomId(msg.room_id);
+    if (!isPermAdmin && !unlockedRooms.includes(msgRoom)) return jsonResp(403, { ok: false, error: 'Room locked.' }, cors);
     if (msg.deleted_for_everyone && !isChatAdmin) return jsonResp(403, { ok: false, error: 'Message was deleted.' }, cors);
     if (msg.media_storage === 'backup' && isBackupS3Configured()) {
       const mediaUrl = await presignBackupS3Url('GET', msg.media_path, SIGNED_READ_TTL_SEC);
@@ -803,6 +924,8 @@ Deno.serve(async (req: Request) => {
 
     const { data: msg } = await admin.from('lumen_chat_messages').select('*').eq('id', msgId).maybeSingle();
     if (!msg) return jsonResp(404, { ok: false, error: 'Message not found.' }, cors);
+    const msgRoom = normalizeRoomId(msg.room_id);
+    if (!isPermAdmin && !unlockedRooms.includes(msgRoom)) return jsonResp(403, { ok: false, error: 'Room access denied.' }, cors);
 
     if (mode === 'for_me') {
       const prevHidden = Array.isArray(msg.hidden_for_keys) ? msg.hidden_for_keys : [];
@@ -853,20 +976,22 @@ Deno.serve(async (req: Request) => {
     const { data: tgt } = await admin
       .from('lumen_chat_members')
       .select('device_key, display_name, is_permanent_admin')
+      .eq('room_id', roomId)
       .eq('device_key', tdk)
       .maybeSingle();
-    if (!tgt) return jsonResp(404, { ok: false, error: 'Member not found.' }, cors);
+    if (!tgt) return jsonResp(404, { ok: false, error: 'Member not found in this room.' }, cors);
     if (tgt.is_permanent_admin) return jsonResp(400, { ok: false, error: 'Permanent Admin cannot be removed.' }, cors);
     const { error: remErr } = await admin
       .from('lumen_chat_members')
       .update({ code_epoch: 0, is_chat_admin: false, last_seen_at: nowIso })
+      .eq('room_id', roomId)
       .eq('device_key', tdk);
     if (remErr) return jsonResp(502, { ok: false, error: 'Could not remove member.' }, cors);
     await patchChatAgent(admin, (cur) => ({
       ...cur,
-      lastHealNote: `Member "${tgt.display_name}" removed (must re-enter Secret Code)`,
+      lastHealNote: `Member "${tgt.display_name}" removed from ${ROOM_DEFS[roomId].label}`,
     }));
-    return jsonResp(200, { ok: true, removedDeviceKey: tdk, removedName: tgt.display_name }, cors);
+    return jsonResp(200, { ok: true, roomId, removedDeviceKey: tdk, removedName: tgt.display_name }, cors);
   }
 
   if (action === 'admin-update-room') {
@@ -882,6 +1007,10 @@ Deno.serve(async (req: Request) => {
       if (!isPermAdmin) return jsonResp(403, { ok: false, error: 'Only Permanent Admin can change the room secret code.' }, cors);
       const nextCode = cleanName(body.newSecretCode, '', 32);
       if (nextCode.length < 2) return jsonResp(400, { ok: false, error: 'Secret code must be at least 2 characters.' }, cors);
+      const otherRoomId: ChatRoomId = roomId === 'main' ? 'room2' : 'main';
+      if (await verifyRoomSecretConstantTime(nextCode, cfgs[otherRoomId].secretCodeHash)) {
+        return jsonResp(400, { ok: false, error: `That code is already used by ${ROOM_DEFS[otherRoomId].label}. Choose a different secret code.` }, cors);
+      }
       nextCfg.secretCodeHash = await hashRoomSecret(nextCode);
       nextCfg.secretCodeAdminView = nextCode;
       nextCfg.codeEpoch = cfg.codeEpoch + 1;
@@ -891,23 +1020,26 @@ Deno.serve(async (req: Request) => {
       if (!isPermAdmin) return jsonResp(403, { ok: false, error: 'Only Permanent Admin can manage group admins.' }, cors);
       const tdk = sanitizeDeviceKey(body.targetDeviceKey);
       if (!tdk) return jsonResp(400, { ok: false, error: 'Invalid member target.' }, cors);
-      const { data: tgt } = await admin.from('lumen_chat_members').select('is_permanent_admin').eq('device_key', tdk).maybeSingle();
+      const { data: tgt } = await admin.from('lumen_chat_members').select('is_permanent_admin').eq('room_id', roomId).eq('device_key', tdk).maybeSingle();
       if (!tgt) return jsonResp(404, { ok: false, error: 'Member not found.' }, cors);
       if (tgt.is_permanent_admin) return jsonResp(400, { ok: false, error: 'Permanent Admin role cannot be removed.' }, cors);
-      await admin.from('lumen_chat_members').update({ is_chat_admin: body.setChatAdmin }).eq('device_key', tdk);
+      await admin.from('lumen_chat_members').update({ is_chat_admin: body.setChatAdmin }).eq('room_id', roomId).eq('device_key', tdk);
     }
 
     nextCfg.updatedAt = nowIso;
     nextCfg.updatedBy = member?.display_name || permAdmin.name || 'Admin';
     await admin.from('lumen_runtime_config').upsert({
-      key: 'chat_room_config',
+      key: ROOM_DEFS[roomId].configKey,
       value: JSON.stringify(nextCfg),
       updated_at: nowIso,
     }, { onConflict: 'key' });
 
     return jsonResp(200, {
       ok: true,
+      roomId,
       room: {
+        id: roomId,
+        label: ROOM_DEFS[roomId].label,
         onlyAdminsCanText: nextCfg.onlyAdminsCanText,
         codeEpoch: nextCfg.codeEpoch,
         adminRoomSecretCode: isPermAdmin ? nextCfg.secretCodeAdminView : undefined,
@@ -927,9 +1059,10 @@ Deno.serve(async (req: Request) => {
     const { error: msgErr } = await admin.from('lumen_chat_messages').select('id', { head: true, count: 'exact' });
     dbHealthy = !dbErr && !msgErr;
 
-    // 2. Verify Secret Code Gate hash is intact
-    const gateOk = typeof cfg.secretCodeHash === 'string' && cfg.secretCodeHash.length >= 20 && cfg.codeEpoch >= 1;
-    if (!gateOk) healsApplied.push('secret-code-gate');
+    // 2. Verify Secret Code Gate hash is intact for BOTH rooms
+    const gateOkMain = typeof cfgs.main.secretCodeHash === 'string' && cfgs.main.secretCodeHash.length >= 20 && cfgs.main.codeEpoch >= 1;
+    const gateOkR2 = typeof cfgs.room2.secretCodeHash === 'string' && cfgs.room2.secretCodeHash.length >= 20 && cfgs.room2.codeEpoch >= 1;
+    if (!gateOkMain || !gateOkR2) healsApplied.push('secret-code-gate');
 
     // 3. Probe signed upload route (does NOT store any junk file)
     const probePath = `chat_media/_health_probe_${Date.now()}.txt`;
@@ -958,8 +1091,11 @@ Deno.serve(async (req: Request) => {
 
     return jsonResp(200, {
       ok: true,
+      roomId,
       agentStatus: healedStatus,
       room: {
+        id: roomId,
+        label: ROOM_DEFS[roomId].label,
         onlyAdminsCanText: cfg.onlyAdminsCanText,
         codeEpoch: cfg.codeEpoch,
         adminRoomSecretCode: isPermAdmin ? cfg.secretCodeAdminView : undefined,
