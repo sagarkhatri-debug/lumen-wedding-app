@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.6",
-  "minVersion": "1.0.0.6",
-  "updatedAt": "2026-12-31T11:19:00+05:00",
+  "version": "1.0.0.7",
+  "minVersion": "1.0.0.7",
+  "updatedAt": "2026-12-31T11:25:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.7",
+      "title": "Zero-Lag Butter-Smooth Scrolling (Messages + Full App)",
+      "note": "Promoted Messages, Members Drawer, Emoji/GIF Tray, Mashup & Queue scroll containers to dedicated GPU layers, added paint containment on chat bubbles, paused GIF/shadow/blur repaints while actively scrolling, and deferred background chat polling during active scroll for 60/120 FPS smoothness."
+    },
     {
       "version": "1.0.0.6",
       "title": "Fix Messages Sheet Jumping Up on Enter/Send",
