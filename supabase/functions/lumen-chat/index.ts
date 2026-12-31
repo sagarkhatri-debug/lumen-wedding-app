@@ -248,14 +248,16 @@ const sanitizeDeviceKey = (v: unknown) => typeof v === 'string' ? v.trim().repla
 
 async function verifyPermanentAdmin(admin: any, rawDeviceKey: unknown) {
   const dk = sanitizeDeviceKey(rawDeviceKey);
-  if (!dk || dk.length < 8) return { ok: false, name: '' };
+  if (!dk || dk.length < 8) return { ok: false, isSuperAdmin: false, name: '' };
   try {
     const { data: row } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
     if (row && (row.is_admin === true || Number(row.id) === 1) && row.admin_locked !== true) {
-      return { ok: true, name: String(row.name || '').trim() || 'Sagar Khatri' };
+      const nm = String(row.name || '').trim() || 'Sagar Khatri';
+      const isSuperAdmin = Number(row.id) === 1 || /sagar/i.test(nm);
+      return { ok: true, isSuperAdmin, name: nm };
     }
   } catch {}
-  return { ok: false, name: '' };
+  return { ok: false, isSuperAdmin: false, name: '' };
 }
 
 async function hashRoomSecret(code: string): Promise<string> {
@@ -534,6 +536,7 @@ Deno.serve(async (req: Request) => {
     debugStep = 'verifyPermanentAdmin:' + action;
     const permAdmin = await verifyPermanentAdmin(admin, dk);
     const isPermAdmin = permAdmin.ok;
+    const isSuperAdmin = Boolean(permAdmin.isSuperAdmin);
     debugStep = 'getChatRoomConfigs:' + action;
     const cfgs = await getAllRoomConfigs(admin);
     const nowIso = new Date().toISOString();
@@ -605,6 +608,7 @@ Deno.serve(async (req: Request) => {
         me: {
           deviceKey: dk,
           displayName: member?.display_name || permAdmin.name || 'Sagar Khatri',
+          isSuperAdmin,
           isPermanentAdmin: true,
           isChatAdmin: true,
           canSend: true,
@@ -790,11 +794,18 @@ Deno.serve(async (req: Request) => {
         .order('is_chat_admin', { ascending: false })
         .order('last_seen_at', { ascending: false })
         .limit(250);
+      const { data: superRows } = await admin.from('lumen_visitors').select('device_key, id, name, is_admin, admin_locked').or('is_admin.eq.true,id.eq.1').limit(50);
+      const superSet = new Set<string>(
+        (superRows || [])
+          .filter((sr: any) => (Number(sr.id) === 1 || (sr.is_admin === true && /sagar/i.test(String(sr.name || '')))) && sr.admin_locked !== true)
+          .map((sr: any) => String(sr.device_key || '')),
+      );
       membersPayload = (mList || []).map((m: any) => ({
         id: m.id,
         deviceKey: isPermAdmin ? m.device_key : undefined,
         isSelf: m.device_key === dk,
         displayName: m.display_name,
+        isSuperAdmin: superSet.has(String(m.device_key || '')),
         isPermanentAdmin: m.is_permanent_admin === true,
         isChatAdmin: m.is_chat_admin === true || m.is_permanent_admin === true,
         joinedAt: m.joined_at,
@@ -821,6 +832,7 @@ Deno.serve(async (req: Request) => {
       me: {
         deviceKey: dk,
         displayName: member?.display_name || permAdmin.name || 'Member',
+        isSuperAdmin,
         isPermanentAdmin: isPermAdmin,
         isChatAdmin,
         canSend: isChatAdmin || !cfg.onlyAdminsCanText,
@@ -1060,12 +1072,20 @@ Deno.serve(async (req: Request) => {
       .eq('device_key', tdk)
       .maybeSingle();
     if (!tgt) return jsonResp(404, { ok: false, error: 'Member not found in this room.' }, cors);
-    if (tgt.is_permanent_admin) return jsonResp(400, { ok: false, error: 'Permanent Admin cannot be removed.' }, cors);
-    const { error: remErr } = await admin
+    const { data: tgtVis } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', tdk).maybeSingle();
+    const tgtIsSuper = Boolean(tgtVis && (Number(tgtVis.id) === 1 || (tgtVis.is_admin === true && /sagar/i.test(String(tgtVis.name || '')))) && tgtVis.admin_locked !== true);
+    if (tgtIsSuper) return jsonResp(403, { ok: false, error: 'Super Admin cannot be removed.' }, cors);
+    if (tgt.is_permanent_admin && !isSuperAdmin) {
+      return jsonResp(403, { ok: false, error: 'Only Super Admin (Sagar) can remove another Admin.' }, cors);
+    }
+    if (tgt.is_permanent_admin && isSuperAdmin) {
+      try { await admin.from('lumen_visitors').update({ is_admin: false, updated_at: nowIso }).eq('device_key', tdk); } catch {}
+    }
+    const remBase = admin
       .from('lumen_chat_members')
-      .update({ code_epoch: 0, is_chat_admin: false, last_seen_at: nowIso })
-      .eq('room_id', roomId)
+      .update({ code_epoch: 0, is_chat_admin: false, is_permanent_admin: false, last_seen_at: nowIso })
       .eq('device_key', tdk);
+    const { error: remErr } = await (tgt.is_permanent_admin && isSuperAdmin ? remBase : remBase.eq('room_id', roomId));
     if (remErr) return jsonResp(502, { ok: false, error: 'Could not remove member.' }, cors);
     await patchChatAgent(admin, (cur) => ({
       ...cur,

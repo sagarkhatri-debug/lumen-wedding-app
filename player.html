@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.24" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.25" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -5732,7 +5732,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.24',
+          lastDeviceVersion: '1.0.0.25',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6699,7 +6699,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.24';
+            const keepName = 'lumen-music-shell-v1.0.0.25';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6888,7 +6888,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.24'
+                version: '1.0.0.25'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6912,7 +6912,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.24'
+                version: '1.0.0.25'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6966,7 +6966,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.24'
+              version: '1.0.0.25'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6983,7 +6983,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.24',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.25',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -7003,7 +7003,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.24',
+            deviceVersion: ev.deviceVersion || '1.0.0.25',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -7034,8 +7034,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.24')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.24')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.25')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.25')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -7300,6 +7300,8 @@
             name: getVisitorName()
           });
           const rows = Array.isArray(res && res.visitors) ? res.visitors : [];
+          const viewerIsSuper = Boolean(res && res.isSuperAdmin);
+          state.isSuperAdmin = viewerIsSuper;
           const currentIds = new Set(rows.map(r => Number(r.id)));
           const seen = getAdminSeenUserIds();
           if (seen === null) {
@@ -7323,6 +7325,8 @@
             name: getVisitorName()
           });
           const rows = Array.isArray(res && res.visitors) ? res.visitors : [];
+          const viewerIsSuper = Boolean(res && res.isSuperAdmin);
+          state.isSuperAdmin = viewerIsSuper;
           // Fetch live online/offline presence map for ALL app visitors + chat members (Admin-only)
           const presenceMap = new Map();
           try {
@@ -7407,12 +7411,15 @@
                 ${rows.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">No users registered yet.</p>` : rows.map(r => {
                   const isNew = newUserIds.has(Number(r.id));
                   const isOn = isRowOnline(r);
+                  const isTargetSuper = Boolean(r.is_super_admin || Number(r.id) === 1 || (r.is_admin && /sagar/i.test(String(r.name || ''))));
+                  const isTargetAdmin = Boolean(r.is_admin && !isTargetSuper);
+                  const canRemoveThis = !isTargetSuper && (!isTargetAdmin || viewerIsSuper);
                   const userSongCount = uploaderCounts.get(String(r.name || '').trim()) || 0;
-                  const searchKey = `${String(r.name || '').toLowerCase()} #${Number(r.id)} ${Number(r.id)} ${isOn ? 'online' : 'offline'} ${r.is_admin ? 'admin' : ''} ${isNew ? 'new' : ''}`;
+                  const searchKey = `${String(r.name || '').toLowerCase()} #${Number(r.id)} ${Number(r.id)} ${isOn ? 'online' : 'offline'} ${isTargetSuper ? 'super admin' : (isTargetAdmin ? 'admin' : '')} ${isNew ? 'new' : ''}`;
                   return `
-                  <div data-admin-user-row data-user-search="${escapeHtml(searchKey)}" class="flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl surface-elevated border ${r.is_admin ? 'border-amber-400/50' : (isNew ? 'border-emerald-400/50' : 'border-white/10')}">
+                  <div data-admin-user-row data-user-search="${escapeHtml(searchKey)}" class="flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl surface-elevated border ${isTargetSuper ? 'border-amber-400/60' : (isTargetAdmin ? 'border-cyan-400/50' : (isNew ? 'border-emerald-400/50' : 'border-white/10'))}">
                     <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                      <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums shrink-0 ${r.is_admin ? 'bg-amber-500/25 text-amber-300' : 'bg-white/10 text-slate-300'}">#${Number(r.id)}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums shrink-0 ${isTargetSuper ? 'bg-amber-500/25 text-amber-300' : (isTargetAdmin ? 'bg-cyan-500/20 text-cyan-300' : 'bg-white/10 text-slate-300')}">#${Number(r.id)}</span>
                       <div class="min-w-0 flex-1">
                         <div class="text-sm font-semibold truncate flex items-center gap-1.5">
                           <span class="w-2 h-2 rounded-full shrink-0 ${isOn ? 'bg-emerald-400' : 'bg-slate-500'}" title="${isOn ? 'Online now' : 'Offline'}"></span>
@@ -7423,9 +7430,14 @@
                         <div class="text-[10px] text-slate-400">${new Date(r.created_at).toLocaleDateString()} &bull; ${userSongCount} upload${userSongCount === 1 ? '' : 's'}</div>
                       </div>
                     </div>
-                    ${r.is_admin
-                      ? `<span class="px-2 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-[10px] font-bold text-amber-300 shrink-0">ADMIN</span>`
-                      : `<button type="button" data-admin-remove-user="${Number(r.id)}" data-admin-remove-name="${escapeHtml(r.name || 'User')}" class="px-2.5 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-400 text-[10.5px] font-bold cursor-pointer shrink-0">Remove</button>`}
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      ${isTargetSuper
+                        ? `<span class="px-2 py-1 rounded-full bg-amber-500/20 border border-amber-400/45 text-[10px] font-extrabold text-amber-300 shrink-0">SUPER ADMIN</span>`
+                        : (isTargetAdmin ? `<span class="px-2 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-[10px] font-bold text-cyan-300 shrink-0">ADMIN</span>` : '')}
+                      ${canRemoveThis
+                        ? `<button type="button" data-admin-remove-user="${Number(r.id)}" data-admin-remove-name="${escapeHtml(r.name || 'User')}" class="px-2.5 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-400 text-[10.5px] font-bold cursor-pointer shrink-0">Remove</button>`
+                        : ''}
+                    </div>
                   </div>
                 `;
                 }).join('')}
@@ -9508,7 +9520,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.24';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.25';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12982,7 +12994,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.24 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.25 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -13273,7 +13285,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.24_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.25_' + Date.now().toString(36));
             }
           });
         }
@@ -13318,7 +13330,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.24';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.25';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -13344,7 +13356,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.24'
+                version: '1.0.0.25'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -13369,14 +13381,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.24',
+                deviceVersion: '1.0.0.25',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.24&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.25&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14550,7 +14562,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.24_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.25_' + Date.now().toString(36));
             }
             return;
           }
@@ -15492,20 +15504,25 @@
         const membersHtml = filteredMembers.map((m) => {
           const isOnlineNow = isMemberOnline(m);
           const initials = String(m.displayName || '?').split(/\s+/).slice(0, 2).map(s => s[0]).join('').toUpperCase() || 'U';
-          const rolePill = m.isPermanentAdmin
-            ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">MAIN ADMIN</span>`
-            : (m.isChatAdmin
-              ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">Group Admin</span>`
-              : `<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded surface-inset text-slate-400">Member</span>`);
+          const mIsSuper = Boolean(m.isSuperAdmin || (m.isPermanentAdmin && /sagar/i.test(String(m.displayName || ''))));
+          const meIsSuper = Boolean(me.isSuperAdmin || state.isSuperAdmin);
+          const rolePill = mIsSuper
+            ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/45">SUPER ADMIN</span>`
+            : (m.isPermanentAdmin
+              ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">ADMIN</span>`
+              : (m.isChatAdmin
+                ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">Group Admin</span>`
+                : `<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded surface-inset text-slate-400">Member</span>`));
 
           const presenceBadge = isMod
             ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold ${isOnlineNow ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35' : 'bg-slate-500/15 text-slate-400 border border-slate-500/25'}"><span class="w-1.5 h-1.5 rounded-full ${isOnlineNow ? 'bg-emerald-400' : 'bg-slate-500'}"></span>${isOnlineNow ? 'Online' : 'Offline'}</span>`
             : '';
 
-          const memberActions = (isPerm && !m.isPermanentAdmin && m.deviceKey)
+          const canModThisMember = Boolean(isPerm && !mIsSuper && m.deviceKey && (!m.isPermanentAdmin || meIsSuper));
+          const memberActions = canModThisMember
             ? `<div class="flex items-center gap-1 shrink-0">
-                 <button type="button" data-chat-toggle-admin="${escapeHtml(m.deviceKey)}" data-next-admin="${m.isChatAdmin ? '0' : '1'}" class="px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer ${m.isChatAdmin ? 'bg-amber-500/15 text-amber-300 border border-amber-500/35' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'}">${m.isChatAdmin ? 'Unadmin' : 'Make Admin'}</button>
-                 <button type="button" data-chat-remove-member="${escapeHtml(m.deviceKey)}" data-member-name="${escapeHtml(m.displayName)}" class="px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35" title="Remove user (must re-enter Secret Code)">Remove</button>
+                 ${!m.isPermanentAdmin ? `<button type="button" data-chat-toggle-admin="${escapeHtml(m.deviceKey)}" data-next-admin="${m.isChatAdmin ? '0' : '1'}" class="px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer ${m.isChatAdmin ? 'bg-amber-500/15 text-amber-300 border border-amber-500/35' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'}">${m.isChatAdmin ? 'Unadmin' : 'Make Admin'}</button>` : ''}
+                 <button type="button" data-chat-remove-member="${escapeHtml(m.deviceKey)}" data-member-name="${escapeHtml(m.displayName)}" class="px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35" title="${m.isPermanentAdmin ? 'Remove Admin' : 'Remove user (must re-enter Secret Code)'}">Remove</button>
                </div>`
             : '';
 
@@ -17249,6 +17266,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.24"></script>
+  <script src="./update-overlay.js?v=1.0.0.25"></script>
 </body>
 </html>

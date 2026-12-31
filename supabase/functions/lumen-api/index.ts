@@ -357,14 +357,16 @@ async function isNameTakenByAnotherDevice(admin: any, rawName: unknown, currentK
   try { const { data: rows } = await admin.from('lumen_visitors').select('device_key, name').limit(500); return Array.isArray(rows) && rows.some((r: any) => String(r.device_key || '') !== currentKey && normalizeNameKey(r.name) === tg); } catch { return false; }
 }
 async function verifyPermanentAdmin(admin: any, rawDeviceKey: unknown) {
-  const dk = sanitizeDeviceKey(rawDeviceKey); if (!dk || dk.length < 8) return { ok: false };
+  const dk = sanitizeDeviceKey(rawDeviceKey); if (!dk || dk.length < 8) return { ok: false, isSuperAdmin: false };
   try {
     const { data: row } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
     if (row && (row.is_admin === true || Number(row.id) === 1) && row.admin_locked !== true) {
-      return { ok: true, visitorId: Number(row.id) || 1, name: String(row.name || '').trim() || 'Sagar Khatri' };
+      const rName = String(row.name || '').trim() || 'Sagar Khatri';
+      const isSuperAdmin = Number(row.id) === 1 || hasSagarName(rName);
+      return { ok: true, isSuperAdmin, visitorId: Number(row.id) || 1, name: rName };
     }
-    return { ok: false };
-  } catch { return { ok: false }; }
+    return { ok: false, isSuperAdmin: false };
+  } catch { return { ok: false, isSuperAdmin: false }; }
 }
 async function recordVisitorLocked(admin: any, rawDeviceKey: unknown, rawName: unknown, forceLockedNormal = false) {
   const dk = sanitizeDeviceKey(rawDeviceKey); const name = cleanText(rawName, '', 48); if (!dk || dk.length < 8 || !name) return { ok: true };
@@ -922,6 +924,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const adminFinalName = (requestedName && await matchesAdminName(dbAdmin, requestedName) ? requestedName : '') || adminCheck.name || 'Sagar Khatri';
+    const grantedSuper = (exRow && Number(exRow.id) === 1) || hasSagarName(adminFinalName);
     const nowIso = new Date().toISOString();
     if (dk && dk.length >= 8) {
       if (exRow && typeof exRow.id === 'number') {
@@ -931,7 +934,7 @@ Deno.serve(async (req: Request) => {
       }
     }
     const s = await issueSessionToken(remember);
-    return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: adminFinalName, isAdmin: true }, cors);
+    return jsonResp(200, { ok: true, token: s.token, expiresAt: s.expiresAt, name: adminFinalName, isAdmin: true, isSuperAdmin: grantedSuper }, cors);
   }
 
   if (action === 'unlock-by-name') {
@@ -1322,7 +1325,7 @@ Deno.serve(async (req: Request) => {
       getHardReloadSignal(admin),
       getSelfHealSignal(admin),
     ]);
-    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, name: ar.name || 'Sagar Khatri', brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
+    if (ar.ok) return jsonResp(200, { ok: true, allowed: true, isAdmin: true, isSuperAdmin: Boolean(ar.isSuperAdmin), name: ar.name || 'Sagar Khatri', brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
     if (!dk || dk.length < 8) return jsonResp(200, { ok: true, allowed: false, reason: 'reverify', brandSignal, preloadSignal, cacheSignal, qualitySignal, hardReloadSignal, selfHealSignal }, cors);
     const { data: vr } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked').eq('device_key', dk).maybeSingle();
     const vrName = vr ? String(vr.name || '').trim() : '';
@@ -1363,23 +1366,43 @@ Deno.serve(async (req: Request) => {
     return jsonResp(200, { ok: true, lockedName: reg.lockedName, nameLocked: !reg.isAdmin }, cors);
   }
 
-  if (action === 'check-admin') return jsonResp(200, { ok: true, isAdmin: (await verifyPermanentAdmin(admin, body.deviceKey)).ok }, cors);
+  if (action === 'check-admin') {
+    const ca = await verifyPermanentAdmin(admin, body.deviceKey);
+    return jsonResp(200, { ok: true, isAdmin: ca.ok, isSuperAdmin: Boolean(ca.isSuperAdmin) }, cors);
+  }
 
   if (action === 'list-visitors') {
-    if (!(await verifyPermanentAdmin(admin, body.deviceKey)).ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
+    const adm = await verifyPermanentAdmin(admin, body.deviceKey);
+    if (!adm.ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
     const { data: rows, error: vErr } = await admin.from('lumen_visitors').select('id, name, is_admin, admin_locked, created_at, updated_at').order('id', { ascending: true }).limit(200);
     if (vErr) return jsonResp(502, { error: 'Could not load visitor list.' }, cors);
-    const cleanRows = (rows || []).filter((r: any) => !String(r.name || '').startsWith('__pending_normal_'));
-    return jsonResp(200, { ok: true, visitors: cleanRows }, cors);
+    const cleanRows = (rows || [])
+      .filter((r: any) => !String(r.name || '').startsWith('__pending_normal_'))
+      .map((r: any) => ({
+        ...r,
+        is_super_admin: Boolean((Number(r.id) === 1 || (r.is_admin === true && hasSagarName(r.name))) && r.admin_locked !== true),
+      }));
+    return jsonResp(200, { ok: true, isSuperAdmin: Boolean(adm.isSuperAdmin), visitors: cleanRows }, cors);
   }
 
   if (action === 'remove-visitor') {
-    if (!(await verifyPermanentAdmin(admin, body.deviceKey)).ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
+    const adm = await verifyPermanentAdmin(admin, body.deviceKey);
+    if (!adm.ok) return jsonResp(403, { error: 'Admin access required.' }, cors);
     const tid = Number(body.targetId || 0);
-    if (!Number.isInteger(tid) || tid <= 1) return jsonResp(400, { error: 'Permanent Admin (ID #1) cannot be removed.' }, cors);
-    const { error: de } = await admin.from('lumen_visitors').delete().eq('id', tid).eq('is_admin', false);
+    if (!Number.isInteger(tid) || tid <= 1) return jsonResp(400, { error: 'Super Admin (ID #1) cannot be removed.' }, cors);
+    const { data: tgt } = await admin.from('lumen_visitors').select('id, name, device_key, is_admin').eq('id', tid).maybeSingle();
+    if (!tgt) return jsonResp(404, { error: 'User not found.' }, cors);
+    const tgtIsSuper = Number(tgt.id) === 1 || (tgt.is_admin === true && hasSagarName(tgt.name));
+    if (tgtIsSuper) return jsonResp(403, { error: 'Super Admin cannot be removed.' }, cors);
+    if (tgt.is_admin === true && !adm.isSuperAdmin) {
+      return jsonResp(403, { error: 'Only Super Admin (Sagar) can remove another Admin.' }, cors);
+    }
+    const { error: de } = await admin.from('lumen_visitors').delete().eq('id', tid);
     if (de) return jsonResp(502, { error: 'Could not remove user.' }, cors);
-    return jsonResp(200, { ok: true, removedId: tid }, cors);
+    if (tgt.device_key) {
+      try { await admin.from('lumen_chat_members').delete().eq('device_key', tgt.device_key); } catch {}
+    }
+    return jsonResp(200, { ok: true, removedId: tid, removedName: tgt.name, wasAdmin: tgt.is_admin === true }, cors);
   }
 
   if (action === 'list') {

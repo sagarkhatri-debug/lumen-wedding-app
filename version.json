@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.24",
-  "minVersion": "1.0.0.24",
-  "updatedAt": "2026-12-31T20:09:00+05:00",
+  "version": "1.0.0.25",
+  "minVersion": "1.0.0.25",
+  "updatedAt": "2026-12-31T20:24:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.25",
+      "title": "Super Admin (Sagar) vs Admin (Nisha) Role Hierarchy",
+      "note": "Promoted Sagar (ID #1) to Super Admin who can never be removed and can remove regular Admins (including Nisha) from both the Admin Users panel and Messages rooms. Nisha keeps full Admin access but cannot remove Super Admin or other Admins."
+    },
     {
       "version": "1.0.0.24",
       "title": "Fix Stuck EQ Bars Animation & White Border on Previous Song Row",
