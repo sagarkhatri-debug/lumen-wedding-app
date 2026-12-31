@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.15",
-  "minVersion": "1.0.0.15",
-  "updatedAt": "2026-12-31T14:10:00+05:00",
+  "version": "1.0.0.16",
+  "minVersion": "1.0.0.16",
+  "updatedAt": "2026-12-31T14:13:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.16",
+      "title": "All-in-One Fix: Right Panel Toggle, 18-Shield Auto-Heal AI Agent, Mobile Zero-Lag & Online/Offline",
+      "note": "Fixed the right-hand Now Playing slider toggle failing to close on laptops/desktops (now syncs both lg & xl panel/mini/expanded classes cleanly), upgraded the silent Self-Heal AI Agent from 14 to 18 autonomous shields (adding Right Panel, Messages/Secret Code, Scroll/Queue & Voice Waveform guards — Admin-only dashboard, silent for normal users), bundled butter-smooth mobile scrolling, and live Admin Online/Offline user status."
+    },
     {
       "version": "1.0.0.15",
       "title": "Butter-Smooth Mobile Scrolling + Admin Online/Offline Status",

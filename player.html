@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.15" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.16" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -4471,7 +4471,7 @@
           : isDegraded
             ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/45 text-amber-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>Degraded</span>`
             : isOnline
-              ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>14 Shields Active</span>`
+              ? `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>18 Shields Active</span>`
               : `<span id="adminSelfHealBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-[10.5px] font-bold shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>Checking...</span>`;
 
         const missingOffline = state.tracks.filter(t => t.sourceType === 'cloud' && t.cloudPath && !isTrackSavedOffline(t.id)).length;
@@ -4517,7 +4517,11 @@
           { label: 'Auth & Names', ok: true },
           { label: 'SQL/XSS Shield', ok: true },
           { label: 'Mashup Mix', ok: true },
-          { label: 'DJ & Bass FX', ok: true }
+          { label: 'DJ & Bass FX', ok: true },
+          { label: 'Right Panel', ok: true },
+          { label: 'Chat & Code', ok: true },
+          { label: 'Scroll & Queue', ok: true },
+          { label: 'Voice & Media', ok: true }
         ];
         const totalBackendFixes = Number(srvSh.backendFixes) || 0;
         const totalClientFixes = Math.max(Number(sh.totalFixes) || 0, Number(srvSh.clientFixes) || 0);
@@ -4772,6 +4776,63 @@
               fixedThisPass += rogueFrames.length;
               state.selfHeal.lastAction = 'Security Shield removed unexpected iframe';
             }
+            // Shield 15: Right Panel Slider Sync (keeps lg: & xl: panel/mini/expanded classes aligned!)
+            const rPanel = document.getElementById('desktopRightPanel');
+            const rMini = document.getElementById('miniPlayer');
+            const rExp = document.getElementById('expandedPlayer');
+            if (rPanel && rMini) {
+              const shouldOpen = state.rightPanelOpen !== false;
+              const panelWrong = rPanel.classList.contains('lg:flex') !== shouldOpen || rPanel.classList.contains('xl:flex') !== shouldOpen;
+              if (panelWrong) {
+                rPanel.classList.toggle('lg:flex', shouldOpen);
+                rPanel.classList.toggle('lg:flex-col', shouldOpen);
+                rPanel.classList.toggle('xl:flex', shouldOpen);
+                rPanel.classList.toggle('xl:flex-col', shouldOpen);
+                rMini.classList.toggle('lg:right-[304px]', shouldOpen);
+                rMini.classList.toggle('lg:right-4', !shouldOpen);
+                rMini.classList.toggle('xl:right-[336px]', shouldOpen);
+                rMini.classList.toggle('xl:right-4', !shouldOpen);
+                if (rExp) {
+                  rExp.classList.toggle('lg:right-[288px]', shouldOpen);
+                  rExp.classList.toggle('lg:right-0', !shouldOpen);
+                  rExp.classList.toggle('xl:right-[320px]', shouldOpen);
+                  rExp.classList.toggle('xl:right-0', !shouldOpen);
+                }
+                fixedThisPass++;
+                state.selfHeal.lastAction = 'Auto-synced Right Panel slider state';
+              }
+            }
+            // Shield 16: Group Chat & Secret Code Gate recovery (clear stuck sync/toggle locks)
+            if (typeof chatState !== 'undefined' && chatState) {
+              if (chatState.syncing && chatState.syncStartedAt && (Date.now() - chatState.syncStartedAt) > 15000) {
+                chatState.syncing = false;
+                chatState.syncStartedAt = 0;
+                fixedThisPass++;
+                state.selfHeal.lastAction = 'Auto-released stuck Messages sync lock';
+              }
+              if (chatState.roomMutationLockUntil && Date.now() > chatState.roomMutationLockUntil + 5000) {
+                chatState.roomMutationLockUntil = 0;
+                chatState.toggleInFlight = false;
+              }
+            }
+            // Shield 17: Up Next Queue & Mobile Scroll Guard (clear orphaned is-scrolling & repair nested queue rows)
+            if (document.body.classList.contains('is-scrolling') && (!scrollIdleTimer)) {
+              document.body.classList.remove('is-scrolling');
+              fixedThisPass++;
+              state.selfHeal.lastAction = 'Cleared stuck scroll-pause state';
+            }
+            const sqEl = document.getElementById('sideQueueList');
+            if (sqEl && sqEl.querySelector('.group .group') && typeof renderSideQueue === 'function') {
+              renderSideQueue();
+              fixedThisPass++;
+              state.selfHeal.lastAction = 'Auto-repaired malformed Up Next Queue layout';
+            }
+            // Shield 18: Voice Note RAF leak guard (cancel orphaned waveform loop)
+            if (typeof chatState !== 'undefined' && chatState && chatState.voiceRafId && (!chatState.playingAudio || chatState.playingAudio.paused || !chatState.isOpen)) {
+              cancelAnimationFrame(chatState.voiceRafId);
+              chatState.voiceRafId = 0;
+              fixedThisPass++;
+            }
           } catch {}
 
           // 7. Heartbeat backend health agent (throttled silently to 5 min when SmartNetGuard idle & all songs offline!)
@@ -4791,9 +4852,12 @@
                 reportSelfHealFix('all-rounder', state.selfHeal.lastAction || 'Auto-healed client subsystems cleanly', fixedThisPass);
               }
               if (!fixedThisPass && health && health.ok) {
-                state.selfHeal.lastAction = 'All 14 shields healthy (Mashup, DJ FX & SQL/XSS protected)';
+                state.selfHeal.lastAction = 'All 18 shields healthy (Chat, Panel, Scroll, Mashup, DJ FX & SQL/XSS protected)';
               } else if (health && !health.ok) {
                 state.selfHeal.lastAction = 'Partial cloud degradation detected';
+              }
+              if (manual && state.isPermanentAdmin && typeof lumenChatApi === 'function' && navigator.onLine) {
+                lumenChatApi('chat-agent-heal', { deviceKey: getOrCreateDeviceKey() }).catch(() => {});
               }
             } catch {
               state.selfHeal.online = false;
@@ -4811,7 +4875,7 @@
           if (manual) {
             showToast(
               state.selfHeal.online
-                ? `Extraordinary Agent Online! ${fixedThisPass > 0 ? `Auto-fixed ${fixedThisPass} issue(s) across app.` : 'All 14 shields healthy.'}`
+                ? `Extraordinary Agent Online! ${fixedThisPass > 0 ? `Auto-fixed ${fixedThisPass} issue(s) across app.` : 'All 18 shields healthy.'}`
                 : 'All-Rounder Agent: Offline mode active (songs play locally).',
               state.selfHeal.online ? 'success' : 'info',
               3200
@@ -5623,7 +5687,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.15',
+          lastDeviceVersion: '1.0.0.16',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6590,7 +6654,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.15';
+            const keepName = 'lumen-music-shell-v1.0.0.16';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6779,7 +6843,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.15'
+                version: '1.0.0.16'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6803,7 +6867,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.15'
+                version: '1.0.0.16'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6857,7 +6921,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.15'
+              version: '1.0.0.16'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6874,7 +6938,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.15',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.16',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6894,7 +6958,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.15',
+            deviceVersion: ev.deviceVersion || '1.0.0.16',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6925,8 +6989,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.15')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.15')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.16')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.16')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -9351,7 +9415,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.15';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.16';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12789,7 +12853,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.15 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.16 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -13080,7 +13144,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.15_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.16_' + Date.now().toString(36));
             }
           });
         }
@@ -13125,7 +13189,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.15';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.16';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -13151,7 +13215,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.15'
+                version: '1.0.0.16'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -13176,14 +13240,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.15',
+                deviceVersion: '1.0.0.16',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.15&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.16&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -13757,6 +13821,8 @@
           el.style.borderRadius = '';
           el.classList.remove('hidden', 'is-dragging');
           el.classList.add('flex');
+          el.classList.toggle('lg:right-[288px]', state.rightPanelOpen);
+          el.classList.toggle('lg:right-0', !state.rightPanelOpen);
           el.classList.toggle('xl:right-[320px]', state.rightPanelOpen);
           el.classList.toggle('xl:right-0', !state.rightPanelOpen);
           requestAnimationFrame(() => {
@@ -14153,15 +14219,32 @@
 
         document.getElementById('toggleRightPanelBtn').addEventListener('click', () => {
           state.rightPanelOpen = !state.rightPanelOpen;
+          const open = state.rightPanelOpen;
           const panel = document.getElementById('desktopRightPanel');
           const mini = document.getElementById('miniPlayer');
           const expanded = document.getElementById('expandedPlayer');
-          panel.classList.toggle('xl:flex', state.rightPanelOpen);
-          mini.classList.toggle('xl:right-[336px]', state.rightPanelOpen);
-          mini.classList.toggle('xl:right-4', !state.rightPanelOpen);
+          const btn = document.getElementById('toggleRightPanelBtn');
+          if (panel) {
+            panel.classList.toggle('lg:flex', open);
+            panel.classList.toggle('lg:flex-col', open);
+            panel.classList.toggle('xl:flex', open);
+            panel.classList.toggle('xl:flex-col', open);
+          }
+          if (mini) {
+            mini.classList.toggle('lg:right-[304px]', open);
+            mini.classList.toggle('lg:right-4', !open);
+            mini.classList.toggle('xl:right-[336px]', open);
+            mini.classList.toggle('xl:right-4', !open);
+          }
           if (expanded) {
-            expanded.classList.toggle('xl:right-[320px]', state.rightPanelOpen);
-            expanded.classList.toggle('xl:right-0', !state.rightPanelOpen);
+            expanded.classList.toggle('lg:right-[288px]', open);
+            expanded.classList.toggle('lg:right-0', !open);
+            expanded.classList.toggle('xl:right-[320px]', open);
+            expanded.classList.toggle('xl:right-0', !open);
+          }
+          if (btn) {
+            btn.setAttribute('aria-pressed', open ? 'true' : 'false');
+            btn.classList.toggle('text-cyan-400', open);
           }
           startVisualizerLoop();
         });
@@ -14338,7 +14421,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.15_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.16_' + Date.now().toString(36));
             }
             return;
           }
@@ -15264,8 +15347,16 @@
       }
 
       async function syncChatState(force = false) {
-        if (chatState.syncing || !navigator.onLine || !isCloudConfigured()) return;
+        if (chatState.syncing) {
+          if (chatState.syncStartedAt && (Date.now() - chatState.syncStartedAt) > 15000) {
+            chatState.syncing = false;
+          } else {
+            return;
+          }
+        }
+        if (!navigator.onLine || !isCloudConfigured()) return;
         chatState.syncing = true;
+        chatState.syncStartedAt = Date.now();
         try {
           const data = await lumenChatApi('chat-state', {
             deviceKey: getOrCreateDeviceKey(),
@@ -16776,6 +16867,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.15"></script>
+  <script src="./update-overlay.js?v=1.0.0.16"></script>
 </body>
 </html>
