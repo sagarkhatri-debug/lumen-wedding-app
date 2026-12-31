@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.7",
-  "minVersion": "1.0.0.7",
-  "updatedAt": "2026-12-31T11:25:00+05:00",
+  "version": "1.0.0.8",
+  "minVersion": "1.0.0.8",
+  "updatedAt": "2026-12-31T11:27:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.8",
+      "title": "Lumen Pulse Lounge — Unique Futuristic Messages Redesign",
+      "note": "Completely redesigned Group Messages away from WhatsApp into the signature Lumen Pulse Lounge with animated aurora glass backdrop, shimmering gradient rim, neon prism cards (left-rail accent for others & violet-indigo-cyan glass cards for you), spring bubble pop-in animations, floating luminous composer dock, and pulsing gradient send orb — all GPU-accelerated at 0 lag."
+    },
     {
       "version": "1.0.0.7",
       "title": "Zero-Lag Butter-Smooth Scrolling (Messages + Full App)",
