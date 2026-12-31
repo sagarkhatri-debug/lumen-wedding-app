@@ -313,28 +313,40 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: blocked ? 403 : 204, headers: cors });
   if (blocked) return jsonResp(403, { error: 'Origin not allowed.' }, cors);
   if (req.method !== 'POST') return jsonResp(405, { error: 'Method not allowed.' }, cors);
-  if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !LOUNGE_PASSWORD || SESSION_SECRET.length < 16) {
-    return jsonResp(500, { error: 'Server secrets not configured.' }, cors);
-  }
-  const auth = await verifySessionToken(req);
-  if (!auth.ok) return jsonResp(401, { error: 'Session expired. Please unlock again.' }, cors);
+  let debugStep = 'init';
+  try {
+    if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !LOUNGE_PASSWORD || SESSION_SECRET.length < 16) {
+      return jsonResp(500, { ok: false, error: 'Server secrets not configured.' }, cors);
+    }
+    debugStep = 'verifySessionToken';
+    const auth = await verifySessionToken(req);
+    if (!auth.ok) return jsonResp(401, { ok: false, error: 'Session expired. Please unlock again.' }, cors);
 
-  const body = await parseJsonBody(req);
-  if (!body) return jsonResp(400, { error: 'Invalid or oversized JSON.' }, cors);
-  const action = typeof body.action === 'string' ? body.action : '';
-  const dk = sanitizeDeviceKey(body.deviceKey);
-  if (!dk || dk.length < 8) return jsonResp(400, { error: 'Valid deviceKey required.' }, cors);
+    debugStep = 'parseJsonBody';
+    const body = await parseJsonBody(req);
+    if (!body) return jsonResp(400, { ok: false, error: 'Invalid or oversized JSON.' }, cors);
+    const action = typeof body.action === 'string' ? body.action : '';
+    const dk = sanitizeDeviceKey(body.deviceKey);
+    if (!dk || dk.length < 8) return jsonResp(400, { ok: false, error: 'Valid deviceKey required.' }, cors);
 
-  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-  const permAdmin = await verifyPermanentAdmin(admin, dk);
-  const isPermAdmin = permAdmin.ok;
-  const cfg = await getChatRoomConfig(admin);
-  const nowIso = new Date().toISOString();
+    debugStep = 'createClient:' + action;
+    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    debugStep = 'verifyPermanentAdmin:' + action;
+    const permAdmin = await verifyPermanentAdmin(admin, dk);
+    const isPermAdmin = permAdmin.ok;
+    debugStep = 'getChatRoomConfig:' + action;
+    const cfg = await getChatRoomConfig(admin);
+    const nowIso = new Date().toISOString();
 
-  // Auto-ensure Permanent Admin membership immediately (no code/name prompt ever)
-  let member: any = null;
-  const { data: exMember } = await admin.from('lumen_chat_members').select('*').eq('device_key', dk).maybeSingle();
-  member = exMember;
+    debugStep = 'fetchMember:' + action;
+    let member: any = null;
+    const { data: exMember, error: exErr } = await admin.from('lumen_chat_members').select('*').eq('device_key', dk).maybeSingle();
+    if (exErr) {
+      console.error('[lumen-chat-exMember]', exErr);
+      return jsonResp(502, { ok: false, error: `Chat DB read failed: ${exErr.message}` }, cors);
+    }
+    member = exMember;
+    debugStep = 'action:' + action;
 
   if (isPermAdmin) {
     const adminName = permAdmin.name || 'Sagar Khatri';
@@ -720,4 +732,8 @@ Deno.serve(async (req: Request) => {
   }
 
   return jsonResp(400, { ok: false, error: 'Unknown chat action.' }, cors);
+  } catch (err: any) {
+    console.error('[lumen-chat-fatal]', debugStep, err?.stack || err?.message || String(err));
+    return jsonResp(500, { ok: false, error: `Chat error (${debugStep}): ${String(err?.message || 'Internal error').slice(0, 160)}` }, cors);
+  }
 });

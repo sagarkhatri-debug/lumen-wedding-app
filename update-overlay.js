@@ -1,8 +1,8 @@
-/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.0.0.2) */
+/* LUMEN MUSIC PLAYER — Mandatory Update Gate + Missed-Updates Bundler + Self-Heal Failsafe (v1.0.0.3) */
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.0.2';
+  var APP_VERSION = '1.0.0.3';
   var OVERLAY_ID = 'lumenLuxuryUpdateOverlay';
   var GATE_ID = 'lumenMandatoryUpdateGate';
   var RELOAD_GUARD_KEY = 'lumen_sw_reloaded_ts';
@@ -855,6 +855,8 @@
       runVersionCheck(false);
     }
 
+    var activeSwReg = null;
+
     // Global focus/visibility/interval checks (independent of Service Worker registration timing)
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') {
@@ -867,11 +869,13 @@
         !window.__lumenLockingOut &&
         ((Date.now() - lastHiddenAt) > 1000 || (Date.now() - lastCheckAt) > 3500)
       ) {
+        if (activeSwReg) activeSwReg.update().catch(function () {});
         runVersionCheck(false);
       }
     });
     window.addEventListener('focus', function () {
       if (navigator.onLine && !window.__lumenLockingOut && (Date.now() - lastCheckAt) > 3500) {
+        if (activeSwReg) activeSwReg.update().catch(function () {});
         runVersionCheck(false);
       }
     });
@@ -879,9 +883,10 @@
       if (versionCheckInterval) clearInterval(versionCheckInterval);
       versionCheckInterval = setInterval(function () {
         if (navigator.onLine && !document.hidden && !isShowing && !isGateOpen && !window.__lumenLockingOut) {
+          if (activeSwReg) activeSwReg.update().catch(function () {});
           runVersionCheck(false);
         }
-      }, 15000);
+      }, 10000);
     }
     startVersionInterval();
     window.addEventListener('pagehide', function () {
@@ -916,6 +921,7 @@
       if (window.__lumenLockingOut) return;
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
         .then(function (reg) {
+          activeSwReg = reg;
           watchRegistration(reg);
           if (navigator.onLine) {
             reg.update().catch(function () {});
