@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.0.0.13" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.0.0.14" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -1496,6 +1496,76 @@
     .lumen-chat-switch[aria-checked="true"] .lumen-chat-switch-knob {
       transform: translate3d(20px, 0, 0);
     }
+    /* Smooth GPU-Only Voice Note Waveform Player */
+    @keyframes chatVoiceBarDance {
+      0%, 100% { transform: scaleY(0.55); }
+      50% { transform: scaleY(1.18); }
+    }
+    @keyframes chatVoiceBtnRing {
+      0% { transform: scale(1); opacity: 0.65; }
+      100% { transform: scale(1.48); opacity: 0; }
+    }
+    .chat-voice-player {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 214px;
+      padding: 4px 2px;
+    }
+    .chat-voice-btn {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #7C3AED, #06B6D4);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+      border: 0;
+      transition: transform 0.14s ease;
+    }
+    .chat-voice-btn:active { transform: scale(0.92); }
+    .chat-voice-btn.is-playing::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      border: 2px solid rgba(34, 211, 238, 0.75);
+      pointer-events: none;
+      animation: chatVoiceBtnRing 1.25s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .chat-voice-wave {
+      display: flex;
+      align-items: center;
+      gap: 2.5px;
+      height: 28px;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .chat-voice-bar {
+      flex: 1;
+      min-width: 3px;
+      max-width: 4px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.28);
+      transform-origin: center center;
+      transform: scaleY(1);
+      transition: background-color 0.12s linear;
+      will-change: transform;
+    }
+    html:not(.dark) .chat-voice-bar { background: rgba(15, 23, 42, 0.2); }
+    .chat-voice-bar.is-played {
+      background: linear-gradient(180deg, #22D3EE 0%, #A78BFA 100%);
+    }
+    .chat-voice-player.is-playing .chat-voice-bar.is-active {
+      animation: chatVoiceBarDance 0.58s ease-in-out infinite;
+    }
+    body.is-scrolling .chat-voice-player.is-playing .chat-voice-bar,
+    body.is-scrolling .chat-voice-btn.is-playing::after { animation-play-state: paused !important; }
     @keyframes chatGifBounce {
       0%, 100% { transform: scale3d(1, 1, 1) translate3d(0, 0, 0); }
       50% { transform: scale3d(1.13, 1.13, 1) translate3d(0, -4px, 0); }
@@ -5532,7 +5602,7 @@
           totalRecovered: 0,
           lastEventType: 'armed',
           lastDeviceName: 'System Default',
-          lastDeviceVersion: '1.0.0.13',
+          lastDeviceVersion: '1.0.0.14',
           lastVerifiedAt: null,
           lastRecoveredAt: null
         },
@@ -6499,7 +6569,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.0.0.13';
+            const keepName = 'lumen-music-shell-v1.0.0.14';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6688,7 +6758,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.13'
+                version: '1.0.0.14'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6712,7 +6782,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.0.0.13'
+                version: '1.0.0.14'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -6766,7 +6836,7 @@
               module: String(moduleName || 'client'),
               event: String(eventText || 'Auto-fixed transient error'),
               fixesDelta: Number(fixesDelta) || 1,
-              version: '1.0.0.13'
+              version: '1.0.0.14'
             }).then((res) => {
             if (res && res.selfHealSignal) handleServerSelfHealSignal(res.selfHealSignal);
           }).catch(() => {});
@@ -6783,7 +6853,7 @@
           totalRecovered: Math.max(0, Number(signal.totalRecovered) || 0),
           lastEventType: signal.lastEventType || 'armed',
           lastDeviceName: signal.lastDeviceName || 'System Default',
-          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.13',
+          lastDeviceVersion: signal.lastDeviceVersion || '1.0.0.14',
           lastVerifiedAt: signal.lastVerifiedAt || null,
           lastRecoveredAt: signal.lastRecoveredAt || null
         };
@@ -6803,7 +6873,7 @@
           lumenApi('report-hard-reload', {
             deviceKey: getOrCreateDeviceKey(),
             deviceName: getVisitorName() || 'User Device',
-            deviceVersion: ev.deviceVersion || '1.0.0.13',
+            deviceVersion: ev.deviceVersion || '1.0.0.14',
             eventType: ev.eventType || 'verified'
           }).then((res) => {
             if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
@@ -6834,8 +6904,8 @@
           const verCnt = Math.max(Number(srv.totalVerified) || 0, Number(local.triggerCount) || 0);
           const recCnt = Math.max(Number(srv.totalRecovered) || 0, Number(local.recoverCount) || 0);
           const whoStr = srv.lastVerifiedAt
-            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.13')})`
-            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.13')})`;
+            ? `Last verified: ${new Date(srv.lastVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${escapeHtml(srv.lastDeviceName || 'Device')} &bull; v${escapeHtml(srv.lastDeviceVersion || '1.0.0.14')})`
+            : `Local status: ${escapeHtml(local.status || 'verified')} (v${escapeHtml(local.appVersion || '1.0.0.14')})`;
           infoLbl.innerHTML = `${verCnt} verified reloads &bull; ${recCnt} stuck screens auto-fixed<br/>${whoStr}`;
         }
         if (tglBtn) {
@@ -9240,7 +9310,7 @@
       }
 
       function renderAppVersionBadge() {
-        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.13';
+        const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.14';
         return `<button type="button" data-app-version-badge class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/35 text-violet-600 dark:text-violet-200 cursor-pointer transition-all shrink-0 tabular-nums" title="Current app version • Tap to check/force update"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>v${escapeHtml(ver)}</span></button>`;
       }
 
@@ -12678,7 +12748,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.0.0.13 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.0.0.14 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12969,7 +13039,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.13_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.14_' + Date.now().toString(36));
             }
           });
         }
@@ -13014,7 +13084,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.13';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.0.0.14';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -13040,7 +13110,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.0.0.13'
+                version: '1.0.0.14'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -13065,14 +13135,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.0.0.13',
+                deviceVersion: '1.0.0.14',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.0.0.13&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.0.0.14&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -14225,7 +14295,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.0.0.13_' + Date.now().toString(36));
+              location.replace('./player?_u=1.0.0.14_' + Date.now().toString(36));
             }
             return;
           }
@@ -14892,19 +14962,36 @@
             } else if (m.msgType === 'voice' && m.mediaPath) {
               const sec = Math.max(1, Math.round((Number(m.mediaDurationMs) || 1000) / 1000));
               const durTxt = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-              const isPlayingThis = chatState.playingMsgId === m.id && chatState.playingAudio && !chatState.playingAudio.paused;
+              const isThisActive = String(chatState.playingMsgId) === String(m.id) && Boolean(chatState.playingAudio);
+              const isPlayingThis = isThisActive && !chatState.playingAudio.paused;
+              const curSec = isThisActive ? Math.min(sec, Math.floor(chatState.playingAudio.currentTime || 0)) : 0;
+              const curTxt = `${Math.floor(curSec / 60)}:${String(curSec % 60).padStart(2, '0')}`;
+              const playedFrac = (isThisActive && chatState.playingAudio.duration > 0)
+                ? (chatState.playingAudio.currentTime / chatState.playingAudio.duration)
+                : 0;
+              const speedRate = Number(chatState.voicePlaybackRate) || 1;
+              const seed = String(m.id || m.clientMsgId || 'v').split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) & 0xffff, 7);
+              const barsHtml = Array.from({ length: 24 }, (_, idx) => {
+                const wave = Math.sin((idx + 1) * 0.62 + seed * 0.13) * 0.5 + 0.5;
+                const jitter = ((seed + idx * 17) % 10) / 10;
+                const h = Math.round(7 + (wave * 0.65 + jitter * 0.35) * 19);
+                const delay = ((idx % 6) * 0.08).toFixed(2);
+                const playedCls = idx / 24 < playedFrac ? 'is-played' : '';
+                const danceCls = isPlayingThis ? 'is-active' : '';
+                return `<span class="chat-voice-bar ${playedCls} ${danceCls}" style="height:${h}px;animation-delay:${delay}s;"></span>`;
+              }).join('');
               mediaHtml = `
-                <div class="flex items-center gap-2.5 min-w-[188px] py-0.5">
-                  <button type="button" data-chat-voice-play="${escapeHtml(String(m.id))}" class="w-8 h-8 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0 cursor-pointer">
-                    <i data-lucide="${isPlayingThis ? 'pause' : 'play'}" class="w-3.5 h-3.5 fill-current"></i>
+                <div class="chat-voice-player ${isPlayingThis ? 'is-playing' : ''}" data-chat-voice-wrap="${escapeHtml(String(m.id))}">
+                  <button type="button" data-chat-voice-play="${escapeHtml(String(m.id))}" class="chat-voice-btn ${isPlayingThis ? 'is-playing' : ''}" aria-label="${isPlayingThis ? 'Pause voice note' : 'Play voice note'}">
+                    <i data-lucide="${isPlayingThis ? 'pause' : 'play'}" class="w-4 h-4 fill-current"></i>
                   </button>
                   <div class="flex-1 min-w-0">
-                    <div class="h-1.5 rounded-full bg-white/15 overflow-hidden">
-                      <div data-chat-voice-bar="${escapeHtml(String(m.id))}" class="h-full bg-emerald-400 transition-all" style="width:${isPlayingThis ? '40%' : '0%'}"></div>
+                    <div class="chat-voice-wave" data-chat-voice-seek="${escapeHtml(String(m.id))}" title="Tap to seek">
+                      ${barsHtml}
                     </div>
-                    <div class="flex items-center justify-between text-[10px] text-slate-300 mt-1 tabular-nums">
-                      <span>Voice (${durTxt})</span>
-                      <span>Audio</span>
+                    <div class="flex items-center justify-between text-[10px] text-slate-300/90 mt-1 tabular-nums">
+                      <span data-chat-voice-time="${escapeHtml(String(m.id))}">${isThisActive ? `${curTxt} / ${durTxt}` : durTxt}</span>
+                      <button type="button" data-chat-voice-speed="${escapeHtml(String(m.id))}" class="px-1.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[9.5px] font-bold text-cyan-200 cursor-pointer leading-none">${speedRate}x</button>
                     </div>
                   </div>
                 </div>
@@ -15404,6 +15491,10 @@
       }
 
       function stopActiveVoicePlayback() {
+        if (chatState.voiceRafId) {
+          cancelAnimationFrame(chatState.voiceRafId);
+          chatState.voiceRafId = 0;
+        }
         if (chatState.playingAudio) {
           try { chatState.playingAudio.pause(); } catch {}
           chatState.playingAudio = null;
@@ -15894,15 +15985,59 @@
             syncChatState(true);
             return;
           }
+          const speedBtn = e.target.closest('[data-chat-voice-speed]');
+          if (speedBtn) {
+            e.stopPropagation();
+            const cur = Number(chatState.voicePlaybackRate) || 1;
+            const next = cur === 1 ? 1.5 : (cur === 1.5 ? 2 : 1);
+            chatState.voicePlaybackRate = next;
+            if (chatState.playingAudio) chatState.playingAudio.playbackRate = next;
+            msgList.querySelectorAll('[data-chat-voice-speed]').forEach((b) => { b.textContent = `${next}x`; });
+            return;
+          }
+          const seekEl = e.target.closest('[data-chat-voice-seek]');
+          if (seekEl) {
+            e.stopPropagation();
+            const rawId = seekEl.getAttribute('data-chat-voice-seek') || '';
+            const rect = seekEl.getBoundingClientRect();
+            const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+            if (String(chatState.playingMsgId) === rawId && chatState.playingAudio && chatState.playingAudio.duration > 0) {
+              chatState.playingAudio.currentTime = frac * chatState.playingAudio.duration;
+              const bars = seekEl.querySelectorAll('.chat-voice-bar');
+              bars.forEach((b, idx) => b.classList.toggle('is-played', idx / bars.length < frac));
+            }
+            return;
+          }
           const vpBtn = e.target.closest('[data-chat-voice-play]');
           if (vpBtn) {
             const rawId = vpBtn.getAttribute('data-chat-voice-play') || '';
             const msg = chatState.messages.find(m => String(m.id) === rawId);
             if (!msg) return;
             const msgId = msg.id;
-            if (chatState.playingMsgId === msgId && chatState.playingAudio) {
+            const syncVoiceWaveUi = (au) => {
+              const wrap = msgList.querySelector(`[data-chat-voice-wrap="${CSS.escape(String(msgId))}"]`);
+              if (!wrap) return;
+              const playing = Boolean(au && !au.paused && !au.ended);
+              wrap.classList.toggle('is-playing', playing);
+              const btn = wrap.querySelector('[data-chat-voice-play]');
+              if (btn) btn.classList.toggle('is-playing', playing);
+              const frac = (au && au.duration > 0) ? (au.currentTime / au.duration) : 0;
+              const bars = wrap.querySelectorAll('.chat-voice-bar');
+              bars.forEach((b, idx) => {
+                b.classList.toggle('is-played', idx / bars.length < frac);
+                b.classList.toggle('is-active', playing);
+              });
+              const tEl = wrap.querySelector('[data-chat-voice-time]');
+              if (tEl && au) {
+                const dur = au.duration > 0 ? Math.round(au.duration) : Math.max(1, Math.round((Number(msg.mediaDurationMs) || 1000) / 1000));
+                const cur = Math.min(dur, Math.floor(au.currentTime || 0));
+                tEl.textContent = `${Math.floor(cur / 60)}:${String(cur % 60).padStart(2, '0')} / ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')}`;
+              }
+            };
+            if (String(chatState.playingMsgId) === String(msgId) && chatState.playingAudio) {
               if (chatState.playingAudio.paused) chatState.playingAudio.play().catch(() => showToast('Could not play voice note.', 'error'));
               else chatState.playingAudio.pause();
+              chatState.lastSig = '';
               renderChatMessagesList();
               return;
             }
@@ -15912,13 +16047,29 @@
             if (!url) { showToast('Voice note could not load.', 'error'); return; }
             const au = new Audio();
             au.preload = 'auto';
+            au.playbackRate = Number(chatState.voicePlaybackRate) || 1;
             au.src = url;
             chatState.playingAudio = au;
             chatState.playingMsgId = msgId;
-            au.addEventListener('timeupdate', () => {
-              const bar = msgList.querySelector(`[data-chat-voice-bar="${msgId}"]`);
-              if (bar && au.duration > 0) bar.style.width = `${Math.min(100, (au.currentTime / au.duration) * 100).toFixed(1)}%`;
+            if (chatState.voiceRafId) cancelAnimationFrame(chatState.voiceRafId);
+            const tickVoice = () => {
+              if (chatState.playingAudio !== au || au.paused || au.ended) {
+                chatState.voiceRafId = 0;
+                return;
+              }
+              syncVoiceWaveUi(au);
+              chatState.voiceRafId = requestAnimationFrame(tickVoice);
+            };
+            au.addEventListener('play', () => {
+              syncVoiceWaveUi(au);
+              if (chatState.voiceRafId) cancelAnimationFrame(chatState.voiceRafId);
+              chatState.voiceRafId = requestAnimationFrame(tickVoice);
             });
+            au.addEventListener('pause', () => {
+              if (chatState.voiceRafId) { cancelAnimationFrame(chatState.voiceRafId); chatState.voiceRafId = 0; }
+              syncVoiceWaveUi(au);
+            });
+            au.addEventListener('timeupdate', () => syncVoiceWaveUi(au));
             au.addEventListener('error', () => {
               if (msg.mediaUrl && au.src !== msg.mediaUrl) {
                 au.src = msg.mediaUrl;
@@ -15929,6 +16080,7 @@
               }
             }, { once: true });
             au.addEventListener('ended', () => {
+              if (chatState.voiceRafId) { cancelAnimationFrame(chatState.voiceRafId); chatState.voiceRafId = 0; }
               stopActiveVoicePlayback();
               chatState.lastSig = '';
               renderChatMessagesList();
@@ -16565,6 +16717,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.0.0.13"></script>
+  <script src="./update-overlay.js?v=1.0.0.14"></script>
 </body>
 </html>

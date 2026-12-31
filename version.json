@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.13",
-  "minVersion": "1.0.0.13",
-  "updatedAt": "2026-12-31T13:41:00+05:00",
+  "version": "1.0.0.14",
+  "minVersion": "1.0.0.14",
+  "updatedAt": "2026-12-31T13:45:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.14",
+      "title": "Animated 24-Bar Voice Note Waveform Player",
+      "note": "Replaced the flat voice progress bar with a smooth GPU-animated 24-bar audio waveform featuring gradient progress sweep, dancing equalizer bounce while playing, ripple ring play button, live elapsed/total timer, tap-to-seek, and 1x/1.5x/2x playback speed."
+    },
     {
       "version": "1.0.0.13",
       "title": "Admin Remove Member (Re-Enter Secret Code to Rejoin)",
