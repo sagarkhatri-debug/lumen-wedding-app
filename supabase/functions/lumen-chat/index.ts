@@ -425,11 +425,11 @@ async function getMemberRowsForDevice(admin: any, dk: string): Promise<Record<Ch
 }
 
 function getUnlockedRoomIds(
-  isAnyAdmin: boolean,
+  isPermAdmin: boolean,
   cfgs: Record<ChatRoomId, ChatRoomConfig>,
   membersByRoom: Record<ChatRoomId, any | null>,
 ): ChatRoomId[] {
-  if (isAnyAdmin) return ['main', 'room2'];
+  if (isPermAdmin) return ['main', 'room2'];
   const out: ChatRoomId[] = [];
   for (const rid of ROOM_IDS) {
     const m = membersByRoom[rid];
@@ -562,13 +562,8 @@ Deno.serve(async (req: Request) => {
     return jsonResp(200, { ok: true, ts: nowIso }, cors);
   }
 
-  // Ensure ALL Admins (Super Admin, Permanent Admins like Nisha, AND promoted Group Admins)
-  // can enter BOTH Messages rooms directly without ever needing a secret code!
-  const isPromotedGroupAdmin = !isPermAdmin && ROOM_IDS.some(
-    (rid) => Boolean(membersByRoom[rid] && membersByRoom[rid].is_chat_admin === true && Number(membersByRoom[rid].code_epoch) !== 0),
-  );
-  const isAnyAdmin = isPermAdmin || isPromotedGroupAdmin;
-
+  // Only Permanent Admins (Super Admin & Admins like Nisha — NOT Group Admins)
+  // enter BOTH Messages rooms directly without ever needing a secret code!
   if (isPermAdmin) {
     const adminName = permAdmin.name || 'Sagar Khatri';
     for (const rid of ROOM_IDS) {
@@ -595,43 +590,18 @@ Deno.serve(async (req: Request) => {
         if (upd) membersByRoom[rid] = upd;
       }
     }
-  } else if (isPromotedGroupAdmin) {
-    const fallbackName = String(membersByRoom.main?.display_name || membersByRoom.room2?.display_name || 'Admin').trim() || 'Admin';
-    for (const rid of ROOM_IDS) {
-      const existing = membersByRoom[rid];
-      if (!existing) {
-        const { data: ins } = await admin.from('lumen_chat_members').insert({
-          room_id: rid,
-          device_key: dk,
-          display_name: fallbackName,
-          is_permanent_admin: false,
-          is_chat_admin: false,
-          code_epoch: cfgs[rid].codeEpoch,
-          joined_at: nowIso,
-          last_seen_at: nowIso,
-        }).select('*').single();
-        membersByRoom[rid] = ins;
-      } else if (Number(existing.code_epoch) !== cfgs[rid].codeEpoch) {
-        const { data: upd } = await admin.from('lumen_chat_members').update({
-          code_epoch: cfgs[rid].codeEpoch,
-          last_seen_at: nowIso,
-        }).eq('room_id', rid).eq('device_key', dk).select('*').single();
-        if (upd) membersByRoom[rid] = upd;
-      }
-    }
   }
 
-  let unlockedRooms = getUnlockedRoomIds(isAnyAdmin, cfgs, membersByRoom);
+  let unlockedRooms = getUnlockedRoomIds(isPermAdmin, cfgs, membersByRoom);
   let roomId: ChatRoomId = isAutoRoom
-    ? (isAnyAdmin ? 'main' : (unlockedRooms[0] || 'main'))
+    ? (isPermAdmin ? 'main' : (unlockedRooms[0] || 'main'))
     : normalizeRoomId(requestedRoomRaw);
   let cfg = cfgs[roomId];
   let member = membersByRoom[roomId];
 
   // 1. Join Group Room with Name + Secret Code (smart auto-routing: 2027 -> main, 0000 -> room2!)
   if (action === 'join-room') {
-    if (isAnyAdmin) {
-      const roomIsChatAdm = isPermAdmin || member?.is_chat_admin === true;
+    if (isPermAdmin) {
       return jsonResp(200, {
         ok: true,
         roomId,
@@ -640,17 +610,17 @@ Deno.serve(async (req: Request) => {
           deviceKey: dk,
           displayName: member?.display_name || permAdmin.name || 'Admin',
           isSuperAdmin,
-          isPermanentAdmin: isPermAdmin,
-          isChatAdmin: roomIsChatAdm,
-          canSend: roomIsChatAdm || !cfg.onlyAdminsCanText,
-          canModerate: roomIsChatAdm,
+          isPermanentAdmin: true,
+          isChatAdmin: true,
+          canSend: true,
+          canModerate: true,
         },
         room: {
           id: roomId,
           label: ROOM_DEFS[roomId].label,
           onlyAdminsCanText: cfg.onlyAdminsCanText,
           codeEpoch: cfg.codeEpoch,
-          adminRoomSecretCode: isPermAdmin ? cfg.secretCodeAdminView : undefined,
+          adminRoomSecretCode: cfg.secretCodeAdminView,
         },
       }, cors);
     }
@@ -750,7 +720,7 @@ Deno.serve(async (req: Request) => {
   }
 
   // Enforce room membership + valid secret code epoch for the active room
-  const hasJoinedValid = isAnyAdmin || (Boolean(member) && Number(member.code_epoch) === cfg.codeEpoch);
+  const hasJoinedValid = isPermAdmin || (Boolean(member) && Number(member.code_epoch) === cfg.codeEpoch);
 
   if (action === 'chat-state') {
     const [{ count: mainCount }, { count: room2Count }] = await Promise.all([
