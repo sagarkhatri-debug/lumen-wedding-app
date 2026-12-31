@@ -1,8 +1,13 @@
 {
-  "version": "1.0.0.21",
-  "minVersion": "1.0.0.21",
-  "updatedAt": "2026-12-31T19:40:00+05:00",
+  "version": "1.0.0.22",
+  "minVersion": "1.0.0.22",
+  "updatedAt": "2026-12-31T19:58:00+05:00",
   "changelog": [
+    {
+      "version": "1.0.0.22",
+      "title": "Fix Duplicate Share Modal Rows & Add Admin User Search Bar",
+      "note": "Removed the duplicated URL input, Copy button, WhatsApp/Telegram row, and stray close icon inside the Share Lumen Music Player popup, and added an instant no-reload search bar inside the Admin Users tab (search by name, #ID, online/offline, admin, or new)."
+    },
     {
       "version": "1.0.0.21",
       "title": "Rename Rooms (My Personal Room & Public Room), 10 GB B2 Chat Backup & Fix Editor Red Lines",
