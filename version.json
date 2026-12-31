@@ -1,8 +1,13 @@
 {
-  "version": "1.2.31",
-  "minVersion": "1.2.31",
-  "updatedAt": "2026-12-31T09:38:00+05:00",
+  "version": "1.2.32",
+  "minVersion": "1.2.32",
+  "updatedAt": "2026-12-31T09:47:00+05:00",
   "changelog": [
+    {
+      "version": "1.2.32",
+      "title": "Instant Laptop Share Modal + Slimmer Song-Reactive DJ Strips",
+      "note": "Bypassed Windows 11's stuck native Share sheet on laptops/desktops with an instant Share modal (Copy, WhatsApp, Telegram, Facebook, Email). Upgraded both Right Panel & Expanded Player DJ visualizer strips to sleek thin bars with 512-FFT resolution, high-frequency tilt, live dynamic peak scaling, and crisp peak-hold caps at 0 lag."
+    },
     {
       "version": "1.2.31",
       "title": "Samsung Music / iOS-Level Zero-Lag Scrolling + Max Persistent Caching",

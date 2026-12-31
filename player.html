@@ -114,7 +114,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" href="./vendor/tailwind.min.js" as="script" />
   <link rel="preload" href="./vendor/lucide.min.js" as="script" />
-  <link rel="preload" href="./update-overlay.js?v=1.2.31" as="script" />
+  <link rel="preload" href="./update-overlay.js?v=1.2.32" as="script" />
   <link rel="preload" href="./icons/sagar-profile.jpg" as="image" />
   <link rel="preload" href="./icons/icon-192.png" as="image" />
   <link rel="preload" href="./icons/cover-1.jpg" as="image" />
@@ -1541,7 +1541,7 @@
 
       <!-- Compact Live Visualizer -->
       <div class="rounded-2xl surface-inset px-3 py-2 mb-4 shrink-0">
-        <canvas id="sideVisualizerCanvas" width="260" height="44" class="w-full h-11 rounded-lg block"></canvas>
+        <canvas id="sideVisualizerCanvas" width="320" height="56" class="w-full h-11 rounded-lg block"></canvas>
       </div>
 
       <!-- Up Next Queue -->
@@ -1683,7 +1683,7 @@
 
         <!-- Live Frequency Visualizer Canvas -->
         <div class="w-full max-w-md mb-5 rounded-2xl surface-inset px-3 py-2">
-          <canvas id="mainVisualizerCanvas" width="440" height="56" class="w-full h-12 rounded-xl block"></canvas>
+          <canvas id="mainVisualizerCanvas" width="520" height="68" class="w-full h-12 rounded-xl block"></canvas>
         </div>
 
         <!-- Title, Artist & Actions -->
@@ -5230,10 +5230,10 @@
             audioCtx = new AC();
           }
           analyser = audioCtx.createAnalyser();
-          analyser.fftSize = 256;
-          analyser.smoothingTimeConstant = 0.62;
-          analyser.minDecibels = -82;
-          analyser.maxDecibels = -18;
+          analyser.fftSize = 512;
+          analyser.smoothingTimeConstant = 0.44;
+          analyser.minDecibels = -76;
+          analyser.maxDecibels = -14;
           sourceNode = audioCtx.createMediaElementSource(audioEl);
 
           // Pre-EQ headroom gain prevents heavy bass boosts from digitally clipping
@@ -5537,12 +5537,15 @@
       }
 
       // Real logarithmic frequency band sampling + crisp attack / smooth decay (zero fake sine animation!)
-      const vizMainSmooth = new Float32Array(32);
-      const vizSideSmooth = new Float32Array(32);
+      const vizMainSmooth = new Float32Array(64);
+      const vizSideSmooth = new Float32Array(64);
+      const vizMainPeaks = new Float32Array(64);
+      const vizSidePeaks = new Float32Array(64);
+      let vizRollingPeak = 0.55;
 
       function sampleRealLogBand(data, bandIdx, bandCount) {
-        if (!data || data.length < 4) return 0;
-        const maxBin = Math.max(2, Math.floor(data.length * 0.82));
+        if (!data || data.length < 8) return 0;
+        const maxBin = Math.max(4, Math.floor(data.length * 0.78));
         const minBin = 1;
         const ratio = maxBin / minBin;
         const loF = minBin * Math.pow(ratio, bandIdx / bandCount);
@@ -5558,12 +5561,14 @@
           if (v > peak) peak = v;
           cnt++;
         }
-        // Blend average & peak so punchy kicks and snare hits jump crisply to the real beat
-        const raw = cnt > 0 ? ((sum / cnt) * 0.55 + peak * 0.45) / 255 : 0;
-        // Slight bass/high balancing curve so bass doesn't pin at 100% while vocals/hi-hats stay lively
+        // Favor live transients (kicks, snares, claps, hi-hats) over sluggish averages
+        const raw = cnt > 0 ? ((sum / cnt) * 0.38 + peak * 0.62) / 255 : 0;
+        // High-frequency tilt compensation so vocals/cymbals on the right dance as lively as sub-bass
         const norm = bandIdx / Math.max(1, bandCount - 1);
-        const weighted = raw * (0.92 + norm * 0.28);
-        return Math.min(1, Math.pow(Math.max(0, weighted), 1.12));
+        const tilt = 0.76 + Math.pow(norm, 0.72) * 1.42;
+        const normalized = (raw * tilt) / Math.max(0.38, vizRollingPeak);
+        // Punchy contrast curve so quiet valleys and beat peaks read unmistakably
+        return Math.min(1, Math.pow(Math.max(0, normalized), 1.38));
       }
 
       function drawRoundedBar(ctx, x, y, w, h, r) {
@@ -5590,46 +5595,90 @@
         const isAnyAudioPlaying = Boolean(state.isPlaying || isMashupLive);
         const hasLiveAudio = Boolean(isAnyAudioPlaying && state.visualizerEnabled && data);
 
+        // Track live song energy peak smoothly so quiet verses & loud drops both stay hyper-reactive
+        if (hasLiveAudio && data.length > 8) {
+          let frameMax = 0;
+          const cap = Math.floor(data.length * 0.72);
+          for (let k = 1; k < cap; k++) {
+            const val = (data[k] || 0) / 255;
+            if (val > frameMax) frameMax = val;
+          }
+          if (frameMax > vizRollingPeak) {
+            vizRollingPeak = vizRollingPeak + (frameMax - vizRollingPeak) * 0.35;
+          } else {
+            vizRollingPeak = Math.max(0.42, vizRollingPeak * 0.992);
+          }
+        } else {
+          vizRollingPeak = Math.max(0.48, vizRollingPeak * 0.98);
+        }
+
+        const usableH = Math.max(12, h - 10);
+
         if (isExpanded) {
-          const halfCount = Math.max(10, Math.min(vizMainSmooth.length, Math.floor(barCount / 2)));
-          const gap = 4;
+          const halfCount = Math.max(12, Math.min(vizMainSmooth.length, Math.floor(barCount / 2)));
+          const gap = 3;
           const innerPad = 8;
           const specW = w - innerPad * 2;
-          const barW = Math.max(3, (specW / 2 - gap * halfCount) / halfCount);
+          const barW = Math.max(2, Math.min(5, (specW / 2 - gap * halfCount) / halfCount));
           const midX = w * 0.5;
-          const grad = getCachedCanvasGradient(ctx, `main_${w}_${h}`, 0, h, 0, 2, [[0, c1], [0.55, c2], [1, c3]]);
-          ctx.fillStyle = grad;
+          const grad = getCachedCanvasGradient(ctx, `main_${w}_${h}`, 0, h, 0, 2, [[0, c1], [0.52, c2], [1, c3]]);
 
           for (let i = 0; i < halfCount; i++) {
             const target = hasLiveAudio ? sampleRealLogBand(data, i, halfCount) : 0;
             const prev = vizMainSmooth[i] || 0;
-            // Fast attack on real beat drops, smooth natural release when audio softens/stops
-            const cur = target >= prev ? (prev + (target - prev) * 0.72) : (prev + (target - prev) * 0.28);
-            vizMainSmooth[i] = cur < 0.004 ? 0 : cur;
-            const barH = Math.max(3, Math.round(vizMainSmooth[i] * (h - 6)));
+            // Instant snap up on real beats, crisp silky falloff
+            const cur = target >= prev ? (prev + (target - prev) * 0.84) : (prev + (target - prev) * 0.24);
+            vizMainSmooth[i] = cur < 0.005 ? 0 : cur;
+
+            const prevPk = vizMainPeaks[i] || 0;
+            const pk = vizMainSmooth[i] >= prevPk ? vizMainSmooth[i] : Math.max(vizMainSmooth[i], prevPk - 0.022);
+            vizMainPeaks[i] = pk < 0.008 ? 0 : pk;
+
+            const barH = Math.max(2, Math.round(vizMainSmooth[i] * usableH));
             const offset = i * (barW + gap) + gap * 0.5;
             const y = h - barH - 2;
-            drawRoundedBar(ctx, midX + offset, y, barW, barH, 3);
-            drawRoundedBar(ctx, midX - offset - barW, y, barW, barH, 3);
+            ctx.fillStyle = grad;
+            drawRoundedBar(ctx, midX + offset, y, barW, barH, 2);
+            drawRoundedBar(ctx, midX - offset - barW, y, barW, barH, 2);
+
+            if (vizMainPeaks[i] > 0.04) {
+              const pkY = Math.max(1, h - Math.round(vizMainPeaks[i] * usableH) - 6);
+              ctx.fillStyle = 'rgba(255,255,255,0.78)';
+              ctx.fillRect(midX + offset, pkY, barW, 2);
+              ctx.fillRect(midX - offset - barW, pkY, barW, 2);
+            }
           }
           return;
         }
 
-        const safeCount = Math.max(8, Math.min(vizSideSmooth.length, barCount));
-        const gap = 4;
-        const barW = Math.max(3, (w - gap * (safeCount - 1)) / safeCount);
-        const grad = getCachedCanvasGradient(ctx, `side_${w}_${h}`, 0, h, w, 0, [[0, c1], [0.55, c2], [1, c3]]);
-        ctx.fillStyle = grad;
+        const safeCount = Math.max(18, Math.min(vizSideSmooth.length, barCount));
+        const gap = 3;
+        const barW = Math.max(2, Math.min(4.5, (w - gap * (safeCount - 1)) / safeCount));
+        const totalDrawW = safeCount * barW + (safeCount - 1) * gap;
+        const startX = Math.max(0, (w - totalDrawW) * 0.5);
+        const grad = getCachedCanvasGradient(ctx, `side_${w}_${h}`, 0, h, w, 0, [[0, c1], [0.52, c2], [1, c3]]);
 
         for (let i = 0; i < safeCount; i++) {
           const target = hasLiveAudio ? sampleRealLogBand(data, i, safeCount) : 0;
           const prev = vizSideSmooth[i] || 0;
-          const cur = target >= prev ? (prev + (target - prev) * 0.72) : (prev + (target - prev) * 0.28);
-          vizSideSmooth[i] = cur < 0.004 ? 0 : cur;
-          const barH = Math.max(3, Math.round(vizSideSmooth[i] * (h - 6)));
-          const x = i * (barW + gap);
+          const cur = target >= prev ? (prev + (target - prev) * 0.84) : (prev + (target - prev) * 0.24);
+          vizSideSmooth[i] = cur < 0.005 ? 0 : cur;
+
+          const prevPk = vizSidePeaks[i] || 0;
+          const pk = vizSideSmooth[i] >= prevPk ? vizSideSmooth[i] : Math.max(vizSideSmooth[i], prevPk - 0.024);
+          vizSidePeaks[i] = pk < 0.008 ? 0 : pk;
+
+          const barH = Math.max(2, Math.round(vizSideSmooth[i] * usableH));
+          const x = startX + i * (barW + gap);
           const y = h - barH - 2;
-          drawRoundedBar(ctx, x, y, barW, barH, 3);
+          ctx.fillStyle = grad;
+          drawRoundedBar(ctx, x, y, barW, barH, 2);
+
+          if (vizSidePeaks[i] > 0.04) {
+            const pkY = Math.max(1, h - Math.round(vizSidePeaks[i] * usableH) - 6);
+            ctx.fillStyle = 'rgba(255,255,255,0.72)';
+            ctx.fillRect(x, pkY, barW, 2);
+          }
         }
       }
 
@@ -5672,8 +5721,8 @@
 
           if (!wantCanvas) {
             if (!isAnyAudioPlaying) {
-              if (mainVisible) drawBarsOnCanvas(mainCanvas, null, isLow ? 16 : 26);
-              if (sideVisible) drawBarsOnCanvas(sideCanvas, null, isLow ? 14 : 20);
+              if (mainVisible) drawBarsOnCanvas(mainCanvas, null, isLow ? 24 : 48);
+              if (sideVisible) drawBarsOnCanvas(sideCanvas, null, isLow ? 22 : 36);
             }
             vizRafId = null;
             return;
@@ -5696,8 +5745,8 @@
               activeBins = freqData;
             }
 
-            if (mainVisible) drawBarsOnCanvas(mainCanvas, activeBins, isLow ? 16 : (isMid ? 20 : 26));
-            if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, isLow ? 14 : 20);
+            if (mainVisible) drawBarsOnCanvas(mainCanvas, activeBins, isLow ? 24 : (isMid ? 36 : 48));
+            if (sideVisible) drawBarsOnCanvas(sideCanvas, activeBins, isLow ? 22 : (isMid ? 28 : 36));
           }
 
           vizRafId = requestAnimationFrame(tick);
@@ -6040,7 +6089,7 @@
             });
           } else if (typeof caches !== 'undefined' && caches && caches.keys) {
             const keys = await caches.keys().catch(() => []);
-            const keepName = 'lumen-music-shell-v1.2.31';
+            const keepName = 'lumen-music-shell-v1.2.32';
             await Promise.all(
               keys
                 .filter(k => k.startsWith('lumen-') && (mode === 'all' || (k !== keepName && k !== 'lumen-vendor-v1' && k !== 'lumen-fonts-v1')))
@@ -6229,7 +6278,7 @@
               const res = await lumenApi('toggle-auto-clear-cache', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.31'
+                version: '1.2.32'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               showToast(
@@ -6253,7 +6302,7 @@
             try {
               const res = await lumenApi('trigger-global-cache-clear', {
                 deviceKey: getOrCreateDeviceKey(),
-                version: '1.2.31'
+                version: '1.2.32'
               });
               if (res && res.cacheSignal) handleServerCacheSignal(res.cacheSignal);
               await clearAppBrowserCachesNow('all');
@@ -7901,10 +7950,20 @@
         return { results, resolvedUrl: results[0]?.ytUrl || extractYoutubeSearchUrl(searchSeed), resolvedTitle };
       }
 
+      function shouldUseNativeShareSheet() {
+        if (!navigator.share) return false;
+        const ua = navigator.userAgent || '';
+        // Skip Windows/macOS/Linux desktop share dialogs (Windows 11 share sheet hangs blank loading icons)
+        if (/Windows NT|Win64|Win32|Macintosh|X11|CrOS/i.test(ua) && !/Android|iPhone|iPad|iPod/i.test(ua)) {
+          return false;
+        }
+        return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+      }
+
       async function shareSongToDownloader(songTitle, shareUrl) {
         const msg = `Song download hote hi please usko Lumen Music Player par upload kar dena! 🎶\n${songTitle ? songTitle + '\n' : ''}${shareUrl}`;
-        // 1. OS native Share sheet shows VidMate, Snaptube, WhatsApp, Telegram, etc. directly!
-        if (navigator.share) {
+        // 1. Mobile OS native Share sheet shows VidMate, Snaptube, WhatsApp, Telegram directly!
+        if (shouldUseNativeShareSheet()) {
           try {
             await navigator.share({
               title: songTitle || 'Download Song',
@@ -9008,11 +9067,13 @@
 
       async function shareDirectAppLink() {
         const url = getAppInstallUrl();
-        if (navigator.share) {
+        const shareText = 'Open Lumen Music Player — studio sound, 10-band DJ & Bass FX, live Mashup Mix, and lossless offline sync:';
+        // On Android/iOS phones, open the fast native share sheet
+        if (shouldUseNativeShareSheet()) {
           try {
             await navigator.share({
-              title: 'Lumen Music Player — Install App',
-              text: 'Install App to dive into the premium unique features of Lumen Music Player:',
+              title: 'Lumen Music Player',
+              text: shareText,
               url
             });
             return;
@@ -9020,8 +9081,59 @@
             if (err && err.name === 'AbortError') return;
           }
         }
-        const ok = await copyTextToClipboard(url);
-        showToast(ok ? 'Direct app install link copied!' : 'Could not copy link. Select & copy it manually.', ok ? 'success' : 'error');
+        // On Windows/Mac/Linux laptops (avoids stuck OS share dialog), open instant Share modal FIRST & copy right away
+        const encMsg = encodeURIComponent(`${shareText}\n${url}`);
+        const encUrl = encodeURIComponent(url);
+        openModal(`
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-violet-500/20 border border-violet-500/35 text-violet-400 flex items-center justify-center shrink-0">
+                <i data-lucide="share-2" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-base font-bold leading-tight">Share Lumen Music Player</h3>
+                <p id="quickShareStatusTxt" class="text-[11px] text-cyan-400 font-semibold">Copying link...</p>
+              </div>
+            </div>
+            <button data-close-modal class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <div class="flex items-center gap-2 mb-4">
+            <input id="quickShareLinkInput" type="text" readonly value="${escapeHtml(url)}" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl surface-inset text-xs font-mono text-[var(--text-primary)] select-all focus:outline-none" />
+            <button id="quickShareCopyBtn" type="button" class="lumen-btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold cursor-pointer shrink-0">Copy</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <a href="https://wa.me/?text=${encMsg}" target="_blank" rel="noopener noreferrer" class="surface-elevated hover:border-emerald-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
+              <i data-lucide="message-circle" class="w-5 h-5 text-emerald-400"></i><span>WhatsApp</span>
+            </a>
+            <a href="https://t.me/share/url?url=${encUrl}&text=${encodeURIComponent(shareText)}" target="_blank" rel="noopener noreferrer" class="surface-elevated hover:border-sky-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
+              <i data-lucide="send" class="w-5 h-5 text-sky-400"></i><span>Telegram</span>
+            </a>
+            <a href="https://www.facebook.com/sharer/sharer.php?u=${encUrl}" target="_blank" rel="noopener noreferrer" class="surface-elevated hover:border-blue-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
+              <i data-lucide="globe" class="w-5 h-5 text-blue-400"></i><span>Facebook</span>
+            </a>
+            <a href="mailto:?subject=${encodeURIComponent('Lumen Music Player')}&body=${encMsg}" class="surface-elevated hover:border-violet-500/50 rounded-xl py-3 px-2 flex flex-col items-center gap-1.5 text-xs font-semibold transition-colors">
+              <i data-lucide="mail" class="w-5 h-5 text-violet-400"></i><span>Email</span>
+            </a>
+          </div>
+        `);
+        const copyBtn = document.getElementById('quickShareCopyBtn');
+        const linkInp = document.getElementById('quickShareLinkInput');
+        const statusTxt = document.getElementById('quickShareStatusTxt');
+        copyTextToClipboard(url).then((copied) => {
+          if (statusTxt) {
+            statusTxt.textContent = copied ? 'Link copied to clipboard!' : 'Copy or pick an app below';
+            statusTxt.className = copied ? 'text-[11px] text-emerald-400 font-semibold' : 'text-[11px] text-slate-400 font-semibold';
+          }
+          if (copyBtn && copied) copyBtn.textContent = 'Copied!';
+        }).catch(() => {});
+        if (copyBtn && linkInp) {
+          copyBtn.addEventListener('click', async () => {
+            linkInp.select();
+            const ok = await copyTextToClipboard(linkInp.value);
+            copyBtn.textContent = ok ? 'Copied!' : 'Select & Ctrl+C';
+            if (ok) showToast('App link copied!', 'success', 2000);
+          });
+        }
       }
 
       function openDirectInstallPromptModal() {
@@ -9635,12 +9747,6 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left pt-2">
                   <button type="button" data-nav="djfx" class="surface-elevated hover:border-[var(--border-strong)] rounded-2xl p-4 cursor-pointer transition-all">
                     <i data-lucide="sliders-horizontal" class="w-5 h-5 text-cyan-400 mb-2"></i>
-                    <div class="text-sm font-bold">DJ &amp; Bass FX</div>
-                    <div class="text-xs text-slate-400 mt-0.5">10-band studio DSP &amp; presets</div>
-                  </button>
-                  <button type="button" data-nav="mashup" class="surface-elevated hover:border-[var(--border-strong)] rounded-2xl p-4 cursor-pointer transition-all">
-                    <i data-lucide="blend" class="w-5 h-5 text-pink-400 mb-2"></i>
-                    <div class="text-sm font-bold">Mashup Studio</div>
                     <div class="text-xs text-slate-400 mt-0.5">Live dual-deck crossfade mix</div>
                   </button>
                   <button type="button" id="createPlaylistMainBtn" class="surface-elevated hover:border-[var(--border-strong)] rounded-2xl p-4 cursor-pointer transition-all">
@@ -12035,7 +12141,7 @@
             <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl surface-elevated">
               <div>
                 <div class="text-sm font-semibold">App Version &amp; Updates</div>
-                <div class="text-xs text-slate-400">Build v1.2.31 &bull; Tap to force refresh latest update (songs stay safe)</div>
+                <div class="text-xs text-slate-400">Build v1.2.32 &bull; Tap to force refresh latest update (songs stay safe)</div>
               </div>
               <button id="settingsCheckUpdateBtn" type="button" class="px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-600 dark:text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -12326,7 +12432,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.31_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.32_' + Date.now().toString(36));
             }
           });
         }
@@ -12371,7 +12477,7 @@
             adminGlobalPreloadBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Pushing...</span>';
             if (window.lucide) lucide.createIcons({ nodes: [adminGlobalPreloadBtn] });
             try {
-              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.31';
+              const ver = (window.LumenUpdateScreen && window.LumenUpdateScreen.version) ? window.LumenUpdateScreen.version : '1.2.32';
               const res = await lumenApi('trigger-global-preload', {
                 deviceKey: getOrCreateDeviceKey(),
                 version: ver
@@ -12397,7 +12503,7 @@
               const res = await lumenApi('toggle-auto-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 enabled: nextVal,
-                version: '1.2.31'
+                version: '1.2.32'
               });
               if (res && res.hardReloadSignal) handleServerHardReloadSignal(res.hardReloadSignal);
               showToast(
@@ -12422,14 +12528,14 @@
               await lumenApi('report-hard-reload', {
                 deviceKey: getOrCreateDeviceKey(),
                 deviceName: getVisitorName() || 'Sagar Khatri',
-                deviceVersion: '1.2.31',
+                deviceVersion: '1.2.32',
                 eventType: 'manual-test'
               }).catch(() => {});
               if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.triggerHardReloadNow === 'function') {
                 closeModal();
                 window.LumenUpdateScreen.triggerHardReloadNow('manual-test');
               } else {
-                location.replace('./player?_u=1.2.31&_hr=' + Date.now().toString(36));
+                location.replace('./player?_u=1.2.32&_hr=' + Date.now().toString(36));
               }
             } catch {
               adminTestHardReloadBtn.disabled = false;
@@ -13582,7 +13688,7 @@
             if (window.LumenUpdateScreen && typeof window.LumenUpdateScreen.forceCheckAndUpdate === 'function') {
               window.LumenUpdateScreen.forceCheckAndUpdate();
             } else {
-              location.replace('./player?_u=1.2.31_' + Date.now().toString(36));
+              location.replace('./player?_u=1.2.32_' + Date.now().toString(36));
             }
             return;
           }
@@ -14341,6 +14447,6 @@
     })();
   </script>
 
-  <script src="./update-overlay.js?v=1.2.31"></script>
+  <script src="./update-overlay.js?v=1.2.32"></script>
 </body>
 </html>
